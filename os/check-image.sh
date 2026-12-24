@@ -38,7 +38,9 @@ done
 t "kernel is an arm64 Image" sh -c "dd if='$W/Image' bs=1 skip=56 count=4 2>/dev/null | grep -q 'ARMd'"
 t "kernel fits below the device tree in memory" test "$(stat -c %s "$W/Image")" -lt $((0x08300000 - 0x00280000))
 t "device tree is for the ROCK 2F" grep -q 'radxa,rock-2f' "$W/rk3528-rock-2f.dtb"
-t "boot script loads the kernel" grep -q 'booti' "$W/boot.scr"
+# A script image is a 64-byte header, two 32-bit sizes, then the text
+tail -c +73 "$W/boot.scr" > "$W/boot.txt"
+t "boot script is the current boot.cmd" cmp "$W/boot.txt" "$OS/board/rock2f/boot.cmd"
 
 # System partition
 R=$W/root; unsquashfs -n -d "$R" "$I/rootfs.squashfs" > /dev/null 2>&1 || true     # device nodes need root
