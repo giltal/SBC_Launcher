@@ -1,0 +1,81 @@
+diff --git a/components/papp_abi/include/papp_abi.h b/components/papp_abi/include/papp_abi.h
+index c22b679..c71e0c7 100644
+--- a/components/papp_abi/include/papp_abi.h
++++ b/components/papp_abi/include/papp_abi.h
+@@ -618,7 +618,7 @@ typedef struct {
+  * block teardown. Timeouts are in ms; PAPP_WAIT_FOREVER waits indefinitely. */
+ 
+ #define PAPP_IF_THRD      PAPP_FOURCC('T', 'H', 'R', 'D')
+-#define PAPP_IF_THRD_VER  1
++#define PAPP_IF_THRD_VER  2      /* v2: cpu_info, set_affinity, PAPP_CORE_* */
+ 
+ #define PAPP_WAIT_FOREVER 0xFFFFFFFFu
+ #define PAPP_MAX_THREADS  16                /* besides the main thread */
+@@ -635,10 +635,39 @@ typedef struct {
+     const char *name;            /* up to 15 chars; NULL = "papp_thr"         */
+     uint32_t    stack_size;      /* bytes; 0 = 8 KB. > 32 KB goes to PSRAM     */
+     uint8_t     prio;            /* PAPP_PRIO_*                               */
+-    int8_t      core;            /* -1 = either core, 0 or 1                  */
++    int8_t      core;            /* PAPP_CORE_*, or a core number (0 = fastest) */
+     uint16_t    flags;           /* PAPP_THREAD_*                             */
+ } papp_thread_cfg_t;
+ 
++/* papp_thread_cfg_t.core. A launcher with THRD v1 treats every negative value as ANY. */
++#define PAPP_CORE_ANY          (-1)
++#define PAPP_CORE_PERFORMANCE  (-2)      /* any core of the fastest kind (A733: the two A76)  */
++#define PAPP_CORE_EFFICIENCY   (-3)      /* any other core; all cores if there is one kind    */
++
++/* v2. Core numbers are the launcher's own: sorted fastest first, never the kernel's. */
++#define PAPP_MAX_CPUS     16
++enum { PAPP_CPU_PERFORMANCE = 0, PAPP_CPU_EFFICIENCY = 1 };
++enum {                                   /* papp_cpu_info_t.features: true on EVERY core      */
++    PAPP_CPU_NEON    = 1u << 0,
++    PAPP_CPU_LSE     = 1u << 1,          /* ARMv8.1 atomics                                   */
++    PAPP_CPU_FP16    = 1u << 2,          /* half-float arithmetic                             */
++    PAPP_CPU_DOTPROD = 1u << 3,
++};
++typedef struct {
++    uint8_t  kind;                       /* PAPP_CPU_PERFORMANCE / _EFFICIENCY                */
++    uint8_t  cluster;                    /* cores with the same number share a clock          */
++    uint16_t capacity;                   /* relative speed, 1024 = this board's fastest core  */
++    uint16_t max_mhz;                    /* 0 = unknown                                       */
++    uint16_t part;                       /* Arm part number (0xD0B = A76), 0 = other          */
++} papp_cpu_t;
++typedef struct {
++    uint32_t   features;                 /* PAPP_CPU_NEON ...                                 */
++    uint32_t   performance_mask;         /* bit n = core n                                    */
++    uint32_t   efficiency_mask;          /* 0 if the board has one kind of core               */
++    uint8_t    count, reserved[3];
++    papp_cpu_t cpu[PAPP_MAX_CPUS];
++} papp_cpu_info_t;
++
+ typedef int (*papp_thread_fn_t)(void *arg);
+ 
+ typedef struct papp_thread papp_thread_t;
+@@ -676,6 +705,13 @@ typedef struct {
+     bool           (*queue_send)(papp_queue_t *q, const void *item, uint32_t timeout_ms);
+     bool           (*queue_recv)(papp_queue_t *q, void *item, uint32_t timeout_ms);
+     uint32_t       (*queue_count)(papp_queue_t *q);
++
++    /* v2 */
++    int            (*cpu_info)(papp_cpu_info_t *out);
++    /* The cores a running thread may use: bit n = core n. t = NULL is the main thread, as in
++     * thread_self. PAPP_E_ARG if the mask names no core the app may use. PAPP_E_UNSUPPORTED
++     * where a thread can't move after its creation (the P4). */
++    int            (*set_affinity)(papp_thread_t *t, uint32_t core_mask);
+ } papp_if_thrd_t;
+ 
+ /* ── UI interface ───────────────────────────────────────────────────────── */
+diff --git a/papp-sdk/runtime/papp_api.c b/papp-sdk/runtime/papp_api.c
+index 7640c52..691361f 100644
+--- a/papp-sdk/runtime/papp_api.c
++++ b/papp-sdk/runtime/papp_api.c
+@@ -12,7 +12,7 @@ papp_import_t __papp_imports[] = {
+     { PAPP_IF_DISP, 3, PAPP_IMPORT_OPTIONAL, 0 },             /* v3 present_ext; v4 blit checked at call */
+     { PAPP_IF_AUDI, PAPP_IF_AUDI_VER, PAPP_IMPORT_OPTIONAL, 0 },
+     { PAPP_IF_INPT, 1, PAPP_IMPORT_OPTIONAL, 0 },          /* v2 functions checked at call */
+-    { PAPP_IF_THRD, PAPP_IF_THRD_VER, PAPP_IMPORT_OPTIONAL, 0 },
++    { PAPP_IF_THRD, 1, PAPP_IMPORT_OPTIONAL, 0 },             /* v2 functions checked at call */
+     { PAPP_IF_UI, 1, PAPP_IMPORT_OPTIONAL, 0 },              /* v2 functions checked at call */
+     { PAPP_IF_NET, 1, PAPP_IMPORT_OPTIONAL, 0 },             /* launcher 0.29+ */
+     { PAPP_IF_BLE, 1, PAPP_IMPORT_OPTIONAL, 0 },             /* launcher 0.29+, boards with BLE */

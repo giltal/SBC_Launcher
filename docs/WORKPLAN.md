@@ -1,0 +1,148 @@
+# Work plan
+
+Generated from the architecture document. A phase is done when its gate passes, not when its code
+exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
+
+**Current phase: 0. Started: no.**
+
+## Phase 0: prove the board
+
+Small throwaway programs. No product code.
+
+**You:** flash two cards (ours and Armbian), connect serial and HDMI, look at the picture.
+
+### Build
+
+- [ ] **S0** boot: our Buildroot `dev` image reaches a shell with HDMI on. A ready-made Armbian card serves only as the reference when something fails
+- [ ] **S1** GPU: lima loads, `glmark2-es2-drm` runs, planes listed
+- [ ] **S2** frame path: one process draws on GBM without display rights, another shows it
+- [ ] **S3** planes: 640x480 scaled, alpha menu on top, app frozen beneath
+- [ ] **S4** loader: the prototype on real arm64
+- [ ] **S5** OpenGL 2.1: the same fixed-function scene through Mesa and through gl4es
+
+### Gate
+
+- [ ] `FACTS_ROCK2F.md` holds real output for each spike
+- [ ] S2 runs 10 minutes at 60 Hz with no tearing and no kernel error
+- [ ] Idle memory measured on the 1 GB board
+- [ ] Boot time recorded per stage from the serial log, before any tuning
+- [ ] GL 2.1 provider chosen from numbers
+
+## Phase 1: 2D core
+
+Everything a P4 app needs except 3D. Works even if the GPU spike fails.
+
+**You:** listen to the sound, try a pad, connect the Orange Pi 4 Pro once.
+
+### Build
+
+- [ ] lx-core with `kms` and `headless` backends, protocol, control groups
+- [ ] lx-run with SYS, MEM, FS, THRD, DISP, AUDI, INPT
+- [ ] SDK target, `papp_check.py`, `strlcpy` and friends
+- [ ] DevLink and `papp_dev.py`
+
+### Gate
+
+- [ ] hello, gfx_demo, audio_test, input_test, thread_test and Doom run from P4 source
+- [ ] 1,000 launches including crash, hang and leak modes; lx-core memory back to its starting level
+- [ ] Core pinning passes on the ROCK 2F, and on the Orange Pi 4 Pro with its stock system: `PERFORMANCE` threads are only ever seen on an A76
+- [ ] Power to first lx-core frame under 4 s
+- [ ] Host tests pass in CI
+
+## Phase 2: GPU interface
+
+The new part of the ABI.
+
+**You:** check for tearing and colour errors by eye.
+
+### Build
+
+- [ ] `GPU` v1, generated ES 2.0 forwarders, shader cache on disk
+- [ ] GL 2.1 profile with the chosen provider
+- [ ] `gpu_test`: checks every promise in the header and saves reference pictures
+- [ ] `gpu_bench`: fill, triangles, draw calls, uploads
+
+### Gate
+
+- [ ] `gpu_test` passes on the board and with software Mesa in CI
+- [ ] Killing an app mid-frame 200 times never needs a reboot
+- [ ] One hour of `gpu_bench` with no GPU fault and no thermal stop
+
+## Phase 3: home and menus
+
+From test rig to product.
+
+**You:** judge the look and feel from the sofa.
+
+### Build
+
+- [ ] LVGL home at 1280x720, folders, search, settings
+- [ ] HOME overlay with freeze, volume, screenshot
+- [ ] File browser, message, menu (UI v6), Map controller
+- [ ] Crash screen, start at boot
+
+### Gate
+
+- [ ] Everything reachable with a pad alone
+- [ ] HOME opens within 100 ms over a GL game and over a hung app
+- [ ] Tile to first frame under 1 s for gfx_demo
+- [ ] Power to home under 3 s
+
+## Phase 4: the apps that prove it
+
+One of each kind, before breadth.
+
+**You:** play them.
+
+### Build
+
+- [ ] e3d GL backend, then the demo show and Space Karting
+- [ ] Quake with a GL renderer, then Descent
+- [ ] NES, SNES and Genesis from P4 source
+- [ ] GBA and PlayStation, with their cores' ARM JITs replacing the RISC-V ones
+
+### Gate
+
+- [ ] e3d main scene and Quake demo at 640x480: 60 fps target
+- [ ] e3d picture matches the software renderer side by side
+- [ ] Emulators hold full speed with no audio dropouts for 20 minutes
+
+## Phase 5: Store and image
+
+Someone else can use it.
+
+**You:** publish the release.
+
+### Build
+
+- [ ] NET, Wi-Fi picker, Bluetooth pads, first-start setup
+- [ ] Store with an architecture field per app, checksums and signed catalogue
+- [ ] `release` image with two system slots, for SD and eMMC
+- [ ] Boot tuning: kernel config, Falcon mode experiment
+- [ ] System update with rollback (RAUC)
+
+### Gate
+
+- [ ] Power to home under 2 s, average of 20 cold starts from eMMC and from SD
+- [ ] Fresh card to first game with only a pad
+- [ ] Power cut at 20 random moments never stops the board from booting
+- [ ] A broken update rolls back by itself
+
+## Phase 6: second board, then freeze
+
+The test of the whole idea.
+
+**You:** bring the H618 board.
+
+### Build
+
+- [ ] A second Buildroot config, `zero2w.toml`, panfrost (this one needs LLVM on the build PC), its own plane checks
+- [ ] ES 3 path in `gpu_test`
+- [ ] Native app type, tried with one SDL game
+- [ ] Porting guide and conformance app
+
+### Gate
+
+- [ ] The **same app files** from Phase 4 run on both boards
+- [ ] No board name in `core/` or `run/`
+- [ ] ABI 3.0 loses "preview"

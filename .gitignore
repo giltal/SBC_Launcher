@@ -1,0 +1,5 @@
+build/
+os/output*/
+os/dl/
+*.o
+*.papp

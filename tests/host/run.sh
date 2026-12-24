@@ -1,0 +1,38 @@
+#!/bin/sh
+# Runs without a board. Needs: gcc, python3 with ziglang (pip install ziglang).
+# The loader test also needs qemu-aarch64-static and an arm64 glibc (Debian/Ubuntu:
+# qemu-user-static, libc6-arm64-cross); it is skipped without them.
+set -eu
+cd "$(dirname "$0")/../.."
+B=build/host; rm -rf $B; mkdir -p $B
+I="-Iabi -Isdk/include"
+A64="python3 -m ziglang cc -target aarch64-linux-gnu.2.36"
+F="-O2 -fPIC -fvisibility=hidden -mcpu=cortex_a53 -DPAPP_APP_VERSION=\"1.0.0\""
+
+echo '#include "papp_abi_sbc.h"' > $B/h.c
+$A64 $I -Wall -c $B/h.c -o $B/h64.o
+python3 -m ziglang cc -target arm-linux-gnueabihf.2.36 $I -Wall -c $B/h.c -o $B/h32.o
+echo "PASS headers compile for arm64 and 32-bit ARM"
+
+gcc -Wall $I prototypes/cpu_rank/cpu.c -o $B/cpu
+mk() { d=$B/$1/cpu$2; mkdir -p $d/cpufreq $d/regs/identification $d/topology
+  echo $3 > $d/cpufreq/cpuinfo_max_freq; echo $4 > $d/regs/identification/midr_el1; echo $5 > $d/topology/cluster_id; }
+for c in 0 1 2 3 4 5; do mk a733 $c 1794000 0x412fd050 0; done
+for c in 6 7; do mk a733 $c 2002000 0x413fd0b1 1; done
+for c in 0 1 2 3; do mk rock2f $c 2016000 0x410fd034 0; done
+$B/cpu $B/a733 A733 | grep -q 'perf 0x3 eff 0xfc; order: 0->cpu6(d0b) 1->cpu7(d0b)'
+$B/cpu $B/rock2f ROCK2F | grep -q 'perf 0xf eff 0;'
+echo "PASS core ranking (simulated A733 and ROCK 2F)"
+
+L=prototypes/loader; S=sdk/runtime/sdk_module.c
+$A64 -w -O2 -rdynamic $I $L/host.c -o $B/lx-run -ldl
+$A64 -w $F -Dmain=papp_main -shared $I $L/hello.c $S -Wl,--allow-shlib-undefined -o $B/hello.arm64.papp
+python3 -m ziglang c++ -target aarch64-linux-gnu.2.36 -w $F -Dmain=papp_main -shared -fno-exceptions $I $L/ctor.cpp -x c $S -Wl,--allow-shlib-undefined -o $B/ctor.arm64.papp
+echo "PASS loader prototype and apps build for arm64"
+if command -v qemu-aarch64-static >/dev/null && [ -e /usr/aarch64-linux-gnu/lib/libc.so.6 ]; then
+  qemu-aarch64-static -L /usr/aarch64-linux-gnu $B/lx-run $B/hello.arm64.papp $B/ctor.arm64.papp > $B/log 2>&1 || true
+  cat $B/log | sed 's/^/  | /'
+  grep -q '200 launches: 0 failures' $B/log; grep -q 'missing required interface: exit 125' $B/log
+  grep -q 'hang, forced: exit -1 signal 9' $B/log; grep -q 'after crash: exit 0' $B/log; grep -q 'app process: ok' $B/log
+  echo "PASS loader prototype runs (emulated)"
+else echo "SKIP loader run: qemu or arm64 glibc missing"; fi

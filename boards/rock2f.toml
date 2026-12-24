@@ -1,0 +1,17 @@
+# Radxa ROCK 2F. Read from the vendor kernel source and documentation, NOT yet from the board:
+# confirm every value in Phase 0 and record the output in docs/FACTS_ROCK2F.md.
+name = "Radxa ROCK 2F"
+soc = "RK3528A"
+tier = 0
+
+[display]
+app_plane = "Esmart0"
+menu_plane = "Esmart1"
+max_upscale = 8
+mode = "1920x1080@60"
+
+[gpu]
+driver = "lima"
+apis = ["es2", "gl21"]
+gl21_provider = "mesa"      # Phase 0, spike S5 decides: "mesa" or "gl4es"
+safe_size = [640, 480]

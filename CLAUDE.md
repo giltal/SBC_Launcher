@@ -1,0 +1,30 @@
+# SBC Launcher: guide for Claude Code
+
+App launcher for small ARM Linux boards (OpenGL ES 2.0 GPU, 1 GB RAM). First board: Radxa ROCK 2F.
+Sister project of `giltal/ESP32_P4_Launcher`, whose app API it keeps.
+
+Read first: `docs/architecture.html` (the design), then `docs/WORKPLAN.md` (where we are),
+`docs/DECISIONS.md` and `docs/FACTS_ROCK2F.md`. To begin a phase, see `docs/START_HERE.md`.
+
+## Rules
+- A claim about the board needs output from the board. Do not assume a feature: query it.
+- lx-core never opens a GL context. Apps never get display master rights.
+- Nothing may start before lx-core or delay it. Record boot time at every phase gate.
+- Never patch Buildroot itself: everything of ours lives in `os/`.
+- Kernel CPU numbers never reach an app: core 0 is always the fastest.
+- No board names in `core/` or `run/`. Differences go in `boards/*.toml`.
+- `abi/papp_abi.h` is the P4 header plus `abi/thrd_v2.patch`, nothing else. Propose other changes to it
+  in `docs/DECISIONS.md`.
+- ABI functions are only ever appended, with a version bump and a test.
+- Every bug fixed on the board gets a test that runs without the board, if possible.
+- Commit after each passing step. Do not start the next phase without the owner's yes.
+
+## Test
+`tests/host/run.sh` runs without a board; its header lists what it needs. On Windows use WSL2.
+
+## Layout
+- `abi/` interfaces; `sdk/` app SDK (headers and runtime from the P4 repo, plus the module record)
+- `boards/` board profiles; `os/` Buildroot external tree, with Buildroot as a submodule
+- `prototypes/` throwaway proofs, not product code: replace them, do not grow them
+- `spikes/` Phase 0 experiments; `tests/` tests
+- `core/` (lx-core) and `run/` (lx-run) are created in Phase 1

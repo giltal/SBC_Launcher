@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SBC Launcher architecture</title>
+<meta name="claude:search" content="Architecture document for an app launcher on small ARM single-board computers with an OpenGL ES 2.0 GPU and 1 GB of RAM. Covers the concept, process design, Buildroot fast-boot image, display path, binary interface with the full GPU header, board facts for the Radxa ROCK 2F, a gated work plan and a kickoff prompt for Claude Code. Dark green opening, white technical sections, diagrams and code.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#05201c);--ink:light-dark(#0c1f1b,#e9f2e4);--soft:light-dark(#4a5f59,#a9c0b6);--line:light-dark(#cfdad5,#23483f);--mist:light-dark(#eef5e4,#0b2e28);--deep:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--link:light-dark(#00604f,#bfe58a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:18px}h3{font-size:20px;margin:32px 0 8px}
+p{margin:0 0 14px;max-width:70ch}ul,ol{margin:0 0 14px;padding-left:22px;max-width:70ch}li{margin:5px 0}
+a{color:var(--link)}code,pre{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:.88em}code{overflow-wrap:anywhere}
+.band{padding:clamp(36px,5vw,68px) max(5vw,16px)}.in{max-width:1180px;margin:0 auto}.mist{background:var(--mist)}
+pre{overflow-x:auto;background:#0a2b25;color:#e6f0dc;padding:18px;margin:0 0 16px;font-size:13px;line-height:1.55;border-radius:6px}pre code{font-size:inherit;overflow-wrap:normal}
+.scroll{overflow-x:auto}figure{margin:22px 0}figcaption{color:var(--soft);font-size:14px;margin-top:10px;max-width:75ch}
+table{border-collapse:collapse;width:100%;margin:6px 0 18px;font-size:15px}th{text-align:start;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 14px 8px 0}td{border-bottom:1px solid var(--line);padding:10px 14px 10px 0;vertical-align:top}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 48px}@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--soft);font-size:13px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{background:var(--deep);color:#fff}.hero p{color:#dcebdc;font-size:18px;max-width:64ch}.hero h1{margin-bottom:16px}.hero code{color:var(--lime)}
+.arch{display:grid;grid-template-columns:minmax(0,1fr) 190px minmax(0,1fr);gap:0;margin-top:30px}
+.arch>div{padding:18px 20px}.arch b{font:700 19px/1.2 "Inter Tight",Inter,sans-serif;display:block;margin-bottom:8px}.arch ul{padding:0;margin:0;list-style:none;font-size:15px}.arch li{margin:4px 0}
+.app{background:var(--lime);color:#0c1f1b}.core{background:#fff;color:#0c1f1b}.wire{display:flex;flex-direction:column;justify-content:center;gap:12px;font-size:14px;text-align:center;color:var(--lime);line-height:1.35}
+.wire span{border-bottom:2px solid var(--lime);padding-bottom:6px}
+.krn{grid-column:1/-1;background:#0b5e51;color:#fff;margin-top:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;font-size:14px}.krn strong{display:block;font-size:15px}
+.hw{grid-column:1/-1;background:#002c26;color:#cfe3cf;font-size:14px}
+@media(max-width:760px){.arch{grid-template-columns:minmax(0,1fr)}.wire{padding:12px!important}.krn{grid-template-columns:repeat(2,minmax(0,1fr))}}
+nav{position:static;background:#003a32}nav div{display:flex;gap:22px;max-width:1180px;margin:0 auto;padding:0 max(5vw,16px)}nav a{color:var(--lime);text-decoration:none;white-space:nowrap;padding:14px 0;font-size:15px;flex:none}nav a:hover{text-decoration:underline}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
+</style>
+<header class="band hero"><div class="in">
+<h1>SBC Launcher: one app owns the GPU, the launcher owns the screen</h1>
+<p>The P4 Launcher's idea moved to cheap ARM Linux boards: it boots straight to the home screen, apps start from the card, run at full speed with OpenGL ES 2.0, and always give the screen back. The app API stays the one your P4 apps already use, with one new interface for the GPU. The first board is the Radxa ROCK 2F (RK3528A, Mali-450).</p>
+<div class="arch" role="img" aria-label="An app process and the launcher process connected by a socket, above the Linux kernel drivers and the RK3528A hardware">
+<div class="app"><b>lx-run: one process per app</b><ul><li>The app: <code style="color:#00463c">game.arm64.papp</code></li><li>PAPP interfaces, bound when it loads</li><li>Its own OpenGL context (Mesa, or gl4es)</li><li>Draws at its own size, such as 640x480 RGB565</li></ul></div>
+<div class="wire"><span>finished frame: a buffer number</span><span>input state, audio ring: shared memory</span><span>menus, stop, exit code: messages</span></div>
+<div class="core"><b>lx-core: always running</b><ul><li>Only process that can change the display</li><li>Scales the app's frame with display planes</li><li>Mixes audio, reads pads, draws home and menus</li><li>Freezes or kills the app, cleans up after it</li></ul></div>
+<div class="krn"><span><strong>lima</strong>GPU jobs from the app</span><span><strong>rockchip-drm</strong>planes and HDMI, lx-core only</span><span><strong>evdev, ALSA</strong>pads, keys, sound</span><span><strong>cgroup v2</strong>memory limit, freeze, kill</span></div>
+<div class="hw">RK3528A: 4x Cortex-A53, Mali-450 MP2, VOP2 display engine with hardware scaling, 1 to 4 GB LPDDR4</div>
+</div>
+</div></header>
+<nav aria-label="Sections"><div class="scroll">
+<a href="#decisions">Decisions</a><a href="#concept">Concept</a><a href="#boards">Boards</a><a href="#runtime">Runtime</a><a href="#display">Display</a><a href="#os">Fast boot</a><a href="#gpu">3D</a><a href="#abi">ABI</a><a href="#build">Build and repo</a><a href="#rock2f">ROCK 2F</a><a href="#plan">Work plan</a><a href="#risks">Risks</a><a href="#kickoff">Claude Code kickoff</a>
+</div></nav>
+
+<section class="band" id="decisions"><div class="in">
+<h2>What is decided, and what needs your call</h2>
+<div class="two">
+<div>
+<h3 style="margin-top:0">Decided in this document</h3>
+<ul>
+<li><strong>Each app is a separate Linux process.</strong> A crash ends the app, not the launcher.</li>
+<li><strong>The launcher never uses the GPU.</strong> The app gets all of it, and a GPU hang cannot take the menus down.</li>
+<li><strong>OpenGL ES 2.0 is the only mandatory 3D API.</strong> Desktop OpenGL 2.1 is optional.</li>
+<li><strong>The P4 interfaces keep their names, IDs and version numbers.</strong> One source tree builds for both machines; the binaries differ.</li>
+<li><strong>Buildroot is the base</strong>, with a boot target of 2 seconds from power to home screen.</li>
+<li><strong>Start on the Rockchip vendor 6.1 kernel</strong> (Armbian's branch, built by Buildroot), because HDMI on the ROCK 2F's mainline kernel was not working when that port was merged in September 2026.</li>
+</ul></div>
+<div>
+<h3 style="margin-top:0">Your call</h3>
+<table class="stack"><thead><tr><th>Question</th><th>My default</th></tr></thead><tbody>
+<tr><td>gl4es everywhere, or only where needed?</td><td>Only where needed. Mesa already offers OpenGL 2.1 on Mali-450, so gl4es matters for boards whose driver has ES only. Phase 0 measures both.</td></tr>
+<tr><td>Which ROCK 2F for development?</td><td>The 1 GB version. If it runs there, the minimum is real.</td></tr>
+<tr><td>32-bit boards (Allwinner H3, Mali-400)?</td><td>Later. The header already compiles for 32-bit ARM, but version 1 ships arm64 only.</td></tr>
+<tr><td>Project name</td><td>"SBC Launcher", repo <code>SBC_Launcher</code>. Working name.</td></tr>
+</tbody></table></div>
+</div></div></section>
+
+<section class="band mist" id="concept"><div class="in">
+<h2>Linux replaces the loader, the drivers and the teardown</h2>
+<p>On the ESP32-P4 you had to write a relocating loader, a USB stack, pad drivers and careful teardown, because nothing below you did it. Linux has all of that. What remains is the part that makes it a product: the app contract, the compositor, the menus and the Store.</p>
+<table class="stack"><thead><tr><th>Topic</th><th>P4 Launcher (0.52)</th><th>SBC Launcher</th></tr></thead><tbody>
+<tr><td>App file</td><td>PAP2 container, own relocations</td><td>ELF shared object. The kernel and <code>dlopen</code> load and relocate it</td></tr>
+<tr><td>Isolation</td><td>None: a fault reboots the board</td><td>Process: a fault returns to home with a crash report</td></tr>
+<tr><td>Teardown</td><td>Launcher tracks and frees every resource</td><td>Kernel frees memory, files, threads, sockets and GL. lx-core drops its planes and audio streams</td></tr>
+<tr><td>Interfaces</td><td>Named tables, versioned, required or optional</td><td><strong>Same mechanism, same IDs</strong></td></tr>
+<tr><td>Frame scaling</td><td>PPA, one pass per frame</td><td>Display plane scaler, during scan-out, no pass at all</td></tr>
+<tr><td>3D</td><td>e3d in software on two cores</td><td>GPU through the new <code>GPU</code> interface; e3d gets a GL backend</td></tr>
+<tr><td>HOME menu</td><td>Drawn inside the app's <code>present()</code></td><td>Drawn on its own plane over a frozen app. The app needs no code for it</td></tr>
+<tr><td>Pads and Bluetooth</td><td>Own HID, XInput, GIP and Bluetooth drivers</td><td>Kernel drivers and BlueZ. The <code>gamepads.txt</code> mapping idea stays</td></tr>
+<tr><td>Fast memory</td><td><code>PAPP_FAST</code> in internal SRAM</td><td>Tags compile to nothing. Caches do the work</td></tr>
+</tbody></table>
+<h3>Goals, in order</h3>
+<ol>
+<li>Power on, see home in about 2 seconds, pick a tile, play, press HOME, pick another. No desktop, no terminal, no reboot.</li>
+<li>Native-speed 3D for small games: Quake, Descent and e3d titles at 640x480 RGB565.</li>
+<li>A P4 app is a rebuild, not a port.</li>
+<li>An app cannot leave the system broken.</li>
+<li>A new board is a profile and a few checks, not a fork.</li>
+</ol>
+<p><strong>Not goals for version 1:</strong> several apps at once, a desktop or X11/Wayland, Vulkan, running the P4's RISC-V binaries, and Speed Dreams on this class of GPU. Speed Dreams belongs on the A733 tier as a "native app" (see <a href="#runtime">Runtime</a>).</p>
+</div></section>
+
+<section class="band" id="boards"><div class="in">
+<h2>A board qualifies with ES 2.0, 1&nbsp;GB and working display planes</h2>
+<div class="two"><div>
+<h3 style="margin-top:0">Required</h3>
+<ul><li>OpenGL ES 2.0 through EGL on GBM (no X11 needed)</li><li>1 GB RAM</li><li>arm64, ARMv8.0 baseline (Cortex-A53 level)</li><li>A DRM/KMS display driver with atomic commits</li><li>Linux 5.14 or newer, for <code>cgroup.kill</code></li></ul></div><div>
+<h3 style="margin-top:0">Used when present</h3>
+<ul><li>Fast and slow CPU cores, which apps can choose between</li><li>A second plane, for menus without touching the game's frame</li><li>Plane scaling. Without it lx-core scales on the CPU, which only suits small frames</li><li>OpenGL ES 3.x and desktop OpenGL 2.1</li><li>Hardware video decoding</li></ul></div></div>
+<table class="stack"><thead><tr><th>Board</th><th>GPU and driver</th><th>APIs</th><th>Role</th></tr></thead><tbody>
+<tr><td><strong>Radxa ROCK 2F</strong> (RK3528A)</td><td>Mali-450 MP2, lima</td><td>ES 2.0, GL 2.1 (partial)</td><td>Tier 0, first target</td></tr>
+<tr><td>Orange Pi Zero 2W or Zero 3 (H618)</td><td>Mali-G31, panfrost</td><td>ES 3.1, GL 3.1</td><td>Tier 1, second board. You already have an H618 project</td></tr>
+<tr><td>Orange Pi 4 Pro (A733)</td><td>PowerVR BXM-4-64, Mesa Vulkan driver plus Zink, or vendor driver</td><td>ES 2.0 with Mesa 26.1; ES 3.1 hoped for in 26.3</td><td>Tier 2, 2x A76 plus 6x A55, native apps such as Speed Dreams. A733 driver state unproven</td></tr>
+<tr><td>Allwinner H3 boards with 1 GB</td><td>Mali-400, lima</td><td>ES 2.0</td><td>Needs a 32-bit build, later</td></tr>
+</tbody></table>
+<p>The Raspberry Pi Zero 2 W is out: it has 512 MB.</p>
+</div></section>
+
+<style>.steps{list-style:none;padding:0;max-width:none;counter-reset:s;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:3px solid var(--deep)}.steps li{counter-increment:s;padding:14px 18px 8px 0;margin:0;font-size:15px}.steps li::before{content:counter(s);font:700 26px "Inter Tight",sans-serif;color:var(--link);display:block}@media(max-width:820px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mem{display:flex;height:64px;margin:14px 0 8px;color:#0c1f1b;font-size:14px;font-weight:600}.mem span{display:flex;align-items:center;padding-left:8px;overflow:hidden}.key{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;font-size:14px}.key b{display:block;font:700 22px "Inter Tight",sans-serif}@media(max-width:700px){.key{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
+<section class="band mist" id="runtime"><div class="in">
+<h2>Two processes, and one small protocol between them</h2>
+<p><code>lx-core</code> is the first program the system starts, and it stays. For each app it starts <code>lx-run</code> in a fresh control group, as an unprivileged user. They share one <code>SOCK_SEQPACKET</code> socket for messages and file descriptors, and shared memory for anything that moves every frame.</p>
+<h3>Starting an app</h3>
+<ol class="steps">
+<li><strong>Prepare.</strong> lx-core creates the control group with a memory limit, opens the display device a second time without display rights, and starts <code>lx-run</code> with that descriptor.</li>
+<li><strong>Load.</strong> lx-run calls <code>dlopen</code> on the app. The SDK's first constructor calls <code>papp_host_bind()</code>, which fills the import table before any C++ global of the app runs.</li>
+<li><strong>Refuse or run.</strong> A missing required interface ends the process with a named error, shown on the home screen. Otherwise <code>main(argc, argv)</code> runs as on the P4.</li>
+<li><strong>First frame.</strong> The home screen stays up until the app's first <code>present()</code>, so there is no black gap.</li>
+</ol>
+<h3>HOME, stop and crash</h3>
+<table class="stack"><thead><tr><th>Event</th><th>What lx-core does</th><th>What the app sees</th></tr></thead><tbody>
+<tr><td>HOME, or Select+Start for 1 s</td><td>Freezes the control group, shows the menu on the overlay plane: Resume, Volume, Screenshot, Quit</td><td>Nothing. Time has jumped when it resumes</td></tr>
+<tr><td>Quit to home</td><td>Thaws, sends the exit request, waits 2 s, then <code>cgroup.kill</code></td><td><code>papp_exit_requested()</code> turns true; blocking calls return <code>PAPP_E_EXIT</code></td></tr>
+<tr><td>App crashes</td><td>Reads the exit signal, keeps the last log lines, writes <code>/sd/crash_reports/</code> with the fault address and <code>addr2line</code> hint</td><td>It is gone. Home is back</td></tr>
+<tr><td>App runs out of memory</td><td>The limit ends that app only; home says so by name</td><td>It is gone</td></tr>
+<tr><td>App asks for another app</td><td>Same hand-off as P4 <code>UI</code> v5 and v6 (<code>open_app</code>, <code>open_app_return</code>)</td><td>Exits, target starts</td></tr>
+<tr><td>lx-core itself dies</td><td>BusyBox init restarts it; the kernel ends the app through its parent-death signal</td><td>It is gone</td></tr>
+</tbody></table>
+<h3>Protocol</h3>
+<table class="stack"><thead><tr><th>Message</th><th>From</th><th>Carries</th></tr></thead><tbody>
+<tr><td><code>HELLO</code></td><td>lx-run</td><td>Protocol version, app ID, manifest</td></tr>
+<tr><td><code>BUFFER_ADD</code>, <code>BUFFER_DROP</code></td><td>lx-run</td><td>Index, size, format, stride, dma-buf descriptor</td></tr>
+<tr><td><code>PRESENT</code></td><td>lx-run</td><td>Index, scale mode, swap interval, optional fence descriptor</td></tr>
+<tr><td><code>RELEASED</code></td><td>lx-core</td><td>Index the app may draw into again, time it was shown</td></tr>
+<tr><td><code>SHM_INPUT</code>, <code>SHM_AUDIO</code></td><td>lx-core</td><td>Shared memory: pad and key state plus event ring; one ring per audio stream</td></tr>
+<tr><td><code>UI_CALL</code>, <code>UI_REPLY</code></td><td>both</td><td>File browser, menu, message, volume, Wi-Fi picker</td></tr>
+<tr><td><code>EXIT_REQUEST</code>, <code>LOG</code></td><td>both</td><td>Stop with grace time; log lines</td></tr>
+</tbody></table>
+<p>Rings have one writer and one reader and use no locks, so freezing an app at any instruction cannot block lx-core.</p>
+<h3>Native apps: the way in for Speed Dreams and RetroArch</h3>
+<p>An ordinary Linux program that wants the whole display is a second app type, described by a small <code>native.ini</code>. lx-core gives up display control, starts it in a control group, still watches HOME, and takes the display back when it ends. No PAPP interface is involved, so such an app is tied to its board tier.</p>
+<h3>Memory budget on a 1 GB board</h3>
+<div class="mem" role="img" aria-label="Budget of 1024 MB: system 96, lx-core 64, frames 64, app 704, reserve 96"><span style="width:9.4%;background:#8fc7b5">96</span><span style="width:6.3%;background:#fff;box-shadow:inset 0 0 0 1px #8fc7b5"></span><span style="width:6.2%;background:#5fa893"></span><span style="width:68.7%;background:#cfe89c">App limit 704 MB</span><span style="width:9.4%;background:var(--coral)">96</span></div>
+<div class="key"><span><b>96</b>kernel, Buildroot system, Wi-Fi and Bluetooth</span><span><b>64</b>lx-core with home screen and icon cache</span><span><b>64</b>frame buffers</span><span><b>704</b>app, including its GPU memory</span><span><b>96</b>reserve, never planned for</span></div>
+<p style="margin-top:14px;color:var(--soft);font-size:15px">Megabytes. These are budgets to enforce, not measurements. Phase 0 records the real idle figure. For comparison, a P4 app image is capped at 24 MB.</p>
+</div></section>
+
+<style>.bars div{display:grid;grid-template-columns:200px minmax(0,1fr) 90px;gap:12px;align-items:center;margin:8px 0;font-size:15px}.bars i{display:block;height:26px;background:var(--deep)}:root[data-theme=dark] .bars i{background:#5fa893}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bars i{background:#5fa893}}.bars b{font:700 18px "Inter Tight",sans-serif}@media(max-width:600px){.bars div{grid-template-columns:minmax(0,1fr) 80px}.bars span{grid-column:1/-1}}svg text{font-family:Inter,system-ui,sans-serif}</style>
+<section class="band" id="display"><div class="in">
+<h2>The display engine scales every frame for free</h2>
+<p>The RK3528's display engine reads several images at once, scales each one and blends them on the way to HDMI. The vendor kernel lists four planes that can feed HDMI, each scaling up to 8x, and three of them read plain RGB565. So a game draws 640x480 and the monitor still gets clean 1080p, with no GPU or CPU pass for scaling.</p>
+<figure><div class="scroll"><svg viewBox="0 0 960 330" style="min-width:680px;width:100%;height:auto" role="img" aria-label="App frames and launcher menus go to separate display planes and are combined on HDMI output">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="10" y="30" width="210" height="120"/><rect x="10" y="210" width="210" height="90"/><rect x="340" y="30" width="230" height="120"/><rect x="340" y="210" width="230" height="90"/><rect x="690" y="80" width="260" height="170"/>
+<path d="M220 90H336" marker-end="url(#a)"/><path d="M220 255H336" marker-end="url(#a)"/><path d="M570 90H630V140H686" marker-end="url(#a)"/><path d="M570 255H630V195H686" marker-end="url(#a)"/></g>
+<rect x="746" y="112" width="148" height="83" fill="#00463c"/><rect x="782" y="131" width="76" height="45" fill="#e6f5c8"/>
+<g fill="currentColor" font-size="15"><text x="24" y="58" font-weight="700">App (lx-run)</text><text x="24" y="84">640x480 RGB565</text><text x="24" y="106">3 buffers, 1.8 MB</text><text x="24" y="128">drawn by GPU or CPU</text>
+<text x="24" y="238" font-weight="700">Menus (lx-core)</text><text x="24" y="262">1280x720 ARGB8888</text><text x="24" y="284">hidden while playing</text>
+<text x="354" y="58" font-weight="700">Plane Esmart0</text><text x="354" y="84">scale 2.25x, centre,</text><text x="354" y="106">black bars at the sides</text>
+<text x="354" y="238" font-weight="700">Plane Esmart1</text><text x="354" y="262">scale 1.5x,</text><text x="354" y="284">blend with alpha</text>
+<text x="820" y="226" text-anchor="middle" font-weight="700">HDMI 1920x1080, 60 Hz</text></g>
+<g fill="currentColor" font-size="13" text-anchor="middle"><text x="278" y="78">buffer index</text><text x="278" y="243">CPU drawing</text></g><text x="820" y="158" font-size="13" text-anchor="middle" fill="#0c1f1b">menu</text>
+</svg></div><figcaption>The game keeps its own small buffer. Opening the menu switches on one more plane; the game's frame is never redrawn or copied.</figcaption></figure>
+<h3>Why small frames matter: memory traffic for scan-out at 60 Hz</h3>
+<div class="bars"><div><span>640x480 RGB565</span><i style="width:7.4%"></i><b>37 MB/s</b></div><div><span>1280x720 RGB565</span><i style="width:22.2%"></i><b>111 MB/s</b></div><div><span>1920x1080 XRGB8888</span><i style="width:100%"></i><b>498 MB/s</b></div></div>
+<p>Drawing the frame writes at least as much again, over the memory bus the CPU shares.</p>
+<h3>Two drawing paths, one compositor</h3>
+<table class="stack"><thead><tr><th></th><th>2D: <code>DISP</code> surface</th><th>3D: <code>GPU</code> context</th></tr></thead><tbody>
+<tr><td>Who uses it</td><td>Emulators, Doom, tools: every current P4 app</td><td>GL games, e3d with its GL backend</td></tr>
+<tr><td>App draws into</td><td>Normal cached memory from <code>lock()</code>. Reading it back is fast, which emulators need</td><td>Framebuffer 0 of its own EGL surface on GBM</td></tr>
+<tr><td><code>present()</code></td><td>Copies into a display buffer (600 KB for 640x480), sends the index</td><td><code>eglSwapBuffers</code>, sends the index. No copy</td></tr>
+<tr><td>GPU needed</td><td>No</td><td>Yes</td></tr>
+</tbody></table>
+<ul>
+<li><strong>Buffers come from the display driver.</strong> Mali-450 only renders; Mesa's <code>kmsro</code> layer allocates its output through the display device, so the display can always read it.</li>
+<li><strong>The app cannot hijack the screen.</strong> In the vendor kernel, atomic commits need display master rights and buffer allocation does not. lx-core keeps the master rights.</li>
+<li><strong>The 8x limit is real.</strong> A Lynx picture (160x102) would need 10.6x to fill 1080p. For anything above 8x, the 2D path doubles pixels during its copy.</li>
+<li><strong>Tearing and pacing.</strong> Three buffers by default; swap interval 1 shows each frame at the next refresh. Interval 0 replaces a waiting frame with a newer one.</li>
+</ul>
+</div></section>
+
+<style>.tl{display:grid;grid-template-columns:3fr 5fr 6fr 6fr;height:auto;margin:16px 0 10px;color:#0c1f1b}.tl div{padding:12px 12px 14px;font-size:14px;line-height:1.4}.tl b{display:block;font:700 22px "Inter Tight",sans-serif}@media(max-width:700px){.tl{grid-template-columns:minmax(0,1fr)}}</style>
+<section class="band" id="os"><div class="in">
+<h2>Buildroot base: power to home screen in 2 seconds</h2>
+<p>The operating system is a Buildroot image that contains the launcher and nothing it does not use: no Debian, no package manager, no systemd. That is where fast boot comes from. It also makes the image small, identical on every card and safe to cut power on.</p>
+<div class="tl" role="img" aria-label="Boot budget: firmware 0.3 seconds, bootloader 0.5, kernel 0.6, launcher 0.6, total 2.0 seconds"><div style="background:#8fc7b5"><b>0.3 s</b>boot ROM, memory set-up</div><div style="background:#5fa893"><b>0.5 s</b>bootloader reads and starts the kernel</div><div style="background:#cfe89c"><b>0.6 s</b>kernel, HDMI on</div><div style="background:var(--lime);box-shadow:inset 0 0 0 1px #8fc7b5"><b>0.6 s</b>lx-core draws home, first pad works</div></div>
+<p style="color:var(--soft);font-size:15px">This is a target budget, not a measurement. It ends when lx-core's first frame is on the HDMI output; many monitors then need a second or more to show a new signal. Gates: <strong>4 s in Phase 1, 3 s in Phase 3, 2 s in Phase 5</strong>.</p>
+<h3>How the time is saved</h3>
+<table class="stack"><thead><tr><th>Stage</th><th>What we do</th></tr></thead><tbody>
+<tr><td>Bootloader</td><td>No boot delay, no USB or network scan, one fixed boot path, quiet console. In Phase 5, try U-Boot's Falcon mode, where the first loader starts Linux directly. No RK3528 board in U-Boot enables it today, so it is an experiment, not the plan</td></tr>
+<tr><td>Kernel</td><td>A config for this board only (Armbian's general one builds about 1,900 modules). Display, SD, eMMC, USB, pads and sound are built in; no initramfs; LZ4 image; <code>quiet</code></td></tr>
+<tr><td>GPU, Wi-Fi, Bluetooth</td><td><strong>Loaded after home is visible.</strong> This works because lx-core never uses the GPU. If an app starts first, lx-run waits for the GPU</td></tr>
+<tr><td>Root file system</td><td>Read-only squashfs with LZ4. No file check at boot</td></tr>
+<tr><td>Init</td><td>BusyBox init starts lx-core as its first job and restarts it if it dies. Network, DevLink and time run in a second script behind it</td></tr>
+<tr><td>lx-core</td><td>Shows a stored picture of the home screen at once, then the live one. The app list comes from an index; the card is scanned afterwards</td></tr>
+<tr><td>HDMI</td><td>One mode set, straight to the final resolution</td></tr>
+</tbody></table>
+<h3>Card layout</h3>
+<table class="stack"><thead><tr><th>Partition</th><th>Type</th><th>Holds</th></tr></thead><tbody>
+<tr><td>Loader</td><td>raw</td><td>Rockchip memory set-up, U-Boot, Rockchip secure firmware</td></tr>
+<tr><td>System A, System B</td><td>squashfs, read-only</td><td>Kernel, board file, Mesa, lx-core, lx-run. Updates write the unused one; three failed boots switch back</td></tr>
+<tr><td>Data</td><td>ext4, small</td><td>Wi-Fi, Bluetooth pairing, settings, shader cache</td></tr>
+<tr><td><code>/sd</code></td><td>exFAT, the rest</td><td>Apps, ROMs, saves. A PC can open it. Mounted beside home, never before it</td></tr>
+</tbody></table>
+<h3>What Buildroot already has, and what we add</h3>
+<table class="stack"><thead><tr><th>Piece</th><th>Buildroot 2026.11</th><th>Our work</th></tr></thead><tbody>
+<tr><td>ROCK 2F board config</td><td>None. Its Rockchip boards are RK3288, RK3399 and RK3588</td><td>Write it (below)</td></tr>
+<tr><td>Mesa with lima</td><td>26.2.8, and lima needs no LLVM</td><td>Options only</td></tr>
+<tr><td>Rockchip firmware files</td><td>Packaged, RK3528 files included</td><td>Options only. There is no open TF-A for this chip yet</td></tr>
+<tr><td>U-Boot</td><td>Mainline has <code>rock-2-rk3528_defconfig</code></td><td>Armbian pairs the vendor kernel with <em>Radxa's</em> U-Boot. Start with that known pair, then try mainline</td></tr>
+<tr><td>Wi-Fi and Bluetooth driver (AIC8800)</td><td>None</td><td>Own package from Radxa's driver source</td></tr>
+<tr><td>Updates</td><td>RAUC</td><td>Slot config and boot counter</td></tr>
+<tr><td>LVGL, gl4es, lx-core, lx-run</td><td>None</td><td>Our packages in a <code>BR2_EXTERNAL</code> tree. Buildroot itself stays unmodified</td></tr>
+</tbody></table>
+<div class="cp"><span>configs/rock2f_defconfig, first version</span><button type="button" data-c="dc">Copy</button></div>
+<pre id="dc" class="tall" tabindex="0"><code>BR2_aarch64=y
+BR2_cortex_a53=y
+BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
+BR2_TOOLCHAIN_BUILDROOT_CXX=y
+BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_6_1=y
+BR2_INIT_BUSYBOX=y
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_DEVTMPFS=y
+BR2_TARGET_GENERIC_HOSTNAME="sbc-launcher"
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_GIT=y
+BR2_LINUX_KERNEL_CUSTOM_REPO_URL="https://github.com/armbian/linux-rockchip.git"
+BR2_LINUX_KERNEL_CUSTOM_REPO_VERSION="82c6b3ef1c935064d4aa87f698412fdc37a4435f"
+BR2_LINUX_KERNEL_USE_CUSTOM_CONFIG=y
+BR2_LINUX_KERNEL_CUSTOM_CONFIG_FILE="$(BR2_EXTERNAL_SBCL_PATH)/board/rock2f/linux.config"
+BR2_LINUX_KERNEL_DTS_SUPPORT=y
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="rockchip/rk3528-rock-2f"
+BR2_LINUX_KERNEL_LZ4=y
+BR2_TARGET_ROOTFS_SQUASHFS=y
+BR2_TARGET_ROOTFS_SQUASHFS4_LZ4=y
+# BR2_TARGET_ROOTFS_TAR is not set
+BR2_PACKAGE_MESA3D=y
+BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_LIMA=y
+BR2_PACKAGE_MESA3D_GBM=y
+BR2_PACKAGE_MESA3D_OPENGL_EGL=y
+BR2_PACKAGE_MESA3D_OPENGL_ES=y
+BR2_PACKAGE_LIBDRM=y
+BR2_PACKAGE_ALSA_LIB=y
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_BLUEZ5_UTILS=y
+BR2_PACKAGE_DROPBEAR=y
+BR2_PACKAGE_RAUC=y
+BR2_PACKAGE_ROCKCHIP_RKBIN=y
+BR2_PACKAGE_ROCKCHIP_RKBIN_BL31_FILENAME="bin/rk35/rk3528_bl31_v1.18.elf"
+BR2_PACKAGE_ROCKCHIP_RKBIN_TPL_FILENAME="bin/rk35/rk3528_ddr_1056MHz_v1.10.bin"
+BR2_PACKAGE_HOST_GENIMAGE=y</code></pre>
+<p>I loaded this into Buildroot 2026.11: every option was accepted and it resolves to about 30 target packages. I have <strong>not</strong> built or booted it. It still needs the kernel config file and the U-Boot source.</p>
+<h3>What Buildroot costs us</h3>
+<ul>
+<li><strong>No <code>apt</code> on the board.</strong> A missing tool means a rebuild. So there are two images from one config: <code>release</code>, and <code>dev</code> with SSH, <code>gdbserver</code>, <code>strace</code>, <code>modetest</code> and <code>glmark2</code>.</li>
+<li><strong>Native apps bring their own libraries</strong> in their folder. Speed Dreams and RetroArch need a build made for this image.</li>
+<li><strong>It builds on Linux only.</strong> On your Windows PC that means WSL2, inside the Linux file system.</li>
+<li><strong>Launcher work does not need a new image.</strong> Buildroot exports its cross-compiler, and DevLink replaces lx-core on a running <code>dev</code> board.</li>
+</ul>
+</div></section>
+
+<section class="band mist" id="gpu"><div class="in">
+<h2>ES 2.0 is the contract, OpenGL 2.1 is a bonus</h2>
+<p>You were leaning towards porting gl4es into the launcher. The research changes where it belongs: Mesa's lima driver already offers desktop OpenGL 2.1 on Mali-400 and 450, with some gaps, and panfrost offers 3.1 on the G31. On those boards gl4es would be a second translation layer. It is the right tool where the driver offers only OpenGL ES.</p>
+<table class="stack"><thead><tr><th>App asks for</th><th>On Mesa boards</th><th>On ES-only drivers</th><th>Promise</th></tr></thead><tbody>
+<tr><td><code>PAPP_GL_ES2</code></td><td>Mesa</td><td>Vendor library</td><td>Always there</td></tr>
+<tr><td><code>PAPP_GL_ES3</code></td><td>Mesa on G31 and up</td><td>If the vendor has it</td><td>Optional, check first</td></tr>
+<tr><td><code>PAPP_GL_21</code></td><td>Mesa desktop GL</td><td>gl4es, loaded by lx-run</td><td>Optional. The common subset both providers pass in our test app</td></tr>
+</tbody></table>
+<p>The app never knows which provider it got, except through a log string. If Phase 0 shows gl4es faster or more complete than Mesa on lima, the board profile switches with one line.</p>
+<h3>What a Mali-450 cannot do</h3>
+<table class="stack"><thead><tr><th>Limit</th><th>Rule for our code</th></tr></thead><tbody>
+<tr><td>Fragment shaders calculate in 16-bit floats, even with <code>highp</code></td><td>Light and fog per vertex. No maths on texture coordinates in the fragment shader: that also drops them from 24 to 16 bits</td></tr>
+<tr><td>No texture reads in vertex shaders</td><td>No heightmap or skinning textures</td></tr>
+<tr><td>No integers in shaders (turned into 16-bit floats)</td><td>Floats only, small ranges</td></tr>
+<tr><td>No OpenGL ES 3, no Vulkan, ever on this chip</td><td>ES 3 paths are optional extras</td></tr>
+<tr><td>No <code>glPolygonMode(GL_LINE)</code></td><td>Draw wireframes as lines</td></tr>
+<tr><td>Heavy per-pixel shaders collapse</td><td>One texture, one multiply, one fog blend is the budget</td></tr>
+</tbody></table>
+<p>The published RK3528 result makes the last row concrete. With Mesa 25.0.4 at 800x600, <code>glmark2</code> scored 399 overall: simple textured scenes ran at about 735 to 758 fps, the refraction shader at 23 fps. Simple geometry with at most one or two plain textures, which is what Quake, Descent and e3d need, suits this GPU.</p>
+<h3>e3d becomes the native 3D engine</h3>
+<p>e3d's scene model fits ES 2.0 closely, so its games can move with their source unchanged apart from start-up and the frame call.</p>
+<table class="stack"><thead><tr><th>e3d today</th><th>GL backend <code>e3d_gl.c</code></th></tr></thead><tbody>
+<tr><td>Meshes up to 65,535 vertices</td><td>Static vertex buffers with 16-bit indices: exactly fits</td></tr>
+<tr><td>One point light, Gouraud, Blinn-Phong</td><td>Vertex shader, full 32-bit precision there</td></tr>
+<tr><td>Planar shadows on the floor, darkened once per pixel</td><td>Projected mesh plus one stencil bit</td></tr>
+<tr><td>Fog, glow, wireframe, background rows</td><td>Vertex fog, blended quad, line list, streamed texture</td></tr>
+<tr><td><code>e3d_begin(e, pixels, stride)</code></td><td>New <code>e3d_begin_gl(e, gl)</code> beside it</td></tr>
+<tr><td>No textures</td><td>First feature to add once the port matches the software picture</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="abi"><div class="in">
+<h2>ABI 3.0: the P4 interfaces, a GPU, and a choice of cores</h2>
+<p><code>papp_abi.h</code> stays the shared header. A second file, <code>papp_abi_sbc.h</code>, adds the module record that replaces the PAP2 container, and the <code>GPU</code> interface. <code>THRD</code> grows to version 2 in the shared header. <code>SYS.abi_version</code> reports 3.0 here.</p>
+<h3>The module</h3>
+<ul>
+<li>An app is an arm64 ELF shared object named <code>&lt;name&gt;.arm64.papp</code>, exporting one symbol: <code>papp_module</code>.</li>
+<li>It may link dynamically to <code>libc.so.6</code> and <code>libm.so.6</code> only, with nothing newer than glibc 2.36. The image ships 2.44, and the lower floor keeps apps usable on older systems. C++ runtime is static. The packer checks both and refuses anything else.</li>
+<li>Import records and the manifest are the P4 structs, unchanged. The CRC moves to the Store's catalogue.</li>
+<li>The P4 loader rejects this file by its first bytes, and the reverse. One card can hold both builds of an app in one folder.</li>
+</ul>
+<h3>Interface catalogue for version 1</h3>
+<table class="stack"><thead><tr><th>ID</th><th>Status</th><th>On Linux</th></tr></thead><tbody>
+<tr><td><code>SYS</code> v5</td><td>Same</td><td>Clock, log, exit flag, random. <code>chip_rev</code> returns -1</td></tr>
+<tr><td><code>MEM</code> v4</td><td>Same calls</td><td><code>FAST</code>, <code>DMA</code> and <code>LARGE</code> all give normal memory. <code>LPRAM</code> gives NULL, <code>cache_autoload</code> is unsupported. <code>code_alloc</code> maps executable pages for JITs</td></tr>
+<tr><td><strong><code>THRD</code> v2</strong></td><td><strong>Two calls added</strong></td><td>pthreads. Choose fast or slow cores: <a href="#cores">see below</a></td></tr>
+<tr><td><code>FS</code> v3</td><td>Same</td><td>The data partition is mounted at <code>/sd</code>, USB drives at <code>/usb</code>, so P4 paths work, also with plain <code>fopen</code></td></tr>
+<tr><td><code>DISP</code> v5</td><td>Same</td><td>Plane-scaled surfaces. <code>blit</code>, <code>fill</code>, <code>blit_yuv</code> run on the CPU with NEON</td></tr>
+<tr><td><code>AUDI</code> v1</td><td>Same</td><td>Your mixer and resampler over ALSA</td></tr>
+<tr><td><code>INPT</code> v6</td><td>Same</td><td>evdev. Wheel force feedback comes later</td></tr>
+<tr><td><code>UI</code> v6</td><td>Same</td><td>Drawn by lx-core on the overlay plane</td></tr>
+<tr><td><strong><code>GPU</code> v1</strong></td><td><strong>New</strong></td><td>EGL and GL behind nine calls</td></tr>
+<tr><td><code>NET</code> v1</td><td>Phase 5</td><td>Sockets and TLS from the system; Wi-Fi through wpa_supplicant</td></tr>
+<tr><td><code>CODC</code>, <code>MICR</code>, <code>BLE</code>, <code>USBH</code>, <code>IRQ</code></td><td>After 1.0</td><td>FFmpeg or Rockchip decoder, ALSA, BlueZ, libusb, libgpiod</td></tr>
+<tr><td><code>ESPN</code>, <code>CAM</code>, <code>PWR</code>, <code>HIDD</code></td><td>Absent</td><td>Optional imports stay NULL, as on P4 boards without the hardware</td></tr>
+</tbody></table>
+<h3>The new header, complete</h3>
+<style>.cp{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.cp span{font-weight:600}.cp button{min-height:44px;padding:0 18px;border:0;background:var(--deep);color:#fff;font:600 15px Inter,sans-serif;border-radius:6px;cursor:pointer}.cp button:hover{background:#0b5e51}.tall{max-height:620px;overflow:auto}</style>
+<div class="cp"><span>papp_abi_sbc.h</span><button type="button" data-c="hdr">Copy</button></div>
+<pre class="tall" id="hdr" tabindex="0"><code>/* papp_abi_sbc.h - what the SBC launcher adds to papp_abi.h (ABI 2.x, shared with the P4) */
+#pragma once
+#include "papp_abi.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* -- Module: replaces the PAP2 container. An app is an ELF shared object. -- */
+#define PAPP_MODULE_MAGIC  PAPP_FOURCC('P', 'A', 'P', 'M')
+#define PAPP_MODULE_FMT    1
+
+typedef struct {
+    uint32_t               magic;          /* PAPP_MODULE_MAGIC                    */
+    uint16_t               fmt_version;    /* PAPP_MODULE_FMT                      */
+    uint16_t               import_count;
+    papp_import_t         *imports;        /* same record as on the P4             */
+    const papp_manifest_t *manifest;       /* same record as on the P4             */
+    int                  (*main)(int argc, char **argv);
+    const void            *reserved[4];
+} papp_module_t;
+
+/* Exported by lx-run. The SDK calls it from its first constructor, so every
+ * interface is bound before any C++ global constructor of the app runs.
+ * Does not return if a REQUIRED interface is missing: lx-run reports it and exits. */
+void papp_host_bind(papp_module_t *mod);
+
+/* -- GPU interface ------------------------------------------------------- */
+#define PAPP_IF_GPU        PAPP_FOURCC('G', 'P', 'U', ' ')
+#define PAPP_IF_GPU_VER    1
+
+enum {                                     /* papp_gpu_cfg_t.api                   */
+    PAPP_GL_ES2  = 1,                      /* OpenGL ES 2.0: every board has it    */
+    PAPP_GL_ES3  = 2,                      /* OpenGL ES 3.x: optional              */
+    PAPP_GL_21   = 3,                      /* desktop OpenGL 2.1 subset: optional  */
+};
+#define PAPP_GL_HAS(info, api)   (((info)-&gt;api_mask &gt;&gt; (api)) &amp; 1u)
+
+enum { PAPP_PIXFMT_XRGB8888 = 2 };         /* PAPP_PIXFMT_RGB565 = 1 is in papp_abi.h */
+
+enum {                                     /* papp_gpu_info_t.limits               */
+    PAPP_GPU_FRAG_FP16      = 1u &lt;&lt; 0,     /* highp in fragment shaders is only 16-bit */
+    PAPP_GPU_NO_VERTEX_TEX  = 1u &lt;&lt; 1,     /* no texture reads in vertex shaders   */
+    PAPP_GPU_INDEX_16BIT    = 1u &lt;&lt; 2,     /* no 32-bit element indices            */
+    PAPP_GPU_NPOT_LIMITED   = 1u &lt;&lt; 3,     /* NPOT textures: clamp, no mipmaps     */
+};
+
+typedef struct {
+    uint32_t api_mask;                     /* 1 &lt;&lt; PAPP_GL_*                       */
+    uint32_t limits;                       /* PAPP_GPU_*                           */
+    uint16_t max_texture;                  /* pixels per side                      */
+    uint16_t safe_w, safe_h;               /* render size the board profile suggests */
+    uint8_t  tier;                         /* 0 = Utgard class, 1 = G31, 2 = faster */
+    uint8_t  max_samples;                  /* 1 = no MSAA                          */
+    char     renderer[64];                 /* "Mali450": for logs, not behaviour   */
+    char     gl21_provider[16];            /* "mesa", "gl4es" or ""                */
+    uint32_t reserved[8];
+} papp_gpu_info_t;
+
+typedef struct {
+    uint16_t width, height;                /* what the app draws                   */
+    uint8_t  api;                          /* PAPP_GL_*                            */
+    uint8_t  format;                       /* PAPP_PIXFMT_*                        */
+    uint8_t  depth_bits;                   /* 0, 16 or 24                          */
+    uint8_t  stencil_bits;                 /* 0 or 8                               */
+    uint8_t  samples;                      /* 0 / 1 = off, 4                       */
+    uint8_t  scale;                        /* PAPP_SCALE_*, done by the display    */
+    uint8_t  buffers;                      /* 2 or 3; 0 = 3                        */
+    uint8_t  swap_interval;                /* 0 = newest frame wins, 1 = every vblank, 2 = every 2nd */
+    uint32_t flags;                        /* 0                                    */
+    uint32_t reserved[4];
+} papp_gpu_cfg_t;
+
+typedef struct {
+    uint64_t frames, dropped;              /* presented; replaced before being shown */
+    uint32_t last_present_us;              /* present() to on screen               */
+    uint32_t wait_us;                      /* time present() blocked, last frame   */
+    uint32_t reserved[6];
+} papp_gpu_stats_t;
+
+typedef struct papp_gl papp_gl_t;
+typedef void (*papp_gl_proc_t)(void);
+
+typedef struct {
+    papp_iface_hdr_t hdr;
+    int   (*info)(papp_gpu_info_t *out);
+    /* Creates the context and its default framebuffer (framebuffer 0) and makes it
+     * current on this thread. share = an existing context or NULL.                */
+    int   (*create)(const papp_gpu_cfg_t *cfg, papp_gl_t *share, papp_gl_t **out);
+    /* A context without a framebuffer, for a loader thread. Shares with share.    */
+    int   (*create_worker)(papp_gl_t *share, papp_gl_t **out);
+    void  (*destroy)(papp_gl_t *gl);
+    int   (*make_current)(papp_gl_t *gl);              /* NULL = release           */
+    papp_gl_proc_t (*get_proc)(const char *name);      /* NULL if not there        */
+    /* Shows the frame. PAPP_E_EXIT once the app is asked to exit.                 */
+    int   (*present)(papp_gl_t *gl, uint32_t flags);
+    /* New render size from the next frame on; the display rescales (dynamic resolution). */
+    int   (*resize)(papp_gl_t *gl, uint16_t width, uint16_t height);
+    int   (*stats)(papp_gl_t *gl, papp_gpu_stats_t *out);
+} papp_if_gpu_t;
+
+/* Same bytes on arm64 and armhf: these cross no process, but tools read them.     */
+#ifndef __cplusplus
+_Static_assert(sizeof(papp_gpu_info_t) == 128, "papp_gpu_info_t");
+_Static_assert(sizeof(papp_gpu_cfg_t)  == 32,  "papp_gpu_cfg_t");
+#endif
+#ifdef __cplusplus
+}
+#endif</code></pre>
+<h3 id="cores">Fast and slow cores: <code>THRD</code> v2</h3>
+<p>The A733 has two fast Cortex-A76 cores and six smaller A55 cores. An emulator's main loop belongs on an A76, a file loader does not. Apps say which <strong>kind</strong> of core a thread needs, and the launcher finds it.</p>
+<style>.cores{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;max-width:860px;font-size:13px;color:#0c1f1b}.cores div{padding:10px 8px;background:#8fc7b5}.cores .f{background:var(--lime);box-shadow:inset 0 0 0 1px #8fc7b5}.cores b{display:block;font:700 22px "Inter Tight",sans-serif}@media(max-width:700px){.cores{grid-template-columns:repeat(4,minmax(0,1fr))}}</style>
+<figure><div class="cores" role="img" aria-label="On the A733, app cores 0 and 1 are the A76 cores and app cores 2 to 7 are the A55 cores"><div class="f"><b>0</b>A76</div><div class="f"><b>1</b>A76</div><div><b>2</b>A55</div><div><b>3</b>A55</div><div><b>4</b>A55</div><div><b>5</b>A55</div><div><b>6</b>A55</div><div><b>7</b>A55</div></div>
+<figcaption>Core numbers in the ABI are sorted fastest first, whatever the kernel calls them.</figcaption></figure>
+<p>That sorting matters for your existing code. Descent, the synth and others already ask for core 0 or 1. If Linux numbers the A55 cores first, passing those numbers straight through would put them on the slowest cores.</p>
+<table class="stack"><thead><tr><th>App asks for</th><th>A733</th><th>ROCK 2F, H618 (one kind)</th><th>P4 and older launchers</th></tr></thead><tbody>
+<tr><td><code>PAPP_CORE_ANY</code> (-1)</td><td>Scheduler decides</td><td>Scheduler decides</td><td>Either core</td></tr>
+<tr><td><code>PAPP_CORE_PERFORMANCE</code> (-2)</td><td>Either A76</td><td>Any core</td><td>Either core: v1 treats unknown values as "any"</td></tr>
+<tr><td><code>PAPP_CORE_EFFICIENCY</code> (-3)</td><td>Any A55</td><td>Any core</td><td>Either core</td></tr>
+<tr><td>0, 1, 2 ...</td><td>Exactly that core, fastest first</td><td>Exactly that core</td><td>Core 0 or 1</td></tr>
+<tr><td><code>set_affinity(thread, mask)</code></td><td colspan="2">Moves a running thread, including the main thread</td><td>Unsupported: FreeRTOS fixes the core at creation</td></tr>
+</tbody></table>
+<pre><code>const papp_if_thrd_t *t = papp_if_thrd();
+papp_cpu_info_t cpu;
+if (t-&gt;hdr.version &gt;= 2 &amp;&amp; t-&gt;cpu_info(&amp;cpu) == PAPP_E_OK &amp;&amp; cpu.efficiency_mask)
+    t-&gt;set_affinity(NULL, cpu.performance_mask);          /* NULL = the main thread */
+
+papp_thread_cfg_t e = { .name = "emu",  .prio = PAPP_PRIO_HIGH, .core = PAPP_CORE_PERFORMANCE };
+papp_thread_cfg_t n = { .name = "load", .prio = PAPP_PRIO_LOW,  .core = PAPP_CORE_EFFICIENCY };</code></pre>
+<p><strong>What the launcher does by itself on a two-kind board:</strong></p>
+<ul>
+<li>The app's main thread starts on the performance cores, so a P4 app gains without a change. It can move itself.</li>
+<li>lx-core, its audio mixer, Wi-Fi and DevLink stay on the efficiency cores. The fast cores belong to the app.</li>
+<li>While an app runs, the board profile may raise the minimum clock of the performance cores. Pinning chooses the core, not its speed.</li>
+<li>If the system takes a core away, the thread runs on another one. A pin never stops an app.</li>
+</ul>
+<p>lx-run ranks the cores from the kernel's <code>cpu_capacity</code>, or from core type and top clock where a vendor kernel leaves that out. <code>cpu_info.features</code> lists only what <em>every</em> core supports, so a JIT stays valid when its thread moves.</p>
+<p><strong>Advice for app authors:</strong> ask for a kind, not a number. Two busy threads pinned to the same core halve each other, and with only two A76 cores a third "fast" thread is better left on "any".</p>
+<div class="cp"><span>thrd_v2.patch, for the shared papp_abi.h</span><button type="button" data-c="tp">Copy</button></div>
+<pre id="tp" class="tall" tabindex="0"><code>diff --git a/components/papp_abi/include/papp_abi.h b/components/papp_abi/include/papp_abi.h
+index c22b679..c71e0c7 100644
+--- a/components/papp_abi/include/papp_abi.h
++++ b/components/papp_abi/include/papp_abi.h
+@@ -618,7 +618,7 @@ typedef struct {
+  * block teardown. Timeouts are in ms; PAPP_WAIT_FOREVER waits indefinitely. */
+ 
+ #define PAPP_IF_THRD      PAPP_FOURCC('T', 'H', 'R', 'D')
+-#define PAPP_IF_THRD_VER  1
++#define PAPP_IF_THRD_VER  2      /* v2: cpu_info, set_affinity, PAPP_CORE_* */
+ 
+ #define PAPP_WAIT_FOREVER 0xFFFFFFFFu
+ #define PAPP_MAX_THREADS  16                /* besides the main thread */
+@@ -635,10 +635,39 @@ typedef struct {
+     const char *name;            /* up to 15 chars; NULL = "papp_thr"         */
+     uint32_t    stack_size;      /* bytes; 0 = 8 KB. &gt; 32 KB goes to PSRAM     */
+     uint8_t     prio;            /* PAPP_PRIO_*                               */
+-    int8_t      core;            /* -1 = either core, 0 or 1                  */
++    int8_t      core;            /* PAPP_CORE_*, or a core number (0 = fastest) */
+     uint16_t    flags;           /* PAPP_THREAD_*                             */
+ } papp_thread_cfg_t;
+ 
++/* papp_thread_cfg_t.core. A launcher with THRD v1 treats every negative value as ANY. */
++#define PAPP_CORE_ANY          (-1)
++#define PAPP_CORE_PERFORMANCE  (-2)      /* any core of the fastest kind (A733: the two A76)  */
++#define PAPP_CORE_EFFICIENCY   (-3)      /* any other core; all cores if there is one kind    */
++
++/* v2. Core numbers are the launcher's own: sorted fastest first, never the kernel's. */
++#define PAPP_MAX_CPUS     16
++enum { PAPP_CPU_PERFORMANCE = 0, PAPP_CPU_EFFICIENCY = 1 };
++enum {                                   /* papp_cpu_info_t.features: true on EVERY core      */
++    PAPP_CPU_NEON    = 1u &lt;&lt; 0,
++    PAPP_CPU_LSE     = 1u &lt;&lt; 1,          /* ARMv8.1 atomics                                   */
++    PAPP_CPU_FP16    = 1u &lt;&lt; 2,          /* half-float arithmetic                             */
++    PAPP_CPU_DOTPROD = 1u &lt;&lt; 3,
++};
++typedef struct {
++    uint8_t  kind;                       /* PAPP_CPU_PERFORMANCE / _EFFICIENCY                */
++    uint8_t  cluster;                    /* cores with the same number share a clock          */
++    uint16_t capacity;                   /* relative speed, 1024 = this board's fastest core  */
++    uint16_t max_mhz;                    /* 0 = unknown                                       */
++    uint16_t part;                       /* Arm part number (0xD0B = A76), 0 = other          */
++} papp_cpu_t;
++typedef struct {
++    uint32_t   features;                 /* PAPP_CPU_NEON ...                                 */
++    uint32_t   performance_mask;         /* bit n = core n                                    */
++    uint32_t   efficiency_mask;          /* 0 if the board has one kind of core               */
++    uint8_t    count, reserved[3];
++    papp_cpu_t cpu[PAPP_MAX_CPUS];
++} papp_cpu_info_t;
++
+ typedef int (*papp_thread_fn_t)(void *arg);
+ 
+ typedef struct papp_thread papp_thread_t;
+@@ -676,6 +705,13 @@ typedef struct {
+     bool           (*queue_send)(papp_queue_t *q, const void *item, uint32_t timeout_ms);
+     bool           (*queue_recv)(papp_queue_t *q, void *item, uint32_t timeout_ms);
+     uint32_t       (*queue_count)(papp_queue_t *q);
++
++    /* v2 */
++    int            (*cpu_info)(papp_cpu_info_t *out);
++    /* The cores a running thread may use: bit n = core n. t = NULL is the main thread, as in
++     * thread_self. PAPP_E_ARG if the mask names no core the app may use. PAPP_E_UNSUPPORTED
++     * where a thread can't move after its creation (the P4). */
++    int            (*set_affinity)(papp_thread_t *t, uint32_t core_mask);
+ } papp_if_thrd_t;
+ 
+ /* ── UI interface ───────────────────────────────────────────────────────── */
+diff --git a/papp-sdk/runtime/papp_api.c b/papp-sdk/runtime/papp_api.c
+index 7640c52..691361f 100644
+--- a/papp-sdk/runtime/papp_api.c
++++ b/papp-sdk/runtime/papp_api.c
+@@ -12,7 +12,7 @@ papp_import_t __papp_imports[] = {
+     { PAPP_IF_DISP, 3, PAPP_IMPORT_OPTIONAL, 0 },             /* v3 present_ext; v4 blit checked at call */
+     { PAPP_IF_AUDI, PAPP_IF_AUDI_VER, PAPP_IMPORT_OPTIONAL, 0 },
+     { PAPP_IF_INPT, 1, PAPP_IMPORT_OPTIONAL, 0 },          /* v2 functions checked at call */
+-    { PAPP_IF_THRD, PAPP_IF_THRD_VER, PAPP_IMPORT_OPTIONAL, 0 },
++    { PAPP_IF_THRD, 1, PAPP_IMPORT_OPTIONAL, 0 },             /* v2 functions checked at call */
+     { PAPP_IF_UI, 1, PAPP_IMPORT_OPTIONAL, 0 },              /* v2 functions checked at call */
+     { PAPP_IF_NET, 1, PAPP_IMPORT_OPTIONAL, 0 },             /* launcher 0.29+ */
+     { PAPP_IF_BLE, 1, PAPP_IMPORT_OPTIONAL, 0 },             /* launcher 0.29+, boards with BLE */</code></pre>
+<p>The patch applies to today's P4 repository and the P4 SDK still compiles with it. It also changes the SDK to import <code>THRD</code> from version 1; otherwise apps built with the new header would lose threads on older launchers. The P4 Launcher should adopt it together with a <code>cpu_info</code> that reports its two equal cores. I tested the ranking against simulated A733 and ROCK 2F core layouts, and pinning on a PC, not on an A733.</p>
+<h3>What an app looks like</h3>
+<pre><code>#include "papp/papp.h"
+#include &lt;GLES2/gl2.h&gt;          /* the standard header; the SDK supplies the functions */
+
+PAPP_MANIFEST(.id = "demo.triangle", .name = "Triangle", .version = PAPP_APP_VERSION);
+
+int main(int argc, char **argv)
+{
+    const papp_if_gpu_t *gpu = papp_gpu();
+    papp_gpu_cfg_t cfg = { .width = 640, .height = 480, .api = PAPP_GL_ES2,
+                           .format = PAPP_PIXFMT_RGB565, .depth_bits = 24,
+                           .scale = PAPP_SCALE_FIT_ASPECT, .swap_interval = 1 };
+    papp_gl_t *gl;
+    if (!gpu || gpu-&gt;create(&amp;cfg, NULL, &amp;gl) != PAPP_E_OK) return 1;
+
+    while (!papp_exit_requested()) {
+        papp_gamepad_t pad = {0};
+        papp_input_gamepad(0, &amp;pad);
+        glClearColor(0, 0.27f, 0.24f, 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        draw(&amp;pad);
+        if (gpu-&gt;present(gl, 0) == PAPP_E_EXIT) break;
+    }
+    return 0;                     /* no cleanup needed: the process ends */
+}</code></pre>
+<p>The SDK provides ES 2.0's 142 functions as small forwarders filled from <code>get_proc</code>, so game code calls <code>glDrawElements</code> as usual and the file still links to nothing but libc.</p>
+<h3>Rules that keep old apps working</h3>
+<ul>
+<li>Add functions at the end of an interface and raise its version. Never reorder, never reuse a slot.</li>
+<li>A breaking change gets a new ID. The launcher may export both.</li>
+<li>Interfaces shared with the P4 change in one place, for both launchers, with the same version number.</li>
+<li>Structs carry reserved fields, set to 0, and use fixed-size types.</li>
+<li>Apps ask <code>info()</code> about limits. They never test the board name.</li>
+<li>The ABI is "3.0-preview" until two boards and the Phase 4 apps run on it.</li>
+</ul>
+</div></section>
+
+<section class="band mist" id="build"><div class="in">
+<h2>Build on Windows, deploy over the network</h2>
+<div class="two"><div>
+<h3 style="margin-top:0">App toolchain</h3>
+<p><code>papp_build.py</code> keeps its command line and gains <code>--target sbc</code>. It uses <code>zig cc -target aarch64-linux-gnu.2.36</code>: one download on Windows, with the glibc version pinned by the flag, no sysroot and no WSL for apps.</p>
+<h3>Launcher toolchain</h3>
+<p>CMake with the cross-compiler Buildroot exports (<code>make sdk</code>), in WSL2. lx-core and lx-run then link to exactly the libdrm, GBM, EGL and ALSA that are in the image.</p>
+</div><div>
+<h3 style="margin-top:0">DevLink stays</h3>
+<p><code>papp_dev.py</code> keeps <code>deploy</code>, <code>run</code>, <code>stop</code>, <code>log</code>, <code>shot</code>, <code>input</code>, <code>info</code> and <code>crash</code>, over TCP port 3234 with the PIN. This is what lets Claude Code test on the real board without you. New: <code>frames</code> prints fps, dropped frames and present latency.</p>
+<h3>A PC backend from day one</h3>
+<p>lx-core has a second display backend, <code>headless</code>, which writes frames to PNG. With Mesa's software renderer it runs in GitHub Actions, so ABI, teardown and UI tests need no board.</p>
+</div></div>
+<h3>Repository</h3>
+<pre><code>SBC_Launcher/
+  abi/            papp_abi.h (shared with the P4 repo), papp_abi_sbc.h, gl/ (generated forwarders)
+  core/           lx-core: main loop, app manager, control groups, protocol
+    display/      kms.c, headless.c, plane chooser, NEON copy and scale
+    audio/        mixer and resampler, ALSA output
+    input/        evdev, gamepads.txt mapping, HOME chord
+    ui/           lx_gfx, lx_ui (browser, menus), LVGL home, Store, setup
+    devlink/      TCP server
+  run/            lx-run: bind, SYS MEM FS THRD DISP AUDI INPT UI GPU client side, crash handler
+  gl21/           gl4es as a submodule, and its glue
+  boards/         rock2f.toml, zero2w.toml: planes, modes, GPU limits, GL 2.1 provider, clocks
+  sdk/            papp.h runtime, papp_build.py, papp_check.py, templates
+  apps/           test apps and ports; P4 apps are built from their own repo
+  os/             BR2_EXTERNAL tree: configs/, board/rock2f/ (kernel config, partitions, init),
+                  package/ (lx-core, lx-run, gl4es, aic8800), Buildroot as a submodule
+  tests/          host (CI) and board (over DevLink)
+  docs/           architecture.html, FACTS_ROCK2F.md, WORKPLAN.md, DECISIONS.md</code></pre>
+<h3>What moves over from the P4 repository</h3>
+<table class="stack"><thead><tr><th>P4 source</th><th>Lines</th><th>Fate</th></tr></thead><tbody>
+<tr><td><code>papp_abi.h</code>, <code>papp.h</code>, <code>papp_api.c</code></td><td>1,796 (ABI)</td><td>Shared as they are</td></tr>
+<tr><td><code>lx_ui.c</code>, <code>lx_gfx</code></td><td>2,053 (lx_ui)</td><td>Port: draw into the menu plane</td></tr>
+<tr><td><code>home.c</code>, <code>store.c</code>, <code>setup.c</code></td><td>7,316</td><td>Port in pieces: LVGL stays, board, C6, SD and partition code goes</td></tr>
+<tr><td><code>lx_audio</code> mixer</td><td></td><td>Port the resampler and mixer, new output</td></tr>
+<tr><td><code>lx_demux.c</code>, <code>lx_mp4.c</code>, <code>lx_appstore.c</code>, <code>lx_padmap.c</code></td><td>2,656</td><td>Port, mostly plain C</td></tr>
+<tr><td>Loader, USB, HID, Bluetooth, C6, FatFs, BSP</td><td></td><td>Left behind: Linux does it</td></tr>
+</tbody></table>
+<h3>Checked before writing this</h3>
+<p>I built a small prototype of the loader for arm64 and ran it in an emulator, with a stand-in for the GPU:</p>
+<ul>
+<li>Your <code>apps/hello</code> ran <strong>unchanged</strong> as an arm64 module, linked to libc only.</li>
+<li>Its crash mode ended the app and the next launch worked. Its hang mode was force-stopped. 200 launches in a row had no failure.</li>
+<li>A C++ global constructor could already call the ABI, and a missing required interface was refused by name.</li>
+<li><strong>21 of 25</strong> P4 app folders I tried compile unchanged for arm64. The others: <code>files</code> needs <code>strlcpy</code>, which glibc 2.36 lacks, so the SDK must supply it; <code>irq_test</code> has RISC-V assembly; <code>hid_test</code> uses a launcher header; <code>muedit</code> needs its LVGL path.</li>
+<li>gl4es builds for arm64 as a static library without X11, EGL or its own loader, and takes its functions through <code>set_getprocaddress()</code>, which matches <code>get_proc</code>.</li>
+</ul>
+<p>Compiling is not running, and nothing here has touched a real ROCK 2F. That is Phase 0.</p>
+</div></section>
+
+<section class="band" id="rock2f"><div class="in">
+<h2>ROCK 2F: usable today on the vendor kernel</h2>
+<table class="stack"><thead><tr><th>Fact</th><th>Value</th><th>Consequence</th></tr></thead><tbody>
+<tr><td>CPU and RAM</td><td>4x Cortex-A53, up to 2.0 GHz; 1, 2 or 4 GB</td><td>Two emulator threads are realistic. All cores count as performance cores</td></tr>
+<tr><td>GPU</td><td>Mali-450 MP2; the mainline patch lists 300 MHz normally, up to 800 MHz on its fast clock</td><td>Record the clock with every benchmark</td></tr>
+<tr><td>HDMI planes</td><td>Esmart0, Esmart1, Esmart2 and Cluster0; RGB565 and 8x scaling on the Esmarts</td><td>App on Esmart0, menus on Esmart1</td></tr>
+<tr><td>Vendor kernel (Armbian's branch, 6.1)</td><td>GPU enabled in the board file, display with IOMMU; Armbian builds lima as a module on it</td><td>Phases 0 to 5 run here</td></tr>
+<tr><td>Mainline kernel</td><td>Board port merged Sep 2026 with "HDMI does not work yet". Another RK3528 project reports HDMI working on 7.2 with three extra patches</td><td>Move later, behind the same tests</td></tr>
+<tr><td>USB</td><td>2x USB 2.0 Type-A, 1x Type-C OTG</td><td>Pads and a drive fit without a hub</td></tr>
+<tr><td>Network</td><td>Wi-Fi 6 and Bluetooth 5.4 on an AIC8800 USB chip; no Ethernet listed</td><td>DevLink depends on Wi-Fi, so keep the serial console wired. It runs at 1,500,000 baud</td></tr>
+<tr><td>Pads</td><td>Xbox, Sony and Nintendo drivers are on; <code>HID_PLAYSTATION</code> (DualSense) is not</td><td>Add it in our kernel config</td></tr>
+</tbody></table>
+<p><strong>Known trap:</strong> the author of the mainline GPU patch warns that asking for more than 300 MHz while the GPU is powered down can freeze the system. Leave the frequency governor alone until Phase 2 has a stress test.</p>
+</div></section>
+
+<style>.ph{border-top:3px solid var(--deep);padding:20px 0 10px;display:grid;grid-template-columns:240px minmax(0,1fr) minmax(0,1fr);gap:8px 36px}.ph h3{margin:0 0 6px;font-size:22px}.ph p,.ph ul{font-size:15px}.ph>div:first-child p{color:var(--soft)}.ph h4{margin:0 0 6px;font-size:15px}.gate{background:var(--lime);color:#0c1f1b;padding:14px 16px}.gate ul{margin:0}@media(max-width:900px){.ph{grid-template-columns:minmax(0,1fr)}}</style>
+<section class="band mist" id="plan"><div class="in">
+<h2>Work plan: seven phases, each closed by a test on the board</h2>
+<p>There are no dates, because the pace depends on how quickly board checks come back. A phase is done when its gate passes, not when its code exists. Performance figures in the gates are targets; if one is missed, record the number and decide before moving on.</p>
+
+<div class="ph"><div><h3>Phase 0: prove the board</h3><p>Small throwaway programs. No product code.</p><p><strong>You:</strong> flash two cards (ours and Armbian), connect serial and HDMI, look at the picture.</p></div>
+<div><h4>Build</h4><ul><li><strong>S0</strong> boot: our Buildroot <code>dev</code> image reaches a shell with HDMI on. A ready-made Armbian card serves only as the reference when something fails</li><li><strong>S1</strong> GPU: lima loads, <code>glmark2-es2-drm</code> runs, planes listed</li><li><strong>S2</strong> frame path: one process draws on GBM without display rights, another shows it</li><li><strong>S3</strong> planes: 640x480 scaled, alpha menu on top, app frozen beneath</li><li><strong>S4</strong> loader: the prototype on real arm64</li><li><strong>S5</strong> OpenGL 2.1: the same fixed-function scene through Mesa and through gl4es</li></ul></div>
+<div class="gate"><h4>Gate</h4><ul><li><code>FACTS_ROCK2F.md</code> holds real output for each spike</li><li>S2 runs 10 minutes at 60 Hz with no tearing and no kernel error</li><li>Idle memory measured on the 1 GB board</li><li>Boot time recorded per stage from the serial log, before any tuning</li><li>GL 2.1 provider chosen from numbers</li></ul></div></div>
+
+<div class="ph"><div><h3>Phase 1: 2D core</h3><p>Everything a P4 app needs except 3D. Works even if the GPU spike fails.</p><p><strong>You:</strong> listen to the sound, try a pad, connect the Orange Pi 4 Pro once.</p></div>
+<div><h4>Build</h4><ul><li>lx-core with <code>kms</code> and <code>headless</code> backends, protocol, control groups</li><li>lx-run with SYS, MEM, FS, THRD, DISP, AUDI, INPT</li><li>SDK target, <code>papp_check.py</code>, <code>strlcpy</code> and friends</li><li>DevLink and <code>papp_dev.py</code></li></ul></div>
+<div class="gate"><h4>Gate</h4><ul><li>hello, gfx_demo, audio_test, input_test, thread_test and Doom run from P4 source</li><li>1,000 launches including crash, hang and leak modes; lx-core memory back to its starting level</li><li>Core pinning passes on the ROCK 2F, and on the Orange Pi 4 Pro with its stock system: <code>PERFORMANCE</code> threads are only ever seen on an A76</li><li>Power to first lx-core frame under 4 s</li><li>Host tests pass in CI</li></ul></div></div>
+
+<div class="ph"><div><h3>Phase 2: GPU interface</h3><p>The new part of the ABI.</p><p><strong>You:</strong> check for tearing and colour errors by eye.</p></div>
+<div><h4>Build</h4><ul><li><code>GPU</code> v1, generated ES 2.0 forwarders, shader cache on disk</li><li>GL 2.1 profile with the chosen provider</li><li><code>gpu_test</code>: checks every promise in the header and saves reference pictures</li><li><code>gpu_bench</code>: fill, triangles, draw calls, uploads</li></ul></div>
+<div class="gate"><h4>Gate</h4><ul><li><code>gpu_test</code> passes on the board and with software Mesa in CI</li><li>Killing an app mid-frame 200 times never needs a reboot</li><li>One hour of <code>gpu_bench</code> with no GPU fault and no thermal stop</li></ul></div></div>
+
+<div class="ph"><div><h3>Phase 3: home and menus</h3><p>From test rig to product.</p><p><strong>You:</strong> judge the look and feel from the sofa.</p></div>
+<div><h4>Build</h4><ul><li>LVGL home at 1280x720, folders, search, settings</li><li>HOME overlay with freeze, volume, screenshot</li><li>File browser, message, menu (UI v6), Map controller</li><li>Crash screen, start at boot</li></ul></div>
+<div class="gate"><h4>Gate</h4><ul><li>Everything reachable with a pad alone</li><li>HOME opens within 100 ms over a GL game and over a hung app</li><li>Tile to first frame under 1 s for gfx_demo</li><li>Power to home under 3 s</li></ul></div></div>
+
+<div class="ph"><div><h3>Phase 4: the apps that prove it</h3><p>One of each kind, before breadth.</p><p><strong>You:</strong> play them.</p></div>
+<div><h4>Build</h4><ul><li>e3d GL backend, then the demo show and Space Karting</li><li>Quake with a GL renderer, then Descent</li><li>NES, SNES and Genesis from P4 source</li><li>GBA and PlayStation, with their cores' ARM JITs replacing the RISC-V ones</li></ul></div>
+<div class="gate"><h4>Gate</h4><ul><li>e3d main scene and Quake demo at 640x480: 60 fps target</li><li>e3d picture matches the software renderer side by side</li><li>Emulators hold full speed with no audio dropouts for 20 minutes</li></ul></div></div>
+
+<div class="ph"><div><h3>Phase 5: Store and image</h3><p>Someone else can use it.</p><p><strong>You:</strong> publish the release.</p></div>
+<div><h4>Build</h4><ul><li>NET, Wi-Fi picker, Bluetooth pads, first-start setup</li><li>Store with an architecture field per app, checksums and signed catalogue</li><li><code>release</code> image with two system slots, for SD and eMMC</li><li>Boot tuning: kernel config, Falcon mode experiment</li><li>System update with rollback (RAUC)</li></ul></div>
+<div class="gate"><h4>Gate</h4><ul><li>Power to home under 2 s, average of 20 cold starts from eMMC and from SD</li><li>Fresh card to first game with only a pad</li><li>Power cut at 20 random moments never stops the board from booting</li><li>A broken update rolls back by itself</li></ul></div></div>
+
+<div class="ph"><div><h3>Phase 6: second board, then freeze</h3><p>The test of the whole idea.</p><p><strong>You:</strong> bring the H618 board.</p></div>
+<div><h4>Build</h4><ul><li>A second Buildroot config, <code>zero2w.toml</code>, panfrost (this one needs LLVM on the build PC), its own plane checks</li><li>ES 3 path in <code>gpu_test</code></li><li>Native app type, tried with one SDL game</li><li>Porting guide and conformance app</li></ul></div>
+<div class="gate"><h4>Gate</h4><ul><li>The <strong>same app files</strong> from Phase 4 run on both boards</li><li>No board name in <code>core/</code> or <code>run/</code></li><li>ABI 3.0 loses "preview"</li></ul></div></div>
+</div></section>
+
+<section class="band" id="risks"><div class="in">
+<h2>What could go wrong, and what we do then</h2>
+<table class="stack"><thead><tr><th>Risk</th><th>First sign</th><th>Answer</th></tr></thead><tbody>
+<tr><td><strong>An unprivileged process cannot allocate displayable GPU buffers</strong> on the vendor kernel</td><td>S2 fails</td><td>lx-core allocates and sends the buffers; the app draws into them through an imported framebuffer object. Costs a wrapper around framebuffer 0</td></tr>
+<tr><td><strong>lima is unstable</strong> on the vendor kernel</td><td>S1 or the one-hour run</td><td>Mainline kernel with the HDMI patches. Rockchip's own Mali driver is the last resort: it brings ES only, so gl4es becomes necessary</td></tr>
+<tr><td>Buffers shown before the GPU has finished</td><td>Flicker or torn triangles in S2</td><td>Send an explicit fence with <code>PRESENT</code>; the protocol already has the field</td></tr>
+<tr><td>1 GB is too tight</td><td>Idle figure in Phase 0 above 160 MB</td><td>Trim kernel options first, then compressed swap. Only then raise the minimum</td></tr>
+<tr><td><strong>2 seconds is out of reach</strong></td><td>Firmware and U-Boot alone take over 1 s in the S0 log</td><td>That part is largely Rockchip code. Try mainline U-Boot, then Falcon mode. If neither helps, 3 s becomes the figure we promise</td></tr>
+<tr><td>Vendor kernel, U-Boot and firmware versions do not match</td><td>S0 hangs before the kernel log</td><td>Use the exact versions from the working Armbian card, then change one at a time</td></tr>
+<tr><td>Mesa and gl4es behave differently</td><td>S5 pictures differ</td><td>Promise only what both pass. Ship GL games on ES 2.0 where a port exists</td></tr>
+<tr><td>Wi-Fi driver breaks with a kernel update</td><td>DevLink disappears</td><td>Kernel and driver are pinned together in the image; serial console stays wired in development</td></tr>
+<tr><td>Community apps are native code</td><td>By design</td><td>Unprivileged user, no display rights, memory limit. That contains accidents, not attackers, so Store review still matters</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band hero" id="kickoff"><div class="in">
+<h2>Hand this to Claude Code</h2>
+<p>The <code>SBC_Launcher</code> repository holds this document, the ABI headers, the Buildroot config, the loader prototype and its tests. Clone it with the P4 Launcher and e3d repositories beside it, start Claude Code there and paste this prompt. It stops at the Phase 0 gate on purpose. The project rules are in <code>CLAUDE.md</code>.</p>
+<style>#kickoff .cp button{background:var(--lime);color:#0c1f1b}#kickoff pre{background:#002c26;white-space:pre-wrap}#kickoff pre code{color:#e6f0dc}#kickoff .cp{color:#fff}</style>
+<div class="cp"><span>First prompt</span><button type="button" data-c="pr">Copy</button></div>
+<pre id="pr"><code>Read CLAUDE.md, docs/architecture.html, docs/WORKPLAN.md, docs/DECISIONS.md and docs/FACTS_ROCK2F.md
+fully. Then read, in ../ESP32_P4_Launcher: CLAUDE.md, papp-sdk/include/papp/papp.h and
+papp-sdk/runtime/papp_api.c. We are building the SBC Launcher described there.
+
+The repository already holds the ABI headers, a Buildroot config, a loader prototype and host tests.
+None of it has run on a board. Do Phase 0 only.
+
+1. Run tests/host/run.sh and tell me if anything fails or is skipped.
+2. Ask me the open questions in docs/DECISIONS.md and record my answers.
+3. Spike S0: finish os/ (kernel config, U-Boot, partitions, dev variant; os/README.md lists what is
+   missing), build the dev image in WSL2 and guide me through flashing it. I also have a stock Armbian
+   vendor card as reference. Ask me for the board's address and login on each. Record from both: serial
+   boot log with timestamps, kernel, U-Boot, dmesg for lima and rockchip-drm, Mesa version, free memory,
+   and the plane list with formats and scaling limits.
+4. On our Buildroot image, write spikes S1 to S5 as separate small programs in spikes/ and run each on
+   the board. Put the exact command, the raw output and a one-line conclusion in docs/FACTS_ROCK2F.md.
+5. Where I must look at the screen, tell me what correct looks like and wait.
+6. Stop at the Phase 0 gate. Give me the results, what differs from the architecture document, and your
+   recommendation for the GL 2.1 provider.</code></pre>
+<p>Next prompts follow the same shape: "Do Phase 1 only. Stop at its gate."</p>
+</div></section>
+
+<section class="band"><div class="in">
+<h2>Sources</h2>
+<div class="two"><ul>
+<li><a href="https://github.com/giltal/ESP32_P4_Launcher">ESP32_P4_Launcher</a> and <a href="https://github.com/giltal/ESP32_P4_3D_Engine">ESP32_P4_3D_Engine</a>, read on 24 December 2026</li>
+<li><a href="https://docs.radxa.com/en/rock2/rock2f/getting-started/introduction">Radxa: ROCK 2F specifications</a></li>
+<li><a href="https://armbian.com/boards/rock-2f">Armbian: ROCK 2F images</a> and <a href="https://github.com/armbian/build/pull/10852">the mainline port</a></li>
+<li><a href="https://github.com/armbian/linux-rockchip">Armbian's Rockchip vendor kernel</a>, branch rk-6.1-rkr6.1: display planes, board file, driver permissions</li>
+<li><a href="https://www.mail-archive.com/dri-devel@lists.freedesktop.org/msg545769.html">RK3528 GPU patch</a>: clocks, glmark2 results, freeze warning</li>
+</ul><ul>
+<li><a href="https://github.com/buildroot/buildroot">Buildroot</a> 2026.11 packages and configs; <a href="https://docs.u-boot.org/en/latest/board/rockchip/rockchip.html">U-Boot on Rockchip</a> and its RK3528 configs</li>
+<li><a href="https://docs.mesa3d.org/drivers/lima.html">Mesa: lima driver</a> limits and supported APIs</li>
+<li><a href="https://github.com/ptitSeb/gl4es">gl4es</a> build options and initialisation header</li>
+<li><a href="https://github.com/zte-cloud-computer/w132d-linux-mainline">RK3528 mainline project for the ZTE W132D</a>: HDMI status, read from a search extract only</li>
+<li><a href="https://www.phoronix.com/news/Mesa-PowerVR-Vulkan-2026">Phoronix: PowerVR in Mesa</a>, October 2026</li>
+<li><a href="https://www.cnx-software.com/2025/10/25/35-orange-pi-4-pro-an-allwinner-a733-edge-ai-sbc-with-up-to-16gb-lpddr5-wifi-6/">CNX Software: Orange Pi 4 Pro</a> core layout</li>
+<li><a href="https://forum.armbian.com/topic/31654-orange-pi-zero-2w/">Armbian forum: panfrost on the Zero 2W</a></li>
+</ul></div>
+</div></section>
+
+<script>{
+for(const b of document.querySelectorAll('button[data-c]'))b.addEventListener('click',async()=>{
+  const t=document.getElementById(b.dataset.c);
+  try{await navigator.clipboard.writeText(t.textContent);b.textContent='Copied'}
+  catch{const r=document.createRange();r.selectNodeContents(t);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected: press Ctrl+C'}
+  setTimeout(()=>b.textContent='Copy',2500)})
+}</script>
+</body></html>
