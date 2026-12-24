@@ -1,1 +1,2 @@
-# Our packages (lx-core, lx-run, gl4es, aic8800) are listed here as they are added.
+# Our packages. lx-core, lx-run and gl4es are added here as they are written.
+include $(sort $(wildcard $(BR2_EXTERNAL_SBCL_PATH)/package/*/*.mk))

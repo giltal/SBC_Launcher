@@ -1,0 +1,7 @@
+config BR2_PACKAGE_AIC8800_USB
+	bool "aic8800-usb"
+	depends on BR2_LINUX_KERNEL
+	help
+	  Wi-Fi and Bluetooth driver and firmware for AIC8800 chips on USB, from Radxa's package.
+
+	  https://github.com/radxa-pkg/aic8800

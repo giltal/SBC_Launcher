@@ -1,0 +1,29 @@
+#!/bin/sh
+# Builds the image on Linux or WSL2, inside the Linux file system.
+#   os/build.sh dev            the whole dev image -> os/output/dev/images/sdcard.img
+#   os/build.sh dev <target>   one Buildroot target, such as linux-rebuild or menuconfig
+set -eu
+OS=$(cd "$(dirname "$0")" && pwd)
+V=${1:?usage: os/build.sh dev [target]}; shift
+[ "$V" = dev ] || { echo "only the dev image exists so far"; exit 1; }
+O=$OS/output/$V
+mkdir -p "$O"
+# WSL adds Windows folders to PATH; Buildroot refuses the spaces in them.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export BR2_DL_DIR="${BR2_DL_DIR:-$OS/dl}"
+F=$OS/configs/rock2f_$V.fragment
+# A fragment line "# replaces X" takes X out of the defconfig
+sed -n 's/^# replaces //p' "$F" > "$O/replaced"
+{ grep -vxFf "$O/replaced" "$OS/configs/rock2f_defconfig"; cat "$F"; } > "$O/combined_defconfig"
+B="make -C $OS/buildroot BR2_EXTERNAL=$OS O=$O"
+if ! cmp -s "$O/combined_defconfig" "$O/.applied_defconfig" || [ ! -f "$O/.config" ]; then
+	$B defconfig BR2_DEFCONFIG="$O/combined_defconfig"
+	# Buildroot drops an option it does not accept without a word
+	bad=0
+	while read -r l; do case $l in BR2_*) grep -qxF -- "$l" "$O/.config" || { echo "NOT ACCEPTED: $l"; bad=1; };; esac
+	done < "$O/combined_defconfig"
+	[ $bad = 0 ] || exit 1
+	cp "$O/combined_defconfig" "$O/.applied_defconfig"
+fi
+# Five packages at a time, eight jobs each (BR2_JLEVEL): about 6 GB of memory
+exec $B -j5 "$@"

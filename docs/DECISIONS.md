@@ -8,12 +8,13 @@
 | 2026-12-24 | Buildroot base, 2 s target from power to home | Owner's choice, for boot time |
 | 2026-12-24 | Rockchip vendor kernel 6.1 first | HDMI on the ROCK 2F mainline port did not work when it was merged |
 | 2026-12-24 | `THRD` v2: ask for a kind of core; core 0 is the fastest | A733-class boards; P4 apps already use core 0 and 1 |
-
-## Assumed, waiting for the owner
-
-- Development board is the 1 GB ROCK 2F.
-- Version 1 is arm64 only; 32-bit boards come later.
-- gl4es only where the driver offers ES alone. Phase 0, spike S5 measures it against Mesa.
+| 2026-12-24 | Development board is a 2 GB ROCK 2F; 1 GB stays the minimum | It is the board the owner has. 1 GB gates run with memory limited at boot (`mem=1G`, to be checked on the board) until a 1 GB board is tested |
+| 2026-12-24 | Version 1 is arm64 only; 32-bit boards come later | Owner's choice: one app format and one image to test |
+| 2026-12-24 | gl4es only where the driver offers ES alone | Owner's choice. Phase 0, spike S5 still measures it against Mesa |
+| 2026-12-24 | U-Boot is our own package: Radxa `next-dev-v2024.10` with memory set-up v1.14 and secure firmware v1.21 | The versions Armbian pairs with the vendor kernel. Buildroot's U-Boot package cannot make the first-stage image this branch needs |
+| 2026-12-24 | A FAT boot partition holds the kernel; plain `Image`, not LZ4 | This U-Boot has no squashfs, and Armbian boots the same way. A PC can edit the settings. Both can change in the Phase 5 boot tuning |
+| 2026-12-24 | GCC 14 instead of Buildroot's default 15 | The safer choice for a 6.1 vendor kernel and a 2017-based U-Boot; both build with it. 15 was not tried |
+| 2026-12-24 | The dev image offers a console and network over USB-C, and keeps its boot logs | No serial adapter on the desk yet, and the ROCK 2F has no Ethernet |
 
 ## Proposed changes to interfaces shared with the P4
 

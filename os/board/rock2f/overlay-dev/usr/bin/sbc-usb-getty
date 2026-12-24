@@ -1,0 +1,4 @@
+#!/bin/sh
+# ttyGS0 exists only once the USB gadget is up
+[ -c /dev/ttyGS0 ] || { sleep 5; exit 0; }
+exec /sbin/getty -L 115200 ttyGS0 vt100

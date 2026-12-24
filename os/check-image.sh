@@ -1,0 +1,60 @@
+#!/bin/sh
+# Checks a finished image without a board: os/check-image.sh [images directory]
+# It cannot tell whether the board boots. It finds a wrong layout, missing files and an empty device tree.
+set -eu
+OS=$(cd "$(dirname "$0")" && pwd)
+I=${1:-$OS/output/dev/images}
+H=$I/../host
+IMG=$I/sdcard.img
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+export PATH="$H/bin:$H/sbin:$PATH" MTOOLS_SKIP_CHECK=1
+bad=0
+ok() { echo "PASS $1"; }
+no() { echo "FAIL $1"; bad=1; }
+t() { n=$1; shift; if "$@" > /dev/null 2>&1; then ok "$n"; else no "$n"; fi; }
+same() { cmp -n "$(stat -c %s "$1")" -i "0:$2" "$1" "$IMG"; }
+
+# Loader
+t "first loader at sector 64" same "$I/idbloader.img" 32768
+t "first loader has Rockchip's RKNS header" sh -c "head -c 4 '$I/idbloader.img' | grep -q RKNS"
+t "U-Boot at sector 16384" same "$I/u-boot.itb" 8388608
+t "first loader ends before U-Boot" test "$(stat -c %s "$I/idbloader.img")" -lt 8355840
+t "U-Boot ends before the boot partition" test "$(stat -c %s "$I/u-boot.itb")" -lt 8388608
+"$(ls "$I"/../build/uboot-rock2f-*/tools/mkimage)" -l "$I/u-boot.itb" > "$W/itb" 2>&1 || true
+if grep -q 'Data Size: *[1-9]' "$W/itb" && ! grep -q 'Data Size: *0 Bytes' "$W/itb"; then ok "U-Boot parts are not empty"; else no "U-Boot parts are not empty"; fi
+t "U-Boot holds the secure firmware" grep -qi 'atf\|trusted' "$W/itb"
+
+# Partitions
+sgdisk -p "$IMG" > "$W/gpt"; sgdisk -v "$IMG" > "$W/verify" 2>&1 || true
+t "partition table is sound" grep -q 'No problems found' "$W/verify"
+for p in "1 boot" "2 system_a" "3 data"; do t "partition $p" grep -Eq "^ +${p% *} .* ${p#* }\$" "$W/gpt"; done
+t "partition 1 is marked bootable" sh -c "sgdisk -A 1:show '$IMG' | grep -q ':2:1\|legacy BIOS bootable\|0000000000000004'"
+
+# Boot partition
+V=$I/boot.vfat
+for f in Image rk3528-rock-2f.dtb boot.scr sbc.env README.txt; do
+	t "boot partition has $f" mcopy -n -i "$V" "::$f" "$W/$f"
+done
+t "kernel is an arm64 Image" sh -c "dd if='$W/Image' bs=1 skip=56 count=4 2>/dev/null | grep -q 'ARMd'"
+t "kernel fits below the device tree in memory" test "$(stat -c %s "$W/Image")" -lt $((0x08300000 - 0x00280000))
+t "device tree is for the ROCK 2F" grep -q 'radxa,rock-2f' "$W/rk3528-rock-2f.dtb"
+t "boot script loads the kernel" grep -q 'booti' "$W/boot.scr"
+
+# System partition
+R=$W/root; unsquashfs -n -d "$R" "$I/rootfs.squashfs" > /dev/null 2>&1 || true     # device nodes need root
+KV=$(ls "$R/lib/modules" | head -n 1)
+for m in lima aic_load_fw aic8800_fdrv aic_btusb cfg80211; do
+	t "module $m" sh -c "find '$R/lib/modules/$KV' -name '$m.ko*' | grep -q ."
+done
+t "module index" test -s "$R/lib/modules/$KV/modules.dep"
+t "Wi-Fi firmware" test -d "$R/lib/firmware/aic8800_fw/USB/aic8800D80"
+for f in usr/bin/modetest usr/bin/glmark2-es2-drm usr/bin/gdbserver usr/bin/strace usr/bin/evtest \
+	usr/sbin/dropbear usr/sbin/wpa_supplicant usr/sbin/udhcpd usr/bin/sbc-wifi; do
+	t "program $f" test -e "$R/$f" -o -L "$R/$f"
+done
+# kmsro joins a GPU without a display (lima) to a display without a GPU (rockchip-drm)
+for d in lima kmsro; do t "Mesa driver $d" sh -c "strings -a '$R'/usr/lib/libgallium*.so | grep -qx $d"; done
+for f in "$R"/etc/init.d/S*; do t "script ${f##*/}" sh -n "$f"; done
+t "SSH refuses empty passwords" sh -c "! grep -rq -- '-B' '$R/etc/default/dropbear' '$R/etc/init.d/S50dropbear'"
+echo "image: $(($(stat -c %s "$IMG") / 1048576)) MB, kernel $KV, system $(($(stat -c %s "$I/rootfs.squashfs") / 1048576)) MB"
+exit $bad

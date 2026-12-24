@@ -3,7 +3,7 @@
 Generated from the architecture document. A phase is done when its gate passes, not when its code
 exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
 
-**Current phase: 0. Started: no.**
+**Current phase: 0. Started: yes.** S0: the dev image is built and boots in an emulator; next is the first boot on the board.
 
 ## Phase 0: prove the board
 

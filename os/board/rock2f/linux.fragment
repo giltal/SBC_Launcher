@@ -1,0 +1,81 @@
+# Changes to linux.config, which is Armbian's linux-rk35xx-vendor.config, unmodified (armbian/build 044a8d2).
+
+# There is no initramfs: whatever mounts the root file system must be built in.
+CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_LZ4=y
+CONFIG_EXFAT_FS=y
+
+# Loaded by hand after home is visible
+CONFIG_DRM_LIMA=m
+
+# Pads. Built in, because nothing loads modules when a device is plugged in.
+CONFIG_LEDS_CLASS_MULTICOLOR=y
+CONFIG_HID_PLAYSTATION=y
+CONFIG_PLAYSTATION_FF=y
+CONFIG_HID_SONY=y
+CONFIG_SONY_FF=y
+CONFIG_HID_NINTENDO=y
+CONFIG_NINTENDO_FF=y
+CONFIG_JOYSTICK_XPAD=y
+CONFIG_JOYSTICK_XPAD_FF=y
+CONFIG_INPUT_FF_MEMLESS=y
+CONFIG_INPUT_EVDEV=y
+
+# USB-C as a network card and a serial console (dev image)
+CONFIG_USB_CONFIGFS=y
+CONFIG_USB_CONFIGFS_NCM=y
+CONFIG_USB_CONFIGFS_ACM=y
+
+# The AIC8800 driver (package aic8800-usb) is built outside the kernel and needs these
+CONFIG_CFG80211=m
+CONFIG_BT=y
+
+# No debug information: it needs pahole and only costs build time
+CONFIG_DEBUG_INFO_NONE=y
+# CONFIG_DEBUG_INFO_BTF is not set
+
+# Hardware that a ROCK 2F cannot have. The full trim for boot time is Phase 5.
+# Arm's own GPU drivers are for newer Malis; this chip's Mali-450 uses lima.
+# CONFIG_MALI_MIDGARD is not set
+# CONFIG_MALI_BIFROST is not set
+# CONFIG_MALI_VALHALL is not set
+# CONFIG_WL_ROCKCHIP is not set
+# CONFIG_SPARD_WLAN_SUPPORT is not set
+# CONFIG_RTL8852BS is not set
+# CONFIG_RTL8822BU is not set
+# CONFIG_RTL8821CU is not set
+# CONFIG_RTL8192EU is not set
+# CONFIG_RTL8189ES is not set
+# CONFIG_WLAN_VENDOR_ADMTEK is not set
+# CONFIG_WLAN_VENDOR_ATH is not set
+# CONFIG_WLAN_VENDOR_ATMEL is not set
+# CONFIG_WLAN_VENDOR_BROADCOM is not set
+# CONFIG_WLAN_VENDOR_CISCO is not set
+# CONFIG_WLAN_VENDOR_INTEL is not set
+# CONFIG_WLAN_VENDOR_INTERSIL is not set
+# CONFIG_WLAN_VENDOR_MARVELL is not set
+# CONFIG_WLAN_VENDOR_MEDIATEK is not set
+# CONFIG_WLAN_VENDOR_MICROCHIP is not set
+# CONFIG_WLAN_VENDOR_RALINK is not set
+# CONFIG_WLAN_VENDOR_REALTEK is not set
+# CONFIG_WLAN_VENDOR_RSI is not set
+# CONFIG_WLAN_VENDOR_ST is not set
+# CONFIG_WLAN_VENDOR_TI is not set
+# CONFIG_WLAN_VENDOR_ZYDAS is not set
+# CONFIG_WLAN_VENDOR_QUANTENNA is not set
+# CONFIG_DRM_AMDGPU is not set
+# CONFIG_DRM_RADEON is not set
+# CONFIG_DRM_NOUVEAU is not set
+# CONFIG_DVB_CORE is not set
+# CONFIG_MEDIA_DIGITAL_TV_SUPPORT is not set
+# CONFIG_MEDIA_ANALOG_TV_SUPPORT is not set
+# CONFIG_INFINIBAND is not set
+# CONFIG_NET_DSA is not set
+# CONFIG_BTRFS_FS is not set
+# CONFIG_XFS_FS is not set
+# CONFIG_F2FS_FS is not set
+# CONFIG_OCFS2_FS is not set
+# CONFIG_GFS2_FS is not set
+# CONFIG_CEPH_FS is not set
+# CONFIG_BLK_DEV_RBD is not set
+# CONFIG_CEPH_LIB is not set

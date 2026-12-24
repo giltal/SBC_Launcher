@@ -1,1 +1,3 @@
-# Our packages (lx-core, lx-run, gl4es, aic8800) are listed here as they are added.
+# Our packages. lx-core, lx-run and gl4es are added here as they are written.
+source "$BR2_EXTERNAL_SBCL_PATH/package/uboot-rock2f/Config.in"
+source "$BR2_EXTERNAL_SBCL_PATH/package/aic8800-usb/Config.in"

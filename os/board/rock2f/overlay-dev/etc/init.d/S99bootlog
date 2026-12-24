@@ -1,0 +1,11 @@
+#!/bin/sh
+# Keeps the kernel log of the last 20 boots, for a board without a serial cable.
+[ "$1" = start ] || exit 0
+(
+	echo "userspace ready at $(cut -d' ' -f1 /proc/uptime) s" > /dev/kmsg
+	sleep 25
+	n=$(cat /data/log/count 2>/dev/null || echo 0); n=$((n + 1)); echo $n > /data/log/count
+	{ cat /proc/version /proc/cmdline; free -m; dmesg; echo "--- drivers"; cat /run/drivers.log; } > /data/log/boot-$n.txt
+	rm -f /data/log/boot-$((n - 20)).txt
+	sync
+) &

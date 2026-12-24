@@ -1,0 +1,8 @@
+config BR2_PACKAGE_UBOOT_ROCK2F
+	bool "uboot-rock2f"
+	depends on BR2_aarch64
+	help
+	  Radxa's U-Boot and Rockchip's memory set-up and secure firmware for the ROCK 2F, in the
+	  versions Armbian pairs with the vendor kernel. Installs idbloader.img and u-boot.itb.
+
+	  https://github.com/radxa/u-boot

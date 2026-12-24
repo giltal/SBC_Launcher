@@ -1,0 +1,31 @@
+#!/bin/sh
+# USB-C to a PC: a network card (this side 10.55.0.1) and a serial console.
+[ "$1" = start ] || exit 0
+G=/sys/kernel/config/usb_gadget/sbc
+grep -q ' /sys/kernel/config ' /proc/mounts || mount -t configfs none /sys/kernel/config
+UDC=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+[ -n "$UDC" ] || { echo "USB gadget: no device controller"; exit 0; }
+mkdir -p $G && cd $G || exit 0
+echo 0x1d6b > idVendor; echo 0x0104 > idProduct
+echo 0xEF > bDeviceClass; echo 0x02 > bDeviceSubClass; echo 0x01 > bDeviceProtocol
+mkdir -p strings/0x409 configs/c.1/strings/0x409 functions/ncm.usb0 functions/acm.usb0
+echo "SBC Launcher" > strings/0x409/manufacturer
+echo "SBC Launcher dev board" > strings/0x409/product
+echo "sbc-dev" > strings/0x409/serialnumber
+echo "network and console" > configs/c.1/strings/0x409/configuration
+echo 02:53:42:43:00:01 > functions/ncm.usb0/dev_addr
+echo 02:53:42:43:00:02 > functions/ncm.usb0/host_addr
+ln -s functions/ncm.usb0 configs/c.1/; ln -s functions/acm.usb0 configs/c.1/
+echo "$UDC" > UDC || { echo "USB gadget: cannot start"; exit 0; }
+IF=$(cat functions/ncm.usb0/ifname)
+ip addr add 10.55.0.1/24 dev "$IF"; ip link set "$IF" up
+cat > /run/udhcpd-usb.conf <<CONF
+start 10.55.0.2
+end 10.55.0.2
+interface $IF
+lease_file /run/udhcpd-usb.leases
+option subnet 255.255.255.0
+CONF
+touch /run/udhcpd-usb.leases
+udhcpd /run/udhcpd-usb.conf
+echo "USB gadget: $IF on $UDC"

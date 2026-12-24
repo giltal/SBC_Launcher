@@ -3,16 +3,37 @@
 A Buildroot `BR2_EXTERNAL` tree. `buildroot/` is a submodule at release 2026.11 and is never patched.
 
     git submodule update --init --depth 1 os/buildroot
-    make -C os/buildroot BR2_EXTERNAL=$PWD/os O=$PWD/os/output rock2f_defconfig
+    os/build.sh dev            # -> os/output/dev/images/sdcard.img
+    os/check-image.sh          # layout and contents
+    os/test/run.sh             # boots it in QEMU and tests the start-up scripts
 
-Buildroot 2026.11 accepts every option in the config. **It has not been built or booted.** Missing, to be
-added in Phase 0:
+Build on Linux. On Windows use WSL2, with the checkout inside the Linux file system. The first build takes
+about an hour, most of it downloads, the compiler and the kernel.
 
-- `board/rock2f/linux.config`: the kernel config the defconfig points at. Start from Armbian's
-  `linux-rk35xx-vendor.config`; keep lima, add `HID_PLAYSTATION`.
-- U-Boot: start with Radxa's, the one Armbian pairs with the vendor kernel. Then try mainline
-  `rock-2-rk3528_defconfig`.
-- The partition layout and image script, and a package for the AIC8800 Wi-Fi/Bluetooth driver.
-- A `dev` variant with SSH, gdbserver, strace, modetest and glmark2.
+**Built and booted in an emulator. Not yet booted on a board.** The emulator uses other kernel options and has no
+U-Boot, HDMI, GPU or Wi-Fi, so those four are untested.
 
-Build on Linux. On Windows use WSL2, with the checkout inside the Linux file system.
+## Dev image
+
+| Partition | Holds |
+|---|---|
+| raw, sector 64 and 16384 | Rockchip memory set-up + SPL; U-Boot + secure firmware |
+| 1 `boot`, FAT | Kernel, device tree, boot script, and settings a PC can edit: see `board/rock2f/README.txt` |
+| 2 `system_a`, squashfs | The system, read-only |
+| 3 `data`, ext4 | SSH keys, boot logs |
+
+Ways in: HDMI with a USB keyboard (root, no password); a USB-C cable to a PC (serial port, and SSH to 10.55.0.1);
+Wi-Fi; the serial header at 1,500,000 baud. SSH takes keys only, from `authorized_keys` on partition 1.
+It also has gdbserver, strace, modetest, kmscube, glmark2 and evtest. Boot logs are kept in `/data/log`.
+
+## Files
+
+- `configs/rock2f_defconfig` + `configs/rock2f_dev.fragment`: the Buildroot options. `build.sh` stops if one is dropped.
+- `board/rock2f/linux.config`: Armbian's `linux-rk35xx-vendor.config`, unmodified. Our changes are in `linux.fragment`.
+- `package/uboot-rock2f`: Radxa's U-Boot with the firmware versions Armbian uses for this board.
+- `package/aic8800-usb`: Wi-Fi and Bluetooth driver from Radxa.
+
+## Later
+
+Release image, second system slot and `/sd` partition (Phase 5), mainline U-Boot, LZ4 kernel, kernel trim: about
+1,900 modules are still built.
