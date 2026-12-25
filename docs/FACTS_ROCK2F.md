@@ -261,3 +261,16 @@ On the TV through S2's `show`, 8 s each:
 
 **Chosen by the owner: Mesa by default, gl4es as an option per game.** This goes with the rule that apps send polygons as triangles. A game that cannot be changed and sends
 many `GL_POLYGON`s is the one case for gl4es. Not measured: a real game, shaders written in GLSL 1.20.
+
+## Phase 1, first slice: lx-core and lx-run with SYS, MEM, FS, THRD, DISP
+
+2026-12-25, the dev image of S0, programs run from `/tmp`. `tests/board/run.sh`: 0 failed. The kernel log held only the
+memory-limit kill that the test asks for.
+
+    PASS gfx_demo (P4) 320x240 fit: 60.7 fps            (also integer, stretch, none; pictures checked from screenshots)
+    PASS gfx_demo (P4) 160x102 fit: 60.8 fps            (above the 8x limit: lx-run doubles the pixels)
+    PASS the memory limit ends only the app, at 688 MB
+    PASS 1000 launches with crash, hang and leak, 0 wrong; launcher memory 9860 -> 9860 KB, descriptors 7 -> 7, 46 ms each
+
+The 46 ms include the hang cases, which wait 20 ms before they are killed. fps counts what the app presents, so the
+start (three free buffers) puts it slightly above 60. Core pinning: threads asked onto core 0 and 1 were seen only there.

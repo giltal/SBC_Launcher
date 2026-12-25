@@ -37,15 +37,15 @@ Everything a P4 app needs except 3D. Works even if the GPU spike fails.
 
 ### Build
 
-- [ ] lx-core with `kms` and `headless` backends, protocol, control groups
-- [ ] lx-run with SYS, MEM, FS, THRD, DISP, AUDI, INPT
+- [x] lx-core with `kms` and `headless` backends, protocol, control groups
+- [ ] lx-run with SYS, MEM, FS, THRD, DISP (done), AUDI, INPT (next)
 - [ ] SDK target, `papp_check.py`, `strlcpy` and friends
 - [ ] DevLink and `papp_dev.py`
 
 ### Gate
 
-- [ ] hello, gfx_demo, audio_test, input_test, thread_test and Doom run from P4 source
-- [ ] 1,000 launches including crash, hang and leak modes; lx-core memory back to its starting level
+- [ ] hello, gfx_demo, audio_test, input_test, thread_test and Doom run from P4 source (hello, gfx_demo, thread_test do)
+- [ ] 1,000 launches including crash, hang and leak modes; lx-core memory back to its starting level (passed on 2026-12-25; again at the gate, with sound and pads)
 - [ ] Core pinning passes on the ROCK 2F, and on the Orange Pi 4 Pro with its stock system: `PERFORMANCE` threads are only ever seen on an A76
 - [ ] Power to first lx-core frame under 4 s
 - [ ] Host tests pass in CI

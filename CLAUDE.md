@@ -21,10 +21,11 @@ Read first: `docs/architecture.html` (the design), then `docs/WORKPLAN.md` (wher
 
 ## Test
 `tests/host/run.sh` runs without a board; its header lists what it needs. On Windows use WSL2.
+`tests/board/run.sh` runs the same launcher tests on the board, from its memory: no new image needed.
 
 ## Layout
 - `abi/` interfaces; `sdk/` app SDK (headers and runtime from the P4 repo, plus the module record)
 - `boards/` board profiles; `os/` Buildroot external tree, with Buildroot as a submodule
 - `prototypes/` throwaway proofs, not product code: replace them, do not grow them
 - `spikes/` Phase 0 experiments; `tests/` tests
-- `core/` (lx-core) and `run/` (lx-run) are created in Phase 1
+- `core/` lx-core and lx-ctl (its command line); `run/` lx-run, one file per interface; `CMakeLists.txt` builds them

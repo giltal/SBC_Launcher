@@ -2,6 +2,7 @@
 # Runs without a board. Needs: gcc, python3 with ziglang (pip install ziglang).
 # The loader test also needs qemu-aarch64-static and an arm64 glibc (Debian/Ubuntu:
 # qemu-user-static, libc6-arm64-cross); it is skipped without them.
+# The launcher test needs cmake and the ESP32_P4_Launcher checkout beside this repository (or P4=<folder>).
 set -eu
 cd "$(dirname "$0")/../.."
 B=build/host; rm -rf $B; mkdir -p $B
@@ -36,3 +37,11 @@ if command -v qemu-aarch64-static >/dev/null && [ -e /usr/aarch64-linux-gnu/lib/
   grep -q 'hang, forced: exit -1 signal 9' $B/log; grep -q 'after crash: exit 0' $B/log; grep -q 'app process: ok' $B/log
   echo "PASS loader prototype runs (emulated)"
 else echo "SKIP loader run: qemu or arm64 glibc missing"; fi
+
+P4=${P4:-$PWD/../ESP32_P4_Launcher}; export P4
+if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
+  cmake -S . -B $B/pc > $B/cmake.log && make -C $B/pc >> $B/cmake.log 2>&1 || { tail -30 $B/cmake.log; exit 1; }
+  sh tests/build-apps.sh $B/apps gcc
+  python3 tests/launcher.py --headless --bin "$PWD/$B/pc" --apps "$PWD/$B/apps"
+  echo "PASS launcher: P4 apps under lx-core, headless"
+else echo "SKIP launcher: cmake or the P4 repository missing"; fi

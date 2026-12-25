@@ -1,0 +1,87 @@
+/* lx-core: the parts and what they offer each other. One thread, one poll() loop, no GL. */
+#pragma once
+#define _GNU_SOURCE
+#include "lx_proto.h"
+#include <poll.h>
+#include <stdbool.h>
+#include <stdio.h>
+
+void logf_(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+int64_t now_us(void);
+
+typedef struct {                             /* boards/<name>.toml */
+	char board[32], app_plane[32], mode[32];
+	int max_upscale, app_mem_mb;
+} profile_t;
+extern profile_t g_profile;
+
+/* -- display.c, with one backend: kms.c or headless.c -- */
+typedef struct fb {
+	uint32_t w, h, stride, offset, format;
+	uint8_t *map; size_t map_len;        /* for screenshots; NULL if it cannot be mapped */
+	uint32_t kms_fb, kms_handle;
+	uint32_t id;                         /* the app's number */
+	bool from_app, dropped;
+	int64_t shown_us;
+	struct fb *next;
+} fb_t;
+typedef struct { int x, y, w, h; } rect_t;
+
+typedef struct {
+	const char *name;
+	int  (*init)(int *w, int *h, int *hz);
+	int  (*fd)(void);                    /* readable: call dispatch */
+	void (*dispatch)(void);              /* calls display_flipped() */
+	int  (*import)(fb_t *b, int fd);     /* b has size and format; does not take fd */
+	int  (*alloc)(fb_t *b);              /* a buffer of lx-core's own, mapped, XRGB8888 */
+	void (*release)(fb_t *b);
+	int  (*commit)(fb_t *b, rect_t to, int fence);    /* 0 = display_flipped() will follow */
+	int  (*app_fd)(void);                /* a descriptor without display rights for the app, or -1 */
+	void (*close)(void);
+} backend_t;
+extern const backend_t backend_kms, backend_headless;
+
+extern int g_disp_w, g_disp_h, g_disp_hz;
+int   display_init(const backend_t *b);
+void  display_close(void);
+int   display_pollfd(struct pollfd *p);
+void  display_dispatch(void);
+void  display_flipped(int64_t t_us);         /* from the backend: the last commit is on the screen */
+fb_t *display_add(uint32_t id, uint32_t w, uint32_t h, uint32_t stride, uint32_t offset, uint32_t format, int fd);
+fb_t *display_find(uint32_t id);
+int   display_app_buffers(void);
+void  display_drop(fb_t *b);                 /* freed once it is off the screen */
+void  display_present(fb_t *b, int w, int h, int scale, int interval, int fence);     /* takes fence */
+void  display_home(void);                    /* the launcher's own picture; drops every app buffer */
+bool  display_app_visible(void);
+pid_t display_shot(const char *path);        /* PNG of what is on the screen now, by a child: ctl_child_ended() */
+int   display_app_fd(void);
+rect_t scale_rect(int w, int h, int scale, int max_up);
+extern unsigned long g_frames, g_replaced;
+
+/* -- app.c: the running app -- */
+typedef struct {
+	bool running, exited, failed, forced, oom;
+	int  code, signal;
+	char why[200];
+	long frames; int run_ms;
+} app_result_t;
+int  app_init(const char *lx_run, const char *cgroup);     /* cgroup NULL: without control groups (PC tests only) */
+int  app_start(int argc, char **argv);       /* 0, or -errno */
+bool app_running(void);
+void app_stop(int grace_ms);
+int  app_freeze(bool on);
+void app_buffer_released(uint32_t id, int64_t shown_us);
+int  app_pollfds(struct pollfd *p);          /* fills up to 2 */
+void app_dispatch(const struct pollfd *p, int n);
+void app_reap(void);                         /* after SIGCHLD */
+int  app_tick(void);                         /* timers; ms until it wants to be called again, -1 = never */
+void app_status(char *buf, size_t n);
+void app_shutdown(void);
+
+/* -- main.c: whoever is listening on the control socket -- */
+void ctl_app_log(const char *line, size_t n);
+void ctl_app_ended(const app_result_t *r);
+void ctl_child_ended(pid_t p, int status);
+
+int  png_write(const char *path, const uint32_t *xrgb, int w, int h);

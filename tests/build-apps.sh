@@ -1,0 +1,19 @@
+#!/bin/sh
+# build-apps.sh <output folder> <C compiler and its flags...>: the P4 apps, from their unchanged source, and ours
+# P4 = the ESP32_P4_Launcher checkout (default: beside this repository)
+set -eu
+O=$1; shift; R=$(cd "$(dirname "$0")/.." && pwd); P4=${P4:-$R/../ESP32_P4_Launcher}; mkdir -p "$O"
+F="-w -O2 -fPIC -shared -fvisibility=hidden -Dmain=papp_main -I$R/abi -I$R/sdk/include -DPAPP_APP_VERSION=\"1.0.0\""
+app() { n=$1; shift; "$@" $F "$SRC" "$R/sdk/runtime/sdk_module.c" -Wl,--allow-shlib-undefined -o "$O/$n.papp" -lm; }
+for a in hello gfx_demo thread_test; do SRC=$P4/apps/$a/main.c; app $a "$@"; done
+SRC=$R/tests/apps/selftest.c; app selftest "$@"
+echo 'just text' > "$O/text.papp"
+echo 'int nothing;' > "$O/x.c"; "$@" -w -fPIC -shared "$O/x.c" -o "$O/plain.papp"
+cat > "$O/x.c" <<'E'
+#include "papp_abi_sbc.h"
+static papp_import_t im[] = { { PAPP_FOURCC('N','O','P','E'), 3, PAPP_IMPORT_REQUIRED, 0 } }; static const papp_manifest_t mf = { PAPP_MANIFEST_MAGIC };
+static int m(int c, char **v) { return 0; }
+__attribute__((visibility("default"))) papp_module_t papp_module = { PAPP_MODULE_MAGIC, PAPP_MODULE_FMT, 1, im, &mf, m };
+__attribute__((constructor)) static void b(void) { papp_host_bind(&papp_module); }
+E
+"$@" -w -fPIC -shared -I"$R/abi" "$O/x.c" -Wl,--allow-shlib-undefined -o "$O/needs.papp"; rm "$O/x.c"

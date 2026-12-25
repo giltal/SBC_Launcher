@@ -1,6 +1,7 @@
 # Radxa ROCK 2F. Read from the vendor kernel source and documentation, NOT yet from the board:
 # confirm every value in Phase 0 and record the output in docs/FACTS_ROCK2F.md.
 name = "Radxa ROCK 2F"
+id = "rock2f"                 # what papp_board_id() tells apps
 soc = "RK3528A"
 tier = 0
 
@@ -15,3 +16,6 @@ driver = "lima"
 apis = ["es2", "gl21"]
 gl21_provider = "mesa"      # default, from spike S5; gl4es becomes an option per game in Phase 2
 safe_size = [640, 480]
+
+[memory]
+app_mb = 704                  # the most one app may use; from the budget for a 1 GB board

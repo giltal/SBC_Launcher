@@ -18,6 +18,10 @@
 | 2026-12-25 | The dev image takes a USB Ethernet adapter by itself; the owner will connect the board that way | SSH from the first boot without Wi-Fi settings. The dev image only: the release image must not run it before lx-core |
 | 2026-12-25 | Menus go on plane Esmart2, not Esmart1 | The vendor kernel cannot set up Esmart1. S3 worked on Esmart2 and Cluster0; Esmart2 is the same kind of plane as the design chose, and Cluster0 stays free |
 | 2026-12-25 | Mesa provides OpenGL 2.1 on the ROCK 2F by default; gl4es is an option per game, planned for Phase 2 | Owner's choice after S5: same pictures; Mesa is faster except for many separate `GL_POLYGON`s, which apps should send as triangles. gl4es is for games that cannot be changed. Widens the 2026-12-24 decision on gl4es |
+| 2026-12-25 | App log lines come through a pipe on stdout, not through LOG messages | A crash keeps every finished line, `printf` needs no wrapper, and lx-core still reads them when the app is dead |
+| 2026-12-25 | lx-run sends the 32-bit exit code in a message (EXIT) | Linux keeps 8 bits; RELAUNCH and OPEN_APP need all of them |
+| 2026-12-25 | A screenshot is written by a child process | Writing the PNG inside lx-core cost a game several frames |
+| 2026-12-25 | Open, for the owner: `DISP.info` reports the real 1920x1080 | P4 apps that draw at display size get small text on a TV. 1280x720 would suit them better, but then "1:1" is no longer one to one |
 
 ## Proposed changes to interfaces shared with the P4
 
