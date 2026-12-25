@@ -3,7 +3,7 @@
 Only output from the real board counts here. For each item: the exact command, the raw output, a
 one-line conclusion, the date and the image it ran on.
 
-S0 to S3 are measured; S4 and S5 are not. What the design assumes from documentation and source code is in the
+S0 to S4 are measured; S5 is not. What the design assumes from documentation and source code is in the
 "ROCK 2F" section of `architecture.html`.
 
 ## S0 boot: per-stage times, kernel, U-Boot, Mesa, idle memory
@@ -170,4 +170,30 @@ same for RGB565, XRGB8888 and ARGB8888 on Esmart0, Esmart2 and Cluster0:
 
 Esmart3 refused everything (`Invalid argument`).
 ## S4 loader on real arm64
+
+2026-12-25, same image as S0. The loader and apps of `tests/host/run.sh` (built with ziglang for glibc 2.36), copied to `/tmp`.
+
+**Every case behaves as in the emulator, and starting an app takes 2 ms.** `./lx-run hello.arm64.papp ctor.arm64.papp`:
+
+    == hello: exit 0 signal 0
+    == crash: exit -1 signal 11
+    == after crash: exit 0 signal 0
+    == loop, asked to stop: exit 7 signal 0
+    == hang, forced: exit -1 signal 9
+    == C++ constructors + GL table: exit 0 signal 0
+    == missing required interface: exit 125 signal 0
+    == 200 launches: 0 failures, 2.0 ms each
+    == shared frame buffer from app process: ok
+
+The same results with the loader built by Buildroot's compiler: 1.9 ms each. So apps built with ziglang run under a loader
+built with the image's compiler. `dmesg` stayed empty and no process was left.
+
+- **The 2 ms** cover fork, `dlopen` and running a 67 KB app from RAM, not a separate loader program or the card.
+- **A crashing app loses its last log lines**: "crashing on purpose" never came out, because the prototype buffers its
+  output. In lx-run each line must leave the process at once.
+- **The GPU table is a stand-in** in this prototype; real GL from an app comes in Phase 2.
+
+**Core ranking** (`prototypes/cpu_rank`) on the real chip agrees with the simulated one:
+
+    ROCK2F: 4 cores, perf 0xf eff 0; order: 0->cpu0(d03) 1->cpu1(d03) 2->cpu2(d03) 3->cpu3(d03)
 ## S5 OpenGL 2.1: Mesa against gl4es

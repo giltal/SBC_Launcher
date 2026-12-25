@@ -41,7 +41,7 @@ int main(int c,char**v){int s,r;char*a=v[1];(void)c;
  T("hello",0,a) T("crash",0,a,"crash") T("after crash",0,a) T("loop, asked to stop",250,a,"loop") T("hang, forced",250,a,"hang")
  T("C++ constructors + GL table",0,v[2]) setenv("NO_MEM","1",1); T("missing required interface",0,a) unsetenv("NO_MEM");
  freopen("/dev/null","w",stdout);int64_t t=us();int bad=0;for(int i=0;i<200;i++){char*x[]={a};if(launch(1,x,0,0,&s))bad++;}t=us()-t;
- fprintf(stderr,"== 200 launches: %d failures, %.1f ms each (emulated)\n",bad,t/200e3);
+ fprintf(stderr,"== 200 launches: %d failures, %.1f ms each\n",bad,t/200e3);
  int fd=memfd_create("frame",0);ftruncate(fd,640*480*2);uint16_t*px=mmap(0,614400,3,1,fd,0);int sv[2];socketpair(1,SOCK_SEQPACKET,0,sv);
  if(!fork()){char cb[64]={0},b[1];struct iovec io={b,1};struct msghdr h={0};h.msg_iov=&io;h.msg_iovlen=1;h.msg_control=cb;h.msg_controllen=64;recvmsg(sv[1],&h,0);int f;memcpy(&f,CMSG_DATA(CMSG_FIRSTHDR(&h)),4);uint16_t*q=mmap(0,614400,3,1,f,0);for(int i=0;i<307200;i++)q[i]=0xF81F;send(sv[1],"P",1,0);_exit(0);}
  char cb[CMSG_SPACE(4)]={0},b[1]={1};struct iovec io={b,1};struct msghdr h={0};h.msg_iov=&io;h.msg_iovlen=1;h.msg_control=cb;h.msg_controllen=sizeof cb;struct cmsghdr*m=CMSG_FIRSTHDR(&h);m->cmsg_level=SOL_SOCKET;m->cmsg_type=SCM_RIGHTS;m->cmsg_len=CMSG_LEN(4);memcpy(CMSG_DATA(m),&fd,4);sendmsg(sv[0],&h,0);recv(sv[0],b,1,0);
