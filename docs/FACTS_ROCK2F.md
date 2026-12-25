@@ -30,13 +30,43 @@ The display driver takes about 5.5 s of this: `initcall_debug` in the diagnostic
 `rockchip_drm_init`, with `dwhdmi-rockchip ff8d0000.hdmi: ddc read failed` five times, once a second. Look at this
 first when tuning.
 
-**Idle memory**, `free -m` over SSH: 1979 MB total, 83 MB used. Not yet with `mem=1G` or on a 1 GB board.
+**Idle memory**, `free -m` over SSH: 1979 MB total, 83 MB used. With `mem=1G`: see the stand-ins below.
 
 **Card.** SanDisk SC32G: SDR104, 600 MB read in 10 s, 144 MB written and read back correctly, no errors.
 Another card (manfid 0x000011, oemid 0x1111, empty name) stopped answering on the same board and image
 (`mmc0: card never left busy state`, `mmcblk0: recovery failed!`). The plain image never started from it. Use a known brand.
 
 **Seen, not fixed.** `rtl_nic/rtl8153b-2.fw` is missing; the adapter works without it. wlan0 exists; no connection tried.
+
+## Stand-ins for the two open gate items
+
+2026-12-25, same image, card and TV as S0. They do not replace a 1 GB board or a serial log.
+
+**Boot stages**, seconds on the kernel clock, from `dmesg` after a `reboot` command (warm starts, untuned):
+
+| Stage reached | Run 1 | Run 2 | Run 3 | With `mem=1G` |
+|---|---|---|---|---|
+| kernel starts (`Booting Linux`) | 3.45 | 3.46 | 3.45 | 3.45 |
+| display driver starts | 4.81 | 4.81 | 4.81 | 4.77 |
+| console on HDMI | 10.31 | 10.31 | 10.30 | 10.27 |
+| root mounted | 11.06 | 11.07 | 11.06 | 11.03 |
+| `/sbin/init` | 11.08 | 11.08 | 11.07 | 11.04 |
+| start-up scripts done | 11.79 | 11.78 | 11.78 | 11.74 |
+| network address | 16.97 | 16.36 | 16.62 | 16.33 |
+
+- The clock shows the same 3.45 s at the first line after every restart, so it seems to count from the chip's reset:
+  then boot ROM, SPL and U-Boot together take 3.45 s. Only a serial log can confirm and split that, or time a cold start.
+- **5.5 s of 11.8 s go to the display driver**, with five `ddc read failed` one second apart in every start.
+- SSH answered 21 to 22 s after the restart command, shutdown included.
+
+**Idle memory with `extraargs=mem=1G`** in `sbc.env`, `free -m` over SSH 32 s after the kernel started:
+
+                  total        used        free      shared  buff/cache   available
+    Mem:            975          81         853           8          41         871
+
+The kernel keeps 49 MB of the 1024 for itself before `total`; so 153 MB are not available to apps, by the strictest count
+(1024 - 871). S2's test still ran at 60.04 frames per s, 0 missed, with 90 MB used. Without the limit: 1979 total, 83 used.
+
 ## S1 GPU: lima, glmark2 with GPU clock, planes with formats and scaling limits
 
 2026-12-25, same image, card and TV as S0.

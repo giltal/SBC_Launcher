@@ -24,8 +24,8 @@ Small throwaway programs. No product code.
 
 - [x] `FACTS_ROCK2F.md` holds real output for each spike
 - [x] S2 runs 10 minutes at 60 Hz with no tearing and no kernel error
-- [ ] Idle memory measured on the 1 GB board
-- [ ] Boot time recorded per stage from the serial log, before any tuning
+- [ ] Idle memory measured on the 1 GB board (stand-in done: 81 MB used with `mem=1G`)
+- [ ] Boot time recorded per stage from the serial log, before any tuning (stand-in done: kernel log, 11.8 s)
 - [x] GL 2.1 provider chosen from numbers
 
 ## Phase 1: 2D core
