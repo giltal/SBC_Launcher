@@ -1,0 +1,21 @@
+# Runs beside the normal start-up and saves what it does to go.txt on the boot partition.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+echo ok > /dev/sbc-ok
+for t in 5 10 15 30 30 30; do
+	sleep $t
+	{
+		echo "######## up $(cat /proc/uptime)"; cat /proc/mounts; ps
+		for p in /proc/[0-9]*; do
+			c=$(tr '\0' ' ' < $p/cmdline) 2>/dev/null
+			[ -n "$c" ] && echo "$p $c wchan=$(cat $p/wchan) stack=$(tr '\n' ' ' < $p/stack)"
+		done
+		echo "== net"; ip addr; echo "== modules"; cat /proc/modules; echo "== drivers"; cat /run/drivers.log
+		echo "== recorder"; cat /dev/sbc-record.log; echo "== log"; dmesg
+	} > /dev/go.txt 2>&1
+	d=$(for p in /dev/mmcblk*p1; do [ -b $p ] && echo $p; done | head -n 1)
+	if grep -q ' /boot ' /proc/mounts; then
+		mount -o remount,rw /boot && cp /dev/go.txt /boot/go.txt; sync; mount -o remount,ro /boot
+	elif mount -t vfat "$d" /mnt; then
+		cp /dev/go.txt /mnt/go.txt; umount /mnt
+	fi
+done

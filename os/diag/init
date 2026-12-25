@@ -1,0 +1,62 @@
+#!/bin/sh
+# LED: fast blinking = working, on = report saved, slow blinking = not saved.
+# With "sbcgo" on the command line it then starts the normal system, with sbc-record watching it.
+export PATH=/bin
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev; mount -t debugfs dbg /sys/kernel/debug
+led() { for l in /sys/class/leds/*state*; do
+	case $1 in
+		on) echo none > $l/trigger; echo 255 > $l/brightness;;
+		*) echo timer > $l/trigger; echo $1 > $l/delay_on; echo $1 > $l/delay_off;;
+	esac; done 2>/dev/null; }
+led 60
+pass=$(sed -n 's/.*sbcpass=\([0-9]\).*/\1/p' /proc/cmdline)
+echo "sbcdiag: init runs, pass $pass" > /dev/kmsg
+grep -q sbcgo /proc/cmdline && sleep 3 || sleep 20
+show() { for f in "$@"; do [ -f "$f" ] && echo "$f: $(tr '\0\n' '  ' < "$f" 2>/dev/null)"; done; }
+report() {
+	echo "== partitions"; cat /proc/partitions
+	echo "== deferred"; cat /sys/kernel/debug/devices_deferred
+	echo "== mmc"; ls -l /sys/class/mmc_host /sys/bus/mmc/devices; for i in /sys/kernel/debug/mmc*/ios; do echo $i; cat $i; done
+	echo "== display"; show /sys/class/drm/*/status /sys/class/drm/*/modes /sys/class/graphics/fb*/name; wc -c /sys/class/drm/*/edid
+	cat /sys/kernel/debug/dri/0/summary
+	echo "== usb"; show /sys/bus/usb/devices/*/product; ls /sys/class/net /sys/class/udc
+	echo "== regulators"; for r in /sys/class/regulator/*; do echo "$(cat $r/name) $(cat $r/state 2>/dev/null) $(cat $r/microvolts 2>/dev/null)"; done
+	echo "== memory"; free; cat /proc/iomem
+}
+report > /report.txt 2>&1
+saved=
+for p in /dev/mmcblk*p1; do
+	[ -b $p ] || continue
+	mkdir -p /m /r; mount -t vfat $p /m || continue
+	if [ -f /m/boot.scr ]; then
+		d=${p%1}; mkdir -p /r
+		{ echo "== root"; mount -t squashfs -o ro ${d}2 /r && { ls /r; umount /r; } || echo "root does not mount"; } >> /report.txt 2>&1
+		{ cat /proc/cmdline /report.txt; echo "== dmesg"; dmesg; } > /m/diag$pass.txt && sync && saved=1
+	fi
+	umount /m
+done
+if [ "$saved" ]; then
+	led on
+elif [ "$pass" = 1 ]; then
+	# Into the kernel log, whose copy in RAM outlives a restart
+	while read -r l; do echo "sbcdiag: $l" > /dev/kmsg; done < /report.txt
+	sync; sleep 3; reboot -f
+else
+	led 800
+fi
+echo "sbcdiag: done, saved=$saved" > /dev/kmsg
+if grep -q sbcgo /proc/cmdline; then
+	set -- $(for p in /dev/mmcblk*p2; do [ -b $p ] && echo $p; done)
+	if mount -t squashfs -o ro "$1" /r; then
+		mount -o move /proc /r/proc; mount -o move /sys /r/sys; mount -o move /dev /r/dev
+		cp /sbc-record /r/dev/sbc-record            # /dev is the only place that stays writable
+		: > /dev/null                                # the shell wants one for a background job
+		chroot /r /bin/sh /dev/sbc-record < /r/dev/null > /r/dev/sbc-record.log 2>&1 &
+		# The hand-over deletes this RAM disk, so the recorder must have left it by then
+		for i in 1 2 3 4 5; do [ -f /r/dev/sbc-ok ] && break; sleep 1; done
+		[ -f /r/dev/sbc-ok ] || echo "sbcdiag: no recorder: $(ls -l /r/dev/sbc-record*; cat /r/dev/sbc-record.log)" > /r/dev/kmsg
+		exec switch_root /r /sbin/init
+	fi
+	led 800
+fi
+while :; do sleep 60; done
