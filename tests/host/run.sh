@@ -2,7 +2,7 @@
 # Runs without a board. Needs: gcc, python3 with ziglang (pip install ziglang).
 # The loader test also needs qemu-aarch64-static and an arm64 glibc (Debian/Ubuntu:
 # qemu-user-static, libc6-arm64-cross); it is skipped without them.
-# The launcher test needs cmake and the ESP32_P4_Launcher checkout beside this repository (or P4=<folder>).
+# The launcher test needs cmake, LVGL 9.6.1 unpacked in ~/lvgl (or LVGL=<folder>), libpng's headers, and the ESP32_P4_Launcher checkout beside this repository (or P4=<folder>).
 set -eu
 cd "$(dirname "$0")/../.."
 B=build/host; rm -rf $B; mkdir -p $B
@@ -46,15 +46,15 @@ echo "PASS papp_build and papp_check: good apps pass, bad ones are named"
 
 P4=${P4:-$PWD/../ESP32_P4_Launcher}; export P4
 if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
-  cmake -S . -B $B/pc > $B/cmake.log && make -C $B/pc >> $B/cmake.log 2>&1 || { tail -30 $B/cmake.log; exit 1; }
+  cmake -S . -B $B/pc -DLVGL_DIR="${LVGL:-$HOME/lvgl}" > $B/cmake.log && make -C $B/pc -j"$(nproc)" >> $B/cmake.log 2>&1 || { tail -30 $B/cmake.log; exit 1; }
   sh tests/build-apps.sh $B/apps gcc
   SD=
   if [ -f $B/apps/doom.wad ] && unshare -rm true 2>/dev/null; then
     SD=$PWD/$B/sd; mkdir -p $SD/roms/doom $SD/saves/doom; cp $B/apps/doom.wad $SD/roms/doom/
   else echo "SKIP Doom and DevLink: no doom1.wad in the P4 repository, or unshare is not allowed here"; fi
   # each part has a launcher of its own, so they can run side by side
-  for t in apps screen sound input life ${SD:+doom devlink}; do o=; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; [ $t != doom ] || o="--sd $SD"; (python3 $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/apps" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
-  for t in apps screen sound input life ${SD:+doom devlink}; do cat $B/$t.log; done
+  for t in apps screen sound input life ui ${SD:+doom devlink}; do o=; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; [ $t != ui ] || { T=tests/ui.py; X=; }; [ $t != doom ] || o="--sd $SD"; (python3 $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/apps" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
+  for t in apps screen sound input life ui ${SD:+doom devlink}; do cat $B/$t.log; done
   if ls $B/*.failed >/dev/null 2>&1; then echo "FAIL launcher"; exit 1; fi
   echo "PASS launcher and DevLink: P4 apps under lx-core, headless"
 else echo "SKIP launcher: cmake or the P4 repository missing"; fi

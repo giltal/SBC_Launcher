@@ -1,0 +1,885 @@
+/* The home screen, as on the P4: tiles, folders, search, settings; and the HOME menu over a frozen app.
+ * LVGL draws both in ordinary memory, without the GPU; display.c copies what changed. Only this file calls LVGL.
+ * Pad and keyboard move a ring to the nearest thing in the direction pressed; whatever can have it is marked GOAL. */
+#include "core.h"
+#include "scan.h"
+#include "lvgl.h"
+#include "src/misc/lv_timer_private.h"
+#include <ctype.h>
+#include <dirent.h>
+#include <fcntl.h>
+#include <ftw.h>
+#include <grp.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <sys/inotify.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/sysinfo.h>
+#include <time.h>
+
+#define C(x) lv_color_hex(x)
+#define C_TOP C(0x0B1630)
+#define C_BOTTOM C(0x050A14)
+#define C_PANEL C(0x0E1A30)
+#define C_FIELD C(0x16243D)
+#define C_BORDER C(0x24406E)
+#define C_ACCENT C(0x3BC9F5)
+#define C_BLUE C(0x1E6FFF)
+#define C_TEXT C(0xFFFFFF)
+#define C_DIM C(0x8FA3BF)
+#define C_GREEN C(0x3DDC84)
+#define C_FOCUS C(0x1B3A70)
+#define C_RED C(0xD9453B)
+#define GOAL LV_OBJ_FLAG_USER_1
+#define F(n) (&lv_font_montserrat_##n)
+enum { EDGE = 48, MAX_NAME = 24, REPEAT_FIRST = 350, REPEAT = 130 };
+
+/* what a button does; carried as its user data */
+enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_OFF, A_OFF_YES, A_RESTART_YES,
+	A_CARD, A_RESUME, A_SHOT, A_QUIT, A_TO_FOLDER = 1000, A_SET_ZONE = 2000 };
+
+static ui_paths_t s_path;
+static lv_display_t *s_disp[2]; static uint32_t *s_px[2]; static lv_timer_t *s_refr[2]; static bool s_dirty[2]; static rect_t s_changed[2];
+static lv_obj_t *s_home, *s_set, *s_find, *s_name, *s_menu_scr;                  /* the screens; the last is the HOME menu */
+static lv_obj_t *s_grid, *s_title, *s_new, *s_clock, *s_date, *s_free, *s_napps, *s_state, *s_sys[5], *s_find_btn;
+static lv_obj_t *s_modal, *s_focus, *s_modal_back;                                /* s_focus: has the ring */
+static lv_obj_t *s_vol, *s_vol_val, *s_dev, *s_zone, *s_info;
+static lv_obj_t *s_find_text, *s_find_grid, *s_find_note, *s_find_kb, *s_name_text, *s_name_title, *s_name_kb;
+static lv_obj_t *s_menu_box, *s_menu_title, *s_menu_vol, *s_menu_vol_val, *s_menu_note;
+static bool s_menu_on, s_by_pad, s_kb_wanted,        /* the last press came from a pad; show the keyboard on the screen also when there is a real one */
+	 s_hold_click;
+
+static const scan_app_t *s_app; static size_t s_app_len; static int s_n; static int *s_order;
+static lv_image_dsc_t *s_img;
+static char s_folder[40], s_last[224], s_running[224], s_now[224], s_target[224], s_target_name[40]; static bool s_target_move, s_renaming;
+static int s_volume = 100, s_zone_i = -1; static bool s_show_dev;
+static pid_t s_scan_pid, s_rm_pid, s_shot_pid; static int s_scan_fd = -1, s_watch = -1; static bool s_again, s_scanned; static char s_shot[300];
+static int64_t s_start, s_save_at, s_scan_at, s_status_at, s_note_at;
+static uint32_t s_prev[PAPP_MAX_PLAYERS]; static uint32_t s_held; static int64_t s_repeat_at; static int s_stick[PAPP_MAX_PLAYERS];
+static lv_indev_t *s_mouse; static lv_obj_t *s_cursor[2]; static int s_mx = UI_W / 2, s_my = UI_H / 2; static uint32_t s_mb; static int64_t s_mouse_at;
+
+static const struct { const char *name, *tz; } k_zone[] = {      /* by name, with the summer time rules of 2026 */
+	{ "UTC", "UTC0" }, { "Los Angeles", "PST8PDT,M3.2.0,M11.1.0" }, { "Denver", "MST7MDT,M3.2.0,M11.1.0" }, { "Chicago", "CST6CDT,M3.2.0,M11.1.0" }, { "New York", "EST5EDT,M3.2.0,M11.1.0" },
+	{ "Sao Paulo", "<-03>3" }, { "London", "GMT0BST,M3.5.0/1,M10.5.0" }, { "Paris, Berlin, Rome", "CET-1CEST,M3.5.0,M10.5.0/3" }, { "Athens, Helsinki", "EET-2EEST,M3.5.0/3,M10.5.0/4" },
+	{ "Jerusalem", "IST-2IDT,M3.4.4/26,M10.5.0" }, { "Istanbul, Moscow", "<+03>-3" }, { "Dubai", "<+04>-4" }, { "India", "IST-5:30" }, { "Bangkok, Jakarta", "<+07>-7" },
+	{ "China, Singapore", "CST-8" }, { "Tokyo, Seoul", "JST-9" }, { "Sydney", "AEST-10AEDT,M10.1.0,M4.1.0/3" }, { "Auckland", "NZST-12NZDT,M9.5.0,M4.1.0/3" } };
+enum { ZONES = sizeof k_zone / sizeof *k_zone };
+
+static void act(int a);
+static void home_show(const char *focus);
+static void modal_close(void);
+static void tile_menu(int i);
+static void find_open(const char *text);
+static void menu_close(bool resume);
+
+/* -- small helpers -- */
+static lv_obj_t *box(lv_obj_t *parent, int x, int y, int w, int h)
+{
+	lv_obj_t *o = lv_obj_create(parent);
+	lv_obj_remove_style_all(o); lv_obj_set_pos(o, x, y); lv_obj_set_size(o, w, h);
+	lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+	return o;
+}
+static void fill(lv_obj_t *o, lv_color_t c, int radius, int border)
+{
+	lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0); lv_obj_set_style_bg_color(o, c, 0); lv_obj_set_style_radius(o, radius, 0);
+	lv_obj_set_style_border_width(o, border, 0); lv_obj_set_style_border_color(o, C_BORDER, 0);
+}
+static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *f, lv_color_t c, const char *t)
+{
+	lv_obj_t *l = lv_label_create(parent);
+	lv_obj_set_style_text_font(l, f, 0); lv_obj_set_style_text_color(l, c, 0); lv_label_set_text(l, t);
+	return l;
+}
+static void put(lv_obj_t *l, const char *t) { if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t); }      /* the same text again would draw it again */
+static void goal(lv_obj_t *o, int radius)              /* can have the ring */
+{
+	lv_obj_add_flag(o, GOAL | LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_set_style_radius(o, radius, 0); lv_obj_set_style_outline_width(o, 4, LV_STATE_FOCUSED); lv_obj_set_style_outline_color(o, C_ACCENT, LV_STATE_FOCUSED);
+	lv_obj_set_style_outline_pad(o, 2, LV_STATE_FOCUSED);
+}
+static void on_act(lv_event_t *e) { act((int)(intptr_t)lv_event_get_user_data(e)); }
+static lv_obj_t *button(lv_obj_t *parent, int x, int y, int w, int h, lv_color_t c, const char *t, int a)
+{
+	lv_obj_t *b = box(parent, x, y, w, h);
+	fill(b, c, 12, 0); goal(b, 12); lv_obj_set_style_bg_color(b, C_FOCUS, LV_STATE_PRESSED);
+	lv_obj_t *l = label(b, F(20), C_TEXT, t); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT); lv_obj_set_style_max_width(l, w > 24 ? w - 16 : w, 0); lv_obj_center(l);
+	lv_obj_add_event_cb(b, on_act, LV_EVENT_CLICKED, (void *)(intptr_t)a);
+	return b;
+}
+static lv_obj_t *screen(void)
+{
+	lv_obj_t *s = lv_obj_create(NULL);
+	lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_style_bg_color(s, C_TOP, 0); lv_obj_set_style_bg_grad_color(s, C_BOTTOM, 0); lv_obj_set_style_bg_grad_dir(s, LV_GRAD_DIR_VER, 0);
+	return s;
+}
+static lv_obj_t *grid(lv_obj_t *parent, int y, int h)
+{
+	lv_obj_t *g = box(parent, EDGE - 8, y, UI_W - 2 * EDGE + 16, h);
+	lv_obj_add_flag(g, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_flex_flow(g, LV_FLEX_FLOW_ROW_WRAP); lv_obj_set_style_pad_all(g, 8, 0); lv_obj_set_style_pad_column(g, 4, 0); lv_obj_set_style_pad_row(g, 4, 0);
+	lv_obj_set_scroll_dir(g, LV_DIR_VER); lv_obj_set_scrollbar_mode(g, LV_SCROLLBAR_MODE_ACTIVE);
+	return g;
+}
+static lv_obj_t *slider(lv_obj_t *parent, int x, int y, int w)
+{
+	lv_obj_t *s = lv_slider_create(parent);
+	lv_obj_set_pos(s, x, y); lv_obj_set_size(s, w, 14); lv_slider_set_range(s, 0, 100); lv_obj_set_ext_click_area(s, 14);
+	goal(s, 7); lv_obj_set_style_outline_pad(s, 10, LV_STATE_FOCUSED);
+	lv_obj_set_style_bg_color(s, C(0x0A2A4A), 0); lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0); lv_obj_set_style_bg_color(s, C_BLUE, LV_PART_INDICATOR); lv_obj_set_style_bg_color(s, C_TEXT, LV_PART_KNOB);
+	return s;
+}
+
+/* -- the ring -- */
+static lv_obj_t *root(void) { return s_menu_on ? s_menu_scr : s_modal ? s_modal : lv_display_get_screen_active(s_disp[0]); }
+static void focus(lv_obj_t *o)
+{
+	if (s_focus == o) return;
+	if (s_focus) lv_obj_remove_state(s_focus, LV_STATE_FOCUSED);
+	if ((s_focus = o)) { lv_obj_add_state(o, LV_STATE_FOCUSED); lv_obj_scroll_to_view_recursive(o, LV_ANIM_OFF); }
+}
+static void on_gone(lv_event_t *e) { if (lv_event_get_target_obj(e) == s_focus) s_focus = NULL; }
+static lv_obj_t *first_goal(lv_obj_t *o)
+{
+	if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return NULL;
+	if (lv_obj_has_flag(o, GOAL)) return o;
+	for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) { lv_obj_t *r = first_goal(lv_obj_get_child(o, i)); if (r) return r; }
+	return NULL;
+}
+static void nearest(lv_obj_t *o, const lv_area_t *a, int dx, int dy, lv_obj_t **best, int *score)
+{
+	if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+	if (lv_obj_has_flag(o, GOAL) && o != s_focus) {
+		lv_area_t b; lv_obj_get_coords(o, &b);
+		int ox = (b.x1 + b.x2 - a->x1 - a->x2) / 2, oy = (b.y1 + b.y2 - a->y1 - a->y2) / 2, along = ox * dx + oy * dy, across = abs(dx ? oy : ox);
+		/* something in the same row or column wins over a nearer one beside it */
+		bool in = dx ? b.y1 <= a->y2 && b.y2 >= a->y1 : b.x1 <= a->x2 && b.x2 >= a->x1;
+		int s = in ? along * 4 + across : 100000 + along + 3 * across;
+		if (along > 0 && s < *score) { *score = s; *best = o; }
+	}
+	for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) nearest(lv_obj_get_child(o, i), a, dx, dy, best, score);
+}
+static void focus_move(int dx, int dy)
+{
+	if (!s_focus) { focus(first_goal(root())); return; }
+	lv_area_t a; lv_obj_t *best = NULL; int score = 1 << 30;
+	lv_obj_update_layout(s_focus); lv_obj_get_coords(s_focus, &a);
+	nearest(root(), &a, dx, dy, &best, &score);
+	if (best) focus(best);
+}
+
+/* -- settings, kept in <data>/launcher.conf -- */
+static void zone_set(int i) { if (i < 0 || i >= ZONES) return; s_zone_i = i; setenv("TZ", k_zone[i].tz, 1); tzset(); s_status_at = 0; }
+static void conf_load(void)
+{
+	char p[300], l[300]; snprintf(p, sizeof p, "%s/launcher.conf", s_path.data);
+	FILE *f = fopen(p, "re");
+	while (f && fgets(l, sizeof l, f)) {
+		l[strcspn(l, "\r\n")] = 0;
+		if (!strncmp(l, "volume ", 7)) { int v = atoi(l + 7); if (v >= 0 && v <= 100) audio_volume(s_volume = v); }
+		if (!strncmp(l, "hidden ", 7)) s_show_dev = atoi(l + 7);
+		if (!strncmp(l, "last ", 5)) snprintf(s_last, sizeof s_last, "%.223s", l + 5);
+		if (!strncmp(l, "zone ", 5)) for (int i = 0; i < ZONES; i++) if (!strcmp(k_zone[i].name, l + 5)) zone_set(i);
+	}
+	if (f) fclose(f);
+}
+static void conf_save(void)                            /* by a child: the card may take its time */
+{
+	if (fork()) return;
+	char p[300], t[310]; snprintf(p, sizeof p, "%s/launcher.conf", s_path.data); snprintf(t, sizeof t, "%s.new", p);
+	FILE *f = fopen(t, "we"); if (!f) _exit(1);
+	fprintf(f, "volume %d\nhidden %d\nlast %s\n", s_volume, s_show_dev, s_last); if (s_zone_i >= 0) fprintf(f, "zone %s\n", k_zone[s_zone_i].name);
+	int bad = fflush(f) || fsync(fileno(f));
+	_exit(bad || rename(t, p));
+}
+static void save_soon(void) { s_save_at = now_us() + 1000000; }
+
+/* -- reading the card: lx-scan, a program without rights, writes what it finds into a file in memory -- */
+static void no_rights(void) { if (geteuid() == 0 && (setgroups(0, NULL) || setresgid(65534, 65534, 65534) || setresuid(65534, 65534, 65534))) _exit(126); }
+static bool watch(bool again)                                /* tells us when something changes there: DevLink, an app, a file manager */
+{
+	char d[300]; const uint32_t w = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE | IN_ONLYDIR;
+	static int last; int before;                       /* the same directory gets the same number: a higher one is new */
+	if (again) {
+		if (s_watch >= 0) close(s_watch);
+		if ((s_watch = inotify_init1(IN_CLOEXEC | IN_NONBLOCK)) < 0) return false;
+		snprintf(d, sizeof d, "%s/apps", s_path.sd); last = inotify_add_watch(s_watch, d, w);
+	}
+	before = last;
+	for (int i = 0; i < s_n; i++) { snprintf(d, sizeof d, "%s", s_app[i].path); if (!s_app[i].folder) *strrchr(d, '/') = 0; int k = inotify_add_watch(s_watch, d, w); if (k > last) last = k; }
+	return last > before;
+}
+static void scan(void)
+{
+	s_scan_at = 0;
+	if (s_scan_pid) { s_again = true; return; }
+	char d[300]; snprintf(d, sizeof d, "%s/apps", s_path.sd);
+	int fd = memfd_create("apps", MFD_CLOEXEC); if (fd < 0) return;
+	watch(true);                                       /* before it looks, so that nothing slips through */
+	pid_t p = fork();
+	if (!p) {
+		sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, NULL);
+		dup2(fd, 1); close_range(3, ~0u, 0); no_rights();
+		execl(s_path.scan, "lx-scan", d, (char *)NULL); dprintf(2, "lx-core: %s: %s\n", s_path.scan, strerror(errno)); _exit(127);
+	}
+	if (p < 0) close(fd); else { s_scan_pid = p; s_scan_fd = fd; }
+}
+static int by_name(const void *a, const void *b)
+{
+	const scan_app_t *x = &s_app[*(const int *)a], *y = &s_app[*(const int *)b];
+	bool lx = !strcmp(x->path, s_last), ly = !strcmp(y->path, s_last);        /* the last one that ran comes first */
+	if (lx != ly) return ly - lx;
+	if (x->folder != y->folder) return y->folder - x->folder;
+	int r = strcasecmp(x->name, y->name);
+	return r ? r : strcmp(x->path, y->path);
+}
+static void scanned(int status)
+{
+	struct stat st; bool none = !first_goal(s_grid); int fd = s_scan_fd; s_scan_fd = -1; s_scan_pid = 0;
+	char keep[224] = ""; int f = s_focus && lv_obj_get_parent(s_focus) == s_grid ? (int)(intptr_t)lv_obj_get_user_data(s_focus) : -1;
+	if (f >= 0 && f < s_n) snprintf(keep, sizeof keep, "%s", s_app[f].path);
+	if (status) logf_("lx-scan: %s %d", WIFSIGNALED(status) ? "signal" : "exit code", WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status));
+	if (!fstat(fd, &st)) {                             /* also what it had found before it failed */
+		int n = st.st_size / sizeof(scan_app_t); size_t len = n * sizeof(scan_app_t);
+		scan_app_t *m = n ? mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0) : NULL;
+		if (m != MAP_FAILED) {
+			lv_obj_clean(s_grid); lv_obj_clean(s_find_grid);          /* they show pictures of the old one */
+			if (s_app) munmap((void *)s_app, s_app_len);
+			free(s_img); free(s_order);
+			s_app = m; s_app_len = len; s_n = 0; s_img = calloc(n + 1, sizeof *s_img); s_order = calloc(n + 1, sizeof *s_order);
+			for (int i = 0; m && s_img && s_order && i < n; i++) {
+				scan_app_t *a = &m[i];
+				a->path[sizeof a->path - 1] = a->name[sizeof a->name - 1] = a->id[sizeof a->id - 1] = a->version[sizeof a->version - 1] = a->parent[sizeof a->parent - 1] = 0;
+				if (!a->done || !strchr(a->path, '/')) break;
+				s_img[i] = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_ARGB8888, .w = SCAN_ICON, .h = SCAN_ICON, .stride = SCAN_ICON * 4 }, .data_size = sizeof a->icon, .data = (const uint8_t *)a->icon };
+				s_order[i] = i; s_n++;
+			}
+			qsort(s_order, s_n, sizeof *s_order, by_name);
+		}
+	}
+	close(fd); s_status_at = 0;
+	if (none && s_focus == s_find_btn) focus(NULL);      /* it had the ring for want of tiles */
+	char d[300]; snprintf(d, sizeof d, "%s/apps", s_path.sd);
+	s_scanned = s_n || !access(d, F_OK) || now_us() > s_start + 10000000;       /* the card comes a little later than we do */
+	if (!s_scanned) s_scan_at = s_start + 10100000;
+	if (watch(false)) s_scan_at = now_us() + 700000;   /* now also in the folders it found; what came there meanwhile: look once more */
+	home_show(*keep ? keep : NULL);
+	if (s_again) { s_again = false; scan(); }
+}
+int ui_pollfd(struct pollfd *p) { *p = (struct pollfd){ s_watch, POLLIN, 0 }; return 1; }
+void ui_dispatch(void)
+{
+	char b[4096]; while (read(s_watch, b, sizeof b) > 0) {}
+	s_scan_at = now_us() + 700000;                     /* once it is quiet */
+}
+
+/* -- tiles -- */
+static void on_tile(lv_event_t *e)
+{
+	int i = (int)(intptr_t)lv_event_get_user_data(e);
+	if (lv_event_get_code(e) == LV_EVENT_LONG_PRESSED) { s_hold_click = true; tile_menu(i); return; }
+	if (s_hold_click) { s_hold_click = false; return; }        /* the end of a long press is no click */
+	const scan_app_t *a = &s_app[i];
+	if (a->folder) { snprintf(s_folder, sizeof s_folder, "%s", a->name); home_show(NULL); return; }
+	char *v[1] = { (char *)a->path }, t[80]; int r = app_start(1, v);
+	if (r) { snprintf(t, sizeof t, LV_SYMBOL_WARNING " %s: %s", a->name, strerror(-r)); put(s_state, t); s_note_at = now_us() + 5000000; return; }
+	snprintf(s_running, sizeof s_running, "%s", a->path); snprintf(s_last, sizeof s_last, "%s", a->path); save_soon();
+	snprintf(t, sizeof t, LV_SYMBOL_PLAY " Starting %s", a->name); put(s_state, t); s_note_at = now_us() + 5000000;
+}
+static lv_obj_t *tile(lv_obj_t *parent, int i)
+{
+	static const uint32_t col[] = { 0x2F7BF6, 0x8E44EC, 0x22B35E, 0xF39C12, 0x12A7A7, 0xE8457C, 0x5B4BDB, 0x3B4A63 };
+	const scan_app_t *a = &s_app[i];
+	lv_obj_t *t = box(parent, 0, 0, 144, 156);
+	goal(t, 20); lv_obj_set_style_bg_color(t, C_FOCUS, 0); lv_obj_set_style_bg_opa(t, LV_OPA_COVER, LV_STATE_FOCUSED); lv_obj_set_style_bg_opa(t, LV_OPA_COVER, LV_STATE_PRESSED);
+	lv_obj_t *ic;
+	if (a->has_icon) { ic = lv_image_create(t); lv_image_set_src(ic, &s_img[i]); }
+	else {
+		uint32_t h = 5381; for (const char *p = *a->id ? a->id : a->name; *p; p++) h = h * 33 + (uint8_t)*p;
+		uint32_t c = a->folder ? 0xD9921A : col[h % 8]; char first[2] = { toupper((unsigned char)*a->name), 0 };
+		ic = box(t, 0, 0, SCAN_ICON, SCAN_ICON); fill(ic, lv_color_lighten(C(c), 40), SCAN_ICON / 5, 0);
+		lv_obj_set_style_bg_grad_color(ic, C(c), 0); lv_obj_set_style_bg_grad_dir(ic, LV_GRAD_DIR_VER, 0);
+		lv_obj_center(label(ic, F(48), C_TEXT, a->folder ? LV_SYMBOL_DIRECTORY : first));
+	}
+	lv_obj_align(ic, LV_ALIGN_TOP_MID, 0, 8);
+	lv_obj_t *l = label(t, F(16), C_TEXT, a->name);
+	lv_label_set_long_mode(l, LV_LABEL_LONG_DOT); lv_obj_set_size(l, 136, 20); lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0); lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -7);
+	lv_obj_set_user_data(t, (void *)(intptr_t)i);
+	lv_obj_add_event_cb(t, on_tile, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+	if (parent == s_grid) lv_obj_add_event_cb(t, on_tile, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i);
+	lv_obj_add_event_cb(t, on_gone, LV_EVENT_DELETE, NULL);
+	return t;
+}
+static bool shown(const scan_app_t *a) { return !a->hidden || s_show_dev; }
+static void grid_fill(const char *focus_path)          /* the tiles of the folder that is open */
+{
+	bool here = !*s_folder; int n = 0, apps = 0; lv_obj_t *f = NULL; char t[80];
+	for (int i = 0; i < s_n; i++) here |= s_app[i].folder && !strcmp(s_app[i].name, s_folder);
+	if (!here) *s_folder = 0;
+	lv_obj_clean(s_grid);
+	for (int k = 0; k < s_n; k++) {
+		const scan_app_t *a = &s_app[s_order[k]];
+		apps += !a->folder && shown(a);
+		if (!shown(a) || strcmp(a->parent, s_folder)) continue;
+		lv_obj_t *o = tile(s_grid, s_order[k]); n++;
+		if (focus_path && !strcmp(a->path, focus_path)) f = o;
+	}
+	if (!n) {
+		lv_obj_t *l = label(s_grid, F(20), C_DIM, *s_folder ? "This folder is empty. To add an app: hold its tile, or press X on it, on the main page." :
+			!s_scanned ? "Reading the card..." : access(s_path.sd, X_OK) || !strcmp(lv_label_get_text(s_free), "no card") ? "There is no card that can be read." : "No apps yet. Send one from a PC with papp_dev.py, or copy it to apps/<name>/ on the card.");
+		lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP); lv_obj_set_width(l, 1000); lv_obj_set_style_pad_top(l, 40, 0);
+	}
+	if (*s_folder) { snprintf(t, sizeof t, LV_SYMBOL_DIRECTORY "  %s", s_folder); put(s_title, t); put(s_new, LV_SYMBOL_LEFT " Back"); }
+	else { put(s_title, "Applications"); put(s_new, LV_SYMBOL_PLUS " New folder"); }
+	snprintf(t, sizeof t, "%d app%s installed", apps, apps == 1 ? "" : "s"); put(s_napps, t);
+	if (lv_display_get_screen_active(s_disp[0]) == s_home && !s_modal && !s_menu_on) {
+		if (f) focus(f); else if (!s_focus || focus_path) focus(first_goal(s_grid));
+		if (!s_focus) focus(s_find_btn);
+	}
+}
+static void home_show(const char *path)
+{
+	bool there = lv_display_get_screen_active(s_disp[0]) == s_home;
+	if (!there && !path) { grid_fill(NULL); return; }   /* another screen stays; its tiles are ready when it goes */
+	if (!there) lv_screen_load(s_home);
+	if (s_focus && lv_obj_get_screen(s_focus) != s_home) focus(NULL);
+	if (!path && s_focus && lv_obj_get_parent(s_focus) == s_grid) focus(NULL);
+	grid_fill(path);
+}
+static void go_home(void)
+{
+	focus(NULL); lv_screen_load(s_home);
+	char l[224]; snprintf(l, sizeof l, "%s", s_last); grid_fill(NULL);
+}
+
+/* -- boxes with choices -- */
+static void modal_open(const char *title, const char *text)
+{
+	if (s_modal) modal_close();
+	s_modal_back = s_focus; focus(NULL);
+	s_modal = box(lv_display_get_layer_top(s_disp[0]), 0, 0, UI_W, UI_H);
+	lv_obj_set_style_bg_color(s_modal, C(0), 0); lv_obj_set_style_bg_opa(s_modal, LV_OPA_60, 0); lv_obj_add_flag(s_modal, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_t *b = box(s_modal, 0, 0, 620, LV_SIZE_CONTENT);
+	fill(b, C_PANEL, 18, 2); lv_obj_center(b); lv_obj_set_style_max_height(b, 640, 0); lv_obj_add_flag(b, LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_scroll_dir(b, LV_DIR_VER);
+	lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_all(b, 24, 0); lv_obj_set_style_pad_row(b, 12, 0);
+	lv_obj_t *l = label(b, F(28), C_TEXT, title); lv_obj_set_width(l, 572); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+	if (text) { l = label(b, F(20), C_DIM, text); lv_obj_set_width(l, 572); lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP); }
+}
+static void modal_add(const char *t, int a, bool red)
+{
+	lv_obj_t *b = button(lv_obj_get_child(s_modal, 0), 0, 0, 572, 52, red ? C_RED : C_BLUE, t, a);
+	if (!s_focus) focus(b);
+}
+static void modal_close(void)
+{
+	if (!s_modal) return;
+	focus(NULL); lv_obj_delete_async(s_modal); lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN); s_modal = NULL; s_hold_click = false;
+	if (s_modal_back && lv_obj_is_valid(s_modal_back)) focus(s_modal_back); else focus(first_goal(root()));
+	s_modal_back = NULL;
+}
+static void message(const char *title, const char *text) { modal_open(title, text); modal_add("OK", A_CLOSE, false); }
+
+static void tile_menu(int i)
+{
+	const scan_app_t *a = &s_app[i]; char t[48];
+	snprintf(s_target, sizeof s_target, "%s", a->path); snprintf(s_target_name, sizeof s_target_name, "%s", a->name);
+	if (a->folder) { modal_open(a->name, NULL); modal_add("Open", A_OPEN, false); modal_add("Rename", A_RENAME, false); modal_add("Delete", A_DELETE, false); }
+	else {
+		snprintf(t, sizeof t, "Version %s", *a->version ? a->version : "unknown");
+		modal_open(a->name, t); modal_add("Start", A_OPEN, false); modal_add("Move to folder", A_PICK, false);
+		if (*s_folder) modal_add("Move to main page", A_OUT, false);
+		modal_add(LV_SYMBOL_TRASH " Remove", A_REMOVE, true);
+	}
+	modal_add("Cancel", A_CLOSE, false);
+}
+
+/* -- files: folders are directories in <card>/apps -- */
+static void move_app(const char *folder)
+{
+	char dir[224], to[520]; struct stat st; snprintf(dir, sizeof dir, "%s", s_target); *strrchr(dir, '/') = 0;
+	const char *base = strrchr(dir, '/') + 1;
+	snprintf(to, sizeof to, "%s/apps/%s%s%s", s_path.sd, folder, *folder ? "/" : "", base);
+	bool taken = !lstat(to, &st);
+	if (taken || rename(dir, to)) { message("Cannot move the app", taken ? "An app with the same directory name is already there." : strerror(errno)); return; }
+	if (!strcmp(s_last, s_target)) { snprintf(s_last, sizeof s_last, "%.150s/%.70s", to, strrchr(s_target, '/') + 1); save_soon(); }
+	scan();
+}
+/* Only the empty folder goes: its apps return to the main page. Anything else in it is kept, and then the folder stays. */
+static void folder_delete(void)
+{
+	char from[520], to[520]; struct stat st; struct dirent *e;
+	for (;;) {
+		DIR *d = opendir(s_target); *from = 0;
+		while (d && (e = readdir(d))) if (*e->d_name != '.') {
+			snprintf(from, sizeof from, "%s/%s", s_target, e->d_name); snprintf(to, sizeof to, "%s/apps/%s", s_path.sd, e->d_name);
+			if (!lstat(from, &st) && S_ISDIR(st.st_mode)) break;
+			*from = 0;
+		}
+		if (d) closedir(d);                            /* never rename while reading */
+		if (!*from) break;
+		if (!lstat(to, &st) || rename(from, to)) { scan(); message("Cannot delete the folder", "An app inside has the same directory name as one on the main page."); return; }
+	}
+	snprintf(from, sizeof from, "%s/icon.png", s_target); unlink(from);
+	bool ok = !rmdir(s_target);
+	scan();
+	if (!ok) message("Folder kept", "Its apps are back on the main page, but it still holds other files.");
+}
+static void name_open(const char *title, const char *text, bool rename_it)
+{
+	s_renaming = rename_it; put(s_name_title, title); lv_textarea_set_text(s_name_text, text);
+	focus(NULL); lv_screen_load(s_name); lv_obj_add_state(s_name_text, LV_STATE_FOCUSED); s_kb_wanted = s_by_pad;
+}
+static void name_done(void)
+{
+	char n[MAX_NAME * 4 + 1], p[520]; struct stat st; const char *t = lv_textarea_get_text(s_name_text);
+	while (*t == ' ') t++;
+	snprintf(n, sizeof n, "%s", t); size_t k = strlen(n); while (k && n[k - 1] == ' ') n[--k] = 0;
+	bool bad = !k || k >= 32 || *n == '.' || n[k - 1] == '.' || strpbrk(n, "/\\:*?\"<>|");
+	go_home();
+	if (bad) { message("Cannot use this name", "A name cannot be empty or long, start or end with a dot, or use / \\ : * ? \" < > |"); return; }
+	snprintf(p, sizeof p, "%s/apps", s_path.sd); mkdir(p, 0777);
+	snprintf(p, sizeof p, "%s/apps/%s", s_path.sd, n);
+	if (!(s_renaming && !strcasecmp(n, s_target_name)) && !lstat(p, &st)) { message("Cannot use this name", "A folder or app directory already has this name."); return; }
+	if (s_renaming ? rename(s_target, p) : mkdir(p, 0777)) { message(s_renaming ? "Cannot rename the folder" : "Cannot create the folder", strerror(errno)); return; }
+	if (!s_renaming) chmod(p, 0777);
+	if (!s_renaming && s_target_move) move_app(n); else scan();
+	s_target_move = false;
+}
+static int rm_one(const char *p, const struct stat *st, int t, struct FTW *f) { (void)st; (void)t; (void)f; return remove(p); }
+static void remove_app(void)
+{
+	if (s_rm_pid) { message("Please wait", "Another app is still being removed."); return; }
+	char dir[224], apps[300]; snprintf(dir, sizeof dir, "%s", s_target); *strrchr(dir, '/') = 0;
+	snprintf(apps, sizeof apps, "%s/apps/", s_path.sd);
+	if (strncmp(dir, apps, strlen(apps)) || !dir[strlen(apps)] || strstr(dir, "/../")) return;
+	if ((s_rm_pid = fork())) { if (s_rm_pid < 0) s_rm_pid = 0; return; }
+	no_rights(); _exit(nftw(dir, rm_one, 16, FTW_DEPTH | FTW_PHYS) ? 1 : 0);
+}
+
+/* -- search and typing -- */
+static void find_update(void)
+{
+	const char *q = lv_textarea_get_text(s_find_text); int n = 0; size_t k = strlen(q); char t[40];
+	focus(NULL); lv_obj_clean(s_find_grid);
+	for (int i = 0; i < s_n; i++) {
+		const scan_app_t *a = &s_app[s_order[i]]; bool hit = !k;
+		if (a->folder || !shown(a)) continue;
+		for (const char *p = a->name; *p && !hit; p++) hit = !strncasecmp(p, q, k);
+		if (hit) { tile(s_find_grid, s_order[i]); n++; }
+	}
+	if (n || !k) snprintf(t, sizeof t, k ? "%d found" : "%d apps", n); else snprintf(t, sizeof t, "No app matches");
+	put(s_find_note, t);
+	lv_obj_scroll_to_y(s_find_grid, 0, LV_ANIM_OFF);
+	if (n) focus(lv_obj_get_child(s_find_grid, 0));
+}
+static void find_open(const char *text)
+{
+	focus(NULL); s_kb_wanted = s_by_pad; lv_textarea_set_text(s_find_text, text); lv_obj_add_state(s_find_text, LV_STATE_FOCUSED);
+	lv_screen_load(s_find); find_update();
+}
+static void find_go(void) { lv_obj_t *t = s_focus && lv_obj_get_screen(s_focus) == s_find ? s_focus : lv_obj_get_child(s_find_grid, 0); if (t) lv_obj_send_event(t, LV_EVENT_CLICKED, NULL); }
+static void on_text(lv_event_t *e) { (void)e; if (lv_display_get_screen_active(s_disp[0]) == s_find) find_update(); }
+static void on_kb(lv_event_t *e)
+{
+	bool ok = lv_event_get_code(e) == LV_EVENT_READY;
+	if (lv_event_get_target_obj(e) == s_find_kb) { if (ok) find_go(); else go_home(); } else if (ok) name_done(); else go_home();
+}
+static void on_field(lv_event_t *e) { (void)e; s_kb_wanted = true; }
+static lv_obj_t *field(lv_obj_t *scr, int y, const char *hint, int max, lv_obj_t **kb, int kb_h)
+{
+	lv_obj_t *t = lv_textarea_create(scr);
+	lv_obj_set_pos(t, EDGE + 80, y); lv_obj_set_size(t, 760, 56); lv_textarea_set_one_line(t, true); lv_textarea_set_max_length(t, max); lv_textarea_set_placeholder_text(t, hint);
+	lv_obj_set_style_text_font(t, F(24), 0); lv_obj_set_style_bg_color(t, C_FIELD, 0); lv_obj_set_style_border_color(t, C_BORDER, 0);
+	lv_obj_add_event_cb(t, on_field, LV_EVENT_PRESSED, NULL);
+	*kb = lv_keyboard_create(scr);
+	lv_obj_set_size(*kb, UI_W - 2 * EDGE, kb_h); lv_obj_align(*kb, LV_ALIGN_BOTTOM_MID, 0, -24); lv_obj_set_style_text_font(*kb, F(24), LV_PART_ITEMS); lv_keyboard_set_textarea(*kb, t);
+	lv_obj_set_style_bg_color(*kb, C_ACCENT, LV_PART_ITEMS | LV_STATE_FOCUSED); lv_obj_set_style_text_color(*kb, C_TOP, LV_PART_ITEMS | LV_STATE_FOCUSED);
+	lv_obj_add_event_cb(*kb, on_kb, LV_EVENT_READY, NULL); lv_obj_add_event_cb(*kb, on_kb, LV_EVENT_CANCEL, NULL);
+	return t;
+}
+static lv_obj_t *kb_now(void)                          /* the keyboard on the screen, if this screen shows one */
+{
+	lv_obj_t *s = lv_display_get_screen_active(s_disp[0]), *kb = s == s_find ? s_find_kb : s == s_name ? s_name_kb : NULL;
+	if (!kb || s_modal || s_menu_on) return NULL;
+	bool hide = input_keyboard() && !s_kb_wanted;      /* a real one types by itself. But receivers of pads claim to be one too */
+	if (hide != lv_obj_has_flag(kb, LV_OBJ_FLAG_HIDDEN)) { if (hide) lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(kb, LV_OBJ_FLAG_HIDDEN); }
+	if (s == s_find) lv_obj_set_height(s_find_grid, hide ? 580 : 340);
+	return hide ? NULL : kb;
+}
+
+/* -- status: clock, card, the bar at the bottom -- */
+static bool file_line(const char *path, int line, char *b, size_t n)
+{
+	FILE *f = path ? fopen(path, "re") : NULL; bool ok = f != NULL;
+	*b = 0;
+	for (int i = 0; ok && i <= line; i++) ok = fgets(b, n, f) != NULL;
+	if (f) fclose(f);
+	if (!ok) *b = 0;
+	b[strcspn(b, "\r\n")] = 0;
+	return ok;
+}
+static void status(void)
+{
+	char b[200], l[100]; time_t now = time(NULL); struct tm tm; struct statvfs v; struct sysinfo si; static int slow; long mem = 0, all = 0;
+	localtime_r(&now, &tm);
+	if (now > 1700000000) { strftime(b, sizeof b, "%H:%M", &tm); put(s_clock, b); strftime(b, sizeof b, "%a, %d %b %Y", &tm); put(s_date, b); }
+	else { put(s_clock, "--:--"); put(s_date, "Clock not set"); }
+	if (slow++ % 5 == 0) {
+		if (!statvfs(s_path.sd, &v) && v.f_blocks) { snprintf(b, sizeof b, "%.1f GB free", (double)v.f_bavail * v.f_frsize / 1e9); put(s_free, b); } else put(s_free, "no card");
+		if (file_line("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", 0, l, sizeof l)) snprintf(b, sizeof b, "%ld MHz x%ld", atol(l) / 1000, sysconf(_SC_NPROCESSORS_ONLN)); else snprintf(b, sizeof b, "%ld cores", sysconf(_SC_NPROCESSORS_ONLN));
+		put(s_sys[0], b);
+	}
+	FILE *f = fopen("/proc/meminfo", "re");
+	while (f && fgets(l, sizeof l, f)) { sscanf(l, "MemAvailable: %ld", &mem); sscanf(l, "MemTotal: %ld", &all); }
+	if (f) fclose(f);
+	snprintf(b, sizeof b, "%ld MB free", mem / 1024); put(s_sys[1], b);
+	if (file_line("/sys/class/thermal/thermal_zone0/temp", 0, l, sizeof l)) { snprintf(b, sizeof b, "Chip %ld C", atol(l) / 1000); put(s_sys[2], b); }
+	snprintf(b, sizeof b, LV_SYMBOL_USB " %d pad%s", input_pads(), input_pads() == 1 ? "" : "s"); put(s_sys[3], b);
+	file_line(s_path.text, 1, l, sizeof l); put(s_sys[4], l);
+	if (s_note_at && now_us() > s_note_at) { s_note_at = 0; put(s_state, LV_SYMBOL_OK " System ready"); }
+	if (lv_display_get_screen_active(s_disp[0]) == s_set) {
+		char in[600], net[100], pin[100], t[1500]; input_status(in, sizeof in); file_line(s_path.text, 1, net, sizeof net); file_line(s_path.text, 2, pin, sizeof pin); sysinfo(&si);
+		snprintf(t, sizeof t, "%s\n%dx%d, %d Hz\n%ld MB free of %ld MB\n%s, %s\n%s   %s\n%s\n%ld h %ld min",
+			*g_profile.name ? g_profile.name : g_profile.board, g_disp_w, g_disp_h, g_disp_hz, mem / 1024, all / 1024, lv_label_get_text(s_free), lv_label_get_text(s_napps), *net ? net : "none", pin, in, si.uptime / 3600, si.uptime / 60 % 60);
+		put(s_info, t);
+	}
+}
+
+/* -- settings -- */
+static void volume(int v) { char t[8]; s_volume = v; audio_volume(v); snprintf(t, sizeof t, "%d%%", v); put(s_vol_val, t); put(s_menu_vol_val, t); lv_slider_set_value(s_vol, v, LV_ANIM_OFF); lv_slider_set_value(s_menu_vol, v, LV_ANIM_OFF); save_soon(); }
+static void on_volume(lv_event_t *e) { volume(lv_slider_get_value(lv_event_get_target_obj(e))); }
+static void on_dev(lv_event_t *e) { (void)e; s_show_dev = lv_obj_has_state(s_dev, LV_STATE_CHECKED); save_soon(); grid_fill(NULL); }
+static void settings_show(void)
+{
+	char t[60]; focus(NULL); volume(s_volume); s_save_at = 0;
+	if (s_show_dev) lv_obj_add_state(s_dev, LV_STATE_CHECKED); else lv_obj_remove_state(s_dev, LV_STATE_CHECKED);
+	snprintf(t, sizeof t, "%s", s_zone_i < 0 ? "Not set (UTC)" : k_zone[s_zone_i].name); put(lv_obj_get_child(s_zone, 0), t);
+	lv_screen_load(s_set); focus(s_vol); s_status_at = 0;
+}
+
+/* -- the HOME menu, on its own plane over the frozen app -- */
+static void menu_note(const char *t) { put(s_menu_note, t); }
+static void menu_open(void)
+{
+	char t[60]; const char *n = strrchr(s_now, '/') ? strrchr(s_now, '/') + 1 : s_now;
+	for (int i = 0; i < s_n; i++) if (!strcmp(s_app[i].path, s_now)) n = s_app[i].name;
+	g_menu_asked = now_us();
+	if (app_freeze(true)) { app_stop(2000); return; }
+	s_menu_on = true; focus(NULL);
+	snprintf(t, sizeof t, "%.45s is paused", n); put(s_menu_title, t); menu_note(""); volume(s_volume); s_save_at = 0;
+	focus(first_goal(s_menu_scr)); lv_obj_invalidate(s_menu_scr);
+}
+static void menu_close(bool resume)
+{
+	if (!s_menu_on) return;
+	s_menu_on = false; focus(NULL); display_menu_off();
+	if (resume && app_running()) app_freeze(false);
+}
+static void screenshot(void)
+{
+	time_t now = time(NULL); struct tm tm; char w[32], n[60]; localtime_r(&now, &tm); strftime(w, sizeof w, "%Y%m%d-%H%M%S", &tm);
+	const char *b = strrchr(s_now, '/') ? strrchr(s_now, '/') + 1 : "app"; snprintf(n, sizeof n, "%.*s", (int)strcspn(b, "."), b);
+	snprintf(s_shot, sizeof s_shot, "%s/screenshots", s_path.sd); mkdir(s_shot, 0777);
+	snprintf(s_shot, sizeof s_shot, "%.200s/screenshots/%.50s-%s.png", s_path.sd, n, w);
+	if (s_shot_pid) return;
+	pid_t p = display_shot(s_shot, false);
+	if (p > 0) { s_shot_pid = p; menu_note("Saving the picture..."); } else menu_note("No picture to save");
+}
+static void on_home(void)
+{
+	if (s_menu_on) menu_close(true);
+	else if (app_running()) { if (!app_stopping()) { if (display_has_menu()) menu_open(); else { logf_("HOME: ending the app"); app_stop(2000); } } }
+	else { if (s_modal) modal_close(); if (lv_display_get_screen_active(s_disp[0]) != s_home || *s_folder) { *s_folder = 0; go_home(); } }
+}
+
+/* -- every button -- */
+static void act(int a)
+{
+	bool in_modal = s_modal != NULL && !s_menu_on; int zone = a - A_SET_ZONE, to = a - A_TO_FOLDER; char t[600];
+	if (in_modal) modal_close();
+	switch (a) {
+	case A_OPEN: for (int i = 0; i < s_n; i++) if (!strcmp(s_app[i].path, s_target)) for (uint32_t k = 0; k < lv_obj_get_child_count(s_grid); k++) { lv_obj_t *o = lv_obj_get_child(s_grid, k); if (lv_obj_has_flag(o, GOAL) && (int)(intptr_t)lv_obj_get_user_data(o) == i) { lv_obj_send_event(o, LV_EVENT_CLICKED, NULL); return; } } break;
+	case A_RENAME: name_open("New name of the folder", s_target_name, true); break;
+	case A_DELETE: modal_open("Delete this folder?", "Its apps go back to the main page. No app is deleted."); modal_add("Cancel", A_CLOSE, false); modal_add("Delete", A_DELETE_YES, true); break;
+	case A_DELETE_YES: folder_delete(); break;
+	case A_REMOVE: snprintf(t, sizeof t, "Remove %s?", s_target_name); { char d[224], x[340]; snprintf(d, sizeof d, "%s", s_target); *strrchr(d, '/') = 0; snprintf(x, sizeof x, "This deletes %s and everything in it. ROMs and saves kept elsewhere stay.", d); modal_open(t, x); }
+		modal_add("Cancel", A_CLOSE, false); modal_add(LV_SYMBOL_TRASH " Remove", A_REMOVE_YES, true); break;
+	case A_REMOVE_YES: remove_app(); break;
+	case A_PICK: modal_open("Move to folder", NULL);
+		for (int k = 0; k < s_n; k++) { int i = s_order[k]; if (s_app[i].folder && strcmp(s_app[i].name, s_folder)) modal_add(s_app[i].name, A_TO_FOLDER + i, false); }
+		modal_add(LV_SYMBOL_PLUS " New folder", A_NEW_MOVE, false); modal_add("Cancel", A_CLOSE, false); break;
+	case A_OUT: move_app(""); break;
+	case A_NEW_MOVE: s_target_move = true; name_open("Name of the new folder", "New folder", false); break;
+	case A_NEW: if (*s_folder) { snprintf(t, sizeof t, "%s/apps/%s", s_path.sd, s_folder); *s_folder = 0; focus(NULL); home_show(t); } else { s_target_move = false; name_open("Name of the new folder", "New folder", false); } break;
+	case A_SETTINGS: settings_show(); break;
+	case A_BACK: go_home(); break;
+	case A_FIND: find_open(""); break;
+	case A_CARD: snprintf(t, sizeof t, "%s, %s.\nThe card can be read in a PC: apps are in \"apps\", games in \"roms\".", lv_label_get_text(s_free), lv_label_get_text(s_napps)); message("SD card", t); break;
+	case A_ZONE: modal_open("Time zone", NULL); for (int i = 0; i < ZONES; i++) modal_add(k_zone[i].name, A_SET_ZONE + i, false); break;
+	case A_OFF: modal_open("Shut down?", "Wait for the picture to go before you unplug the power."); modal_add("Cancel", A_CLOSE, false); modal_add(LV_SYMBOL_REFRESH " Restart", A_RESTART_YES, false); modal_add(LV_SYMBOL_POWER " Shut down", A_OFF_YES, true); break;
+	case A_OFF_YES: case A_RESTART_YES:
+		if (s_save_at) conf_save();
+		put(s_state, a == A_OFF_YES ? "Shutting down" : "Restarting");
+		if (!fork()) { sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, NULL); const char *p = a == A_OFF_YES ? "poweroff" : "reboot"; execlp(p, p, (char *)NULL); _exit(127); }
+		break;
+	case A_RESUME: menu_close(true); break;
+	case A_SHOT: screenshot(); break;
+	case A_QUIT: menu_close(false); app_stop(2000); break;
+	default:
+		if (zone >= 0 && zone < ZONES) { zone_set(zone); put(lv_obj_get_child(s_zone, 0), k_zone[zone].name); save_soon(); }
+		else if (to >= 0 && to < s_n) { char n[40]; snprintf(n, sizeof n, "%s", s_app[to].name); move_app(n); }
+	}
+}
+
+/* -- input: what a press means -- */
+enum { K_UP = 1, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_MENU };
+static void press(int k)
+{
+	lv_obj_t *kb = kb_now(), *scr = lv_display_get_screen_active(s_disp[0]); uint32_t code;
+	int dx = (k == K_RIGHT) - (k == K_LEFT), dy = (k == K_DOWN) - (k == K_UP);
+	if (kb && k <= K_OK) {
+		static const uint32_t key[] = { 0, LV_KEY_UP, LV_KEY_DOWN, LV_KEY_LEFT, LV_KEY_RIGHT };
+		lv_obj_add_state(kb, LV_STATE_FOCUSED);
+		if (k == K_OK && lv_buttonmatrix_get_selected_button(kb) != LV_BUTTONMATRIX_BUTTON_NONE) lv_obj_send_event(kb, LV_EVENT_VALUE_CHANGED, NULL);
+		else { code = k == K_OK ? LV_KEY_RIGHT : key[k]; lv_obj_send_event(kb, LV_EVENT_KEY, &code); }
+		return;
+	}
+	if ((dx || dy) && s_focus && dx && lv_obj_check_type(s_focus, &lv_slider_class)) { int v = s_volume + dx * 5; volume(v < 0 ? 0 : v > 100 ? 100 : v); }
+	else if (dx || dy) focus_move(dx, dy);
+	else if (k == K_OK) {
+		if (!s_focus) { if (scr == s_name && !s_modal && !s_menu_on) s_kb_wanted = true; else focus_move(0, 1); }
+		else if (lv_obj_check_type(s_focus, &lv_switch_class)) { if (lv_obj_has_state(s_focus, LV_STATE_CHECKED)) lv_obj_remove_state(s_focus, LV_STATE_CHECKED); else lv_obj_add_state(s_focus, LV_STATE_CHECKED); lv_obj_send_event(s_focus, LV_EVENT_VALUE_CHANGED, NULL); }
+		else lv_obj_send_event(s_focus, LV_EVENT_CLICKED, NULL);
+	}
+	else if (k == K_BACK) {
+		if (s_menu_on) menu_close(true); else if (s_modal) modal_close(); else if (scr != s_home) { if (scr == s_name) s_target_move = false; go_home(); } else if (*s_folder) act(A_NEW);
+	}
+	else if (k == K_MENU && !s_menu_on && !s_modal && scr == s_home && s_focus && lv_obj_get_parent(s_focus) == s_grid) tile_menu((int)(intptr_t)lv_obj_get_user_data(s_focus));
+}
+static bool mine(void) { return s_menu_on || !app_running(); }      /* else an app is starting or ending: nobody listens */
+static void on_pad(int p, uint32_t b, int lx, int ly)
+{
+	uint32_t was = s_prev[p], now;
+	const uint32_t dpad = PAPP_BTN_UP | PAPP_BTN_DOWN | PAPP_BTN_LEFT | PAPP_BTN_RIGHT;
+	int dead = s_stick[p] ? 12000 : 16000;             /* the left stick is a D-pad too */
+	if (!(b & dpad)) { if (abs(lx) > abs(ly)) { if (abs(lx) > dead) b |= lx < 0 ? PAPP_BTN_LEFT : PAPP_BTN_RIGHT; } else if (abs(ly) > dead) b |= ly < 0 ? PAPP_BTN_UP : PAPP_BTN_DOWN; s_stick[p] = !!(b & dpad); }
+	s_prev[p] = b; now = b & ~was;
+	if (!mine()) { s_held = 0; return; }
+	if (now) s_by_pad = true;
+	int k = now & PAPP_BTN_UP ? K_UP : now & PAPP_BTN_DOWN ? K_DOWN : now & PAPP_BTN_LEFT ? K_LEFT : now & PAPP_BTN_RIGHT ? K_RIGHT : 0;
+	if (k) { s_held = k; s_repeat_at = now_us() + REPEAT_FIRST * 1000; press(k); }
+	else if (!(b & dpad)) s_held = 0;
+	if (now & (PAPP_BTN_A | PAPP_BTN_START) && !(b & PAPP_BTN_SELECT)) press(K_OK);
+	if (now & PAPP_BTN_B) press(K_BACK);
+	if (now & (PAPP_BTN_X | PAPP_BTN_Y)) press(K_MENU);
+}
+static void on_key(uint8_t u, bool down, int text)
+{
+	lv_obj_t *scr = lv_display_get_screen_active(s_disp[0]), *t = s_modal || s_menu_on ? NULL : scr == s_find ? s_find_text : scr == s_name ? s_name_text : NULL;
+	int k = u == 0x52 ? K_UP : u == 0x51 ? K_DOWN : u == 0x50 ? K_LEFT : u == 0x4F ? K_RIGHT : 0; bool arrow = k;
+	if (!down) { if (k == (int)s_held) s_held = 0; return; }
+	if (!mine()) return;
+	s_by_pad = s_kb_wanted = false;
+	if (t && !(arrow && (scr == s_find && k <= K_DOWN))) {     /* typing. Up and down choose among what was found */
+		if (k == K_LEFT) lv_textarea_cursor_left(t); else if (k == K_RIGHT) lv_textarea_cursor_right(t);
+		else if (u == 0x28 || u == 0x58) { if (t == s_find_text) find_go(); else name_done(); }
+		else if (u == 0x2A) lv_textarea_delete_char(t); else if (u == 0x4C) lv_textarea_delete_char_forward(t);
+		else if (u == 0x29) { s_target_move = false; go_home(); }
+		else if (text >= 32 && text != 127) lv_textarea_add_char(t, text);
+		return;
+	}
+	if (t) { if (s_focus) focus_move(0, k == K_DOWN ? 1 : -1); return; }
+	if (!s_modal && !s_menu_on && scr == s_home && text > 32 && text < 127 && isalnum(text)) { char first[2] = { text, 0 }; find_open(first); return; }
+	if (!k) k = u == 0x28 || u == 0x58 || u == 0x2C ? K_OK : u == 0x29 || u == 0x2A ? K_BACK : u == 0x2B || u == 0x65 ? K_MENU : 0;
+	if (arrow) { s_held = k; s_repeat_at = now_us() + REPEAT_FIRST * 1000; }
+	if (k) press(k);
+}
+static void mouse_read(lv_indev_t *i, lv_indev_data_t *d) { (void)i; d->point.x = s_mx; d->point.y = s_my; d->state = s_mb & 1 ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED; }
+static void on_mouse(int dx, int dy, int wheel, uint32_t b)
+{
+	uint32_t was = s_mb; if (b != ~0u) s_mb = b;
+	if (!mine()) return;
+	s_by_pad = false;
+	int k = s_menu_on; lv_obj_t *c = s_cursor[k], *g = lv_display_get_screen_active(s_disp[0]) == s_find ? s_find_grid : s_modal ? lv_obj_get_child(s_modal, 0) : s_grid;
+	s_mx += dx * UI_W / g_disp_w; s_my += dy * UI_H / g_disp_h;
+	if (dx && !(dx * UI_W / g_disp_w)) s_mx += dx < 0 ? -1 : 1;
+	if (dy && !(dy * UI_H / g_disp_h)) s_my += dy < 0 ? -1 : 1;
+	s_mx = s_mx < 0 ? 0 : s_mx >= UI_W ? UI_W - 1 : s_mx; s_my = s_my < 0 ? 0 : s_my >= UI_H ? UI_H - 1 : s_my;
+	if (lv_indev_get_display(s_mouse) != s_disp[k]) { lv_indev_set_display(s_mouse, s_disp[k]); lv_indev_reset(s_mouse, NULL); }
+	lv_obj_set_pos(c, s_mx, s_my); lv_obj_remove_flag(c, LV_OBJ_FLAG_HIDDEN); s_mouse_at = now_us() + 5000000;
+	if (wheel && !k) lv_obj_scroll_by_bounded(g, 0, wheel * 80, LV_ANIM_OFF);
+	if (s_mb & 2 && !(was & 2)) { press(K_BACK); return; }
+	lv_indev_read(s_mouse);
+}
+const input_ui_t ui_input = { on_home, on_pad, on_key, on_mouse };
+
+/* -- the rest of lx-core -- */
+void ui_card(void) { conf_load(); if (!app_running()) scan(); else s_scan_at = 1; }
+void ui_text_changed(void) { s_status_at = 0; }
+void ui_app_started(const char *path) { snprintf(s_now, sizeof s_now, "%s", path); s_held = 0; menu_close(false); }
+void ui_app_ended(const char *path, const app_result_t *r)
+{
+	bool from_here = *s_running && !strcmp(path, s_running); const char *n = strrchr(path, '/') ? strrchr(path, '/') + 1 : path; char t[80], x[500];
+	for (int i = 0; i < s_n; i++) if (!strcmp(s_app[i].path, path)) n = s_app[i].name;
+	menu_close(false); *s_running = 0; s_note_at = 1; s_status_at = 0;
+	if (!from_here) return;                            /* started from a PC: that is where its end is told */
+	if (s_order) qsort(s_order, s_n, sizeof *s_order, by_name);
+	if (lv_display_get_screen_active(s_disp[0]) == s_home) { focus(NULL); grid_fill(s_last); }
+	if (r->oom) { snprintf(t, sizeof t, "%.40s needed too much memory", n); snprintf(x, sizeof x, "It was ended at %d MB, the most one app may use.", g_profile.app_mem_mb); message(t, x); }
+	else if (r->signal && !r->forced) { snprintf(t, sizeof t, "%.40s stopped working", n); snprintf(x, sizeof x, "%s%sA report is on the card, in crash_reports.", *r->why ? r->why : "It crashed.", "\n"); message(t, x); }
+	else if (r->failed || (*r->why && !r->forced)) { snprintf(t, sizeof t, "%.40s cannot start", n); message(t, r->why); }
+}
+bool ui_child_ended(pid_t p, int st)
+{
+	if (p == s_scan_pid) scanned(st);
+	else if (p == s_rm_pid) { s_rm_pid = 0; scan(); if (st) message("Some files are left", "Not all files of the app could be removed."); }
+	else if (p == s_shot_pid) { char t[330]; s_shot_pid = 0; if (st) snprintf(t, sizeof t, "The picture could not be saved"); else snprintf(t, sizeof t, "Saved: screenshots/%s", strrchr(s_shot, '/') + 1); menu_note(t); }
+	else return false;
+	return true;
+}
+
+static int64_t s_draw_us, s_draw_max; static unsigned s_draws;
+int ui_tick(void)
+{
+	int64_t now = now_us(), next = now + 60000000;
+	bool idle = !app_running();
+	if (s_menu_on && !app_frozen()) menu_close(false);         /* thawed or stopped by somebody else */
+	if (s_save_at && now >= s_save_at) { s_save_at = 0; conf_save(); }
+	if (s_scan_at && idle && now >= s_scan_at) scan();
+	if (idle && now >= s_status_at) { s_status_at = now + 1000000; status(); }
+	if (s_held && mine() && now >= s_repeat_at) { s_repeat_at = now + REPEAT * 1000; press(s_held); }
+	if (s_mouse_at && now >= s_mouse_at) { s_mouse_at = 0; for (int k = 0; k < 2; k++) lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); }
+	if (s_mb & 1 && mine()) lv_indev_read(s_mouse);             /* a held button may become a long press */
+	if (idle || s_menu_on) {
+		kb_now();
+		uint32_t t = lv_timer_handler(); int k = s_menu_on ? UI_MENU : UI_HOME;
+		if (t != LV_NO_TIMER_READY && now + t * 1000LL < next) next = now + t * 1000LL;
+		if (s_dirty[k] && display_ui_ready(k)) {
+			int64_t a = now_us(); s_dirty[k] = false;
+			lv_display_refr_timer(s_refr[k]);
+			s_draw_us = now_us() - a; s_draws++; if (s_draw_us > s_draw_max) s_draw_max = s_draw_us;
+		}
+	}
+	if (s_save_at && s_save_at < next) next = s_save_at;
+	if (idle && s_scan_at && s_scan_at < next) next = s_scan_at;
+	if (idle && s_status_at < next) next = s_status_at;
+	if (s_held && mine() && s_repeat_at < next) next = s_repeat_at;
+	if (s_mb & 1 && mine() && now + 30000 < next) next = now + 30000;
+	now = now_us();
+	return next <= now ? 0 : (next - now) / 1000 + 1;
+}
+
+/* What is on the screen, as text: for tests, and for anybody without a screen */
+static void tell(lv_obj_t *o, char *b, size_t n)
+{
+	size_t k = strlen(b);
+	if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) || k + 80 > n) return;
+	if (o == s_focus) { strcat(b, "> "); k += 2; }
+	if (lv_obj_has_flag(o, GOAL) && (lv_obj_get_parent(o) == s_grid || lv_obj_get_parent(o) == s_find_grid)) { snprintf(b + k, n - k, "%s%s\n", s_app[(int)(intptr_t)lv_obj_get_user_data(o)].folder ? "folder " : "", s_app[(int)(intptr_t)lv_obj_get_user_data(o)].name); return; }
+	if (lv_obj_check_type(o, &lv_label_class) && *lv_label_get_text(o)) snprintf(b + k, n - k, "%.70s\n", lv_label_get_text(o));
+	else if (lv_obj_check_type(o, &lv_textarea_class)) { snprintf(b + k, n - k, "[%.70s]\n", lv_textarea_get_text(o)); return; }
+	for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) tell(lv_obj_get_child(o, i), b, n);
+}
+void ui_status(char *b, size_t n)
+{
+	lv_obj_t *s = lv_display_get_screen_active(s_disp[0]);
+	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_home ? "home" : s == s_set ? "settings" : s == s_find ? "search" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
+	s_draw_max = 0; tell(root(), b, n);
+}
+
+static uint32_t tick_ms(void) { return now_us() / 1000; }
+static void on_dirty(lv_event_t *e) { s_dirty[(int)(intptr_t)lv_event_get_user_data(e)] = true; }
+static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+	int k = d == s_disp[1]; rect_t *c = &s_changed[k];
+	if (!c->w) *c = (rect_t){ a->x1, a->y1, a->x2, a->y2 };     /* corners until the last piece */
+	else { if (a->x1 < c->x) c->x = a->x1; if (a->y1 < c->y) c->y = a->y1; if (a->x2 > c->w) c->w = a->x2; if (a->y2 > c->h) c->h = a->y2; }
+	(void)px;
+	if (lv_display_flush_is_last(d)) { display_ui_frame(k, s_px[k], (rect_t){ c->x, c->y, c->w - c->x + 1, c->h - c->y + 1 }); *c = (rect_t){0}; }
+	lv_display_flush_ready(d);
+}
+static void build_home(void)
+{
+	char t[80]; lv_obj_t *o; s_home = screen();
+	o = label(s_home, F(48), C_ACCENT, "SBC"); lv_obj_set_pos(o, EDGE, 20); lv_obj_update_layout(o);
+	int x = EDGE + lv_obj_get_width(o) + 14; lv_obj_set_pos(label(s_home, F(48), C_TEXT, "Launcher"), x, 20);
+	snprintf(t, sizeof t, "%s  Application Hub", *g_profile.name ? g_profile.name : g_profile.board); lv_obj_set_pos(label(s_home, F(16), C_DIM, t), EDGE + 2, 78);
+	s_clock = label(s_home, F(48), C_TEXT, "--:--"); lv_obj_set_pos(s_clock, 570, 20);
+	s_date = label(s_home, F(16), C_DIM, ""); lv_obj_set_pos(s_date, 574, 78);
+	o = box(s_home, 890, 22, 256, 80); fill(o, C_PANEL, 16, 1); goal(o, 16); lv_obj_add_event_cb(o, on_act, LV_EVENT_CLICKED, (void *)A_CARD);
+	lv_obj_set_pos(label(o, F(28), C_GREEN, LV_SYMBOL_SD_CARD), 16, 22); lv_obj_set_pos(label(o, F(16), C_TEXT, "SD Card"), 58, 8);
+	s_free = label(o, F(16), C_GREEN, ""); lv_obj_set_pos(s_free, 58, 30); s_napps = label(o, F(14), C_DIM, ""); lv_obj_set_pos(s_napps, 58, 53);
+	o = box(s_home, 1164, 28, 68, 68); fill(o, C_FIELD, 16, 1); goal(o, 16); lv_obj_center(label(o, F(28), C_TEXT, LV_SYMBOL_SETTINGS)); lv_obj_add_event_cb(o, on_act, LV_EVENT_CLICKED, (void *)A_SETTINGS);
+	s_title = label(s_home, F(24), C_TEXT, "Applications"); lv_obj_set_pos(s_title, EDGE, 122); lv_label_set_long_mode(s_title, LV_LABEL_LONG_DOT); lv_obj_set_size(s_title, 440, 30);
+	o = s_find_btn = box(s_home, 510, 118, 260, 38); fill(o, C_FIELD, 19, 1); goal(o, 19); lv_obj_add_event_cb(o, on_act, LV_EVENT_CLICKED, (void *)A_FIND);
+	lv_obj_t *r = box(o, 16, 9, 15, 15); lv_obj_set_style_radius(r, LV_RADIUS_CIRCLE, 0); lv_obj_set_style_border_width(r, 2, 0); lv_obj_set_style_border_color(r, C_DIM, 0);
+	static const lv_point_precise_t h[] = { { 0, 0 }, { 5, 5 } }; r = lv_line_create(o); lv_line_set_points(r, h, 2); lv_obj_set_pos(r, 28, 21); lv_obj_set_style_line_width(r, 3, 0); lv_obj_set_style_line_color(r, C_DIM, 0);
+	lv_obj_set_pos(label(o, F(16), C_DIM, "Search apps"), 48, 9);
+	o = box(s_home, 1072, 118, 160, 38); goal(o, 10); lv_obj_add_event_cb(o, on_act, LV_EVENT_CLICKED, (void *)A_NEW); s_new = label(o, F(20), C(0x6F8FC0), ""); lv_obj_center(s_new);
+	s_grid = grid(s_home, 160, 486);
+	o = box(s_home, EDGE, 652, UI_W - 2 * EDGE, 44); fill(o, C_PANEL, 14, 1); lv_obj_set_flex_flow(o, LV_FLEX_FLOW_ROW); lv_obj_set_flex_align(o, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+	for (int i = 0; i < 5; i++) s_sys[i] = label(o, F(16), C_TEXT, "");
+	s_state = label(o, F(16), C_GREEN, LV_SYMBOL_OK " System ready");
+}
+static lv_obj_t *row(int y, const char *sym, const char *t)
+{
+	lv_obj_t *r = box(s_set, EDGE, y, UI_W - 2 * EDGE, 68); fill(r, C_PANEL, 14, 1);
+	lv_obj_align(label(r, F(24), C_ACCENT, sym), LV_ALIGN_LEFT_MID, 22, 0); lv_obj_align(label(r, F(24), C_TEXT, t), LV_ALIGN_LEFT_MID, 72, 0);
+	return r;
+}
+static void build_settings(void)
+{
+	lv_obj_t *r; s_set = screen();
+	button(s_set, EDGE, 24, 64, 64, C_FIELD, LV_SYMBOL_LEFT, A_BACK); lv_obj_set_pos(label(s_set, F(28), C_TEXT, "Settings"), EDGE + 88, 38);
+	button(s_set, UI_W - EDGE - 220, 28, 220, 56, C_RED, LV_SYMBOL_POWER " Shut down", A_OFF);
+	r = row(110, LV_SYMBOL_VOLUME_MAX, "Volume"); s_vol = slider(r, 330, 27, UI_W - 2 * EDGE - 330 - 36); lv_obj_add_event_cb(s_vol, on_volume, LV_EVENT_VALUE_CHANGED, NULL); s_vol_val = label(r, F(24), C_DIM, ""); lv_obj_align(s_vol_val, LV_ALIGN_LEFT_MID, 226, 0);
+	r = row(188, LV_SYMBOL_LIST, "Developer apps"); s_dev = lv_switch_create(r); lv_obj_set_size(s_dev, 72, 38); lv_obj_align(s_dev, LV_ALIGN_RIGHT_MID, -22, 0); goal(s_dev, 19); lv_obj_add_event_cb(s_dev, on_dev, LV_EVENT_VALUE_CHANGED, NULL);
+	r = row(266, LV_SYMBOL_BELL, "Time zone"); s_zone = button(r, UI_W - 2 * EDGE - 382, 8, 360, 50, C_BLUE, "", A_ZONE);
+	r = box(s_set, EDGE, 344, UI_W - 2 * EDGE, 344); fill(r, C_PANEL, 14, 1); lv_obj_t *k = label(r, F(20), C_DIM, "Board\nScreen\nMemory\nCard\nNetwork\nInput\nRunning"); lv_obj_set_pos(k, 24, 20); lv_obj_set_style_text_line_space(k, 16, 0);
+	s_info = label(r, F(20), C_TEXT, ""); lv_obj_set_pos(s_info, 170, 20); lv_obj_set_width(s_info, UI_W - 2 * EDGE - 194); lv_obj_set_style_text_line_space(s_info, 16, 0); lv_label_set_long_mode(s_info, LV_LABEL_LONG_CLIP);
+}
+static void build_typing(void)
+{
+	s_find = screen(); button(s_find, EDGE, 20, 60, 56, C_FIELD, LV_SYMBOL_LEFT, A_BACK);
+	s_find_text = field(s_find, 20, "Search apps", 31, &s_find_kb, 260); s_find_note = label(s_find, F(20), C_DIM, ""); lv_obj_set_pos(s_find_note, 920, 36);
+	s_find_grid = grid(s_find, 86, 340); lv_obj_add_event_cb(s_find_text, on_text, LV_EVENT_VALUE_CHANGED, NULL);
+	s_name = screen(); s_name_title = label(s_name, F(28), C_TEXT, ""); lv_obj_set_pos(s_name_title, EDGE + 80, 60);
+	s_name_text = field(s_name, 120, "", MAX_NAME, &s_name_kb, 380); lv_obj_t *b = button(s_name, EDGE, 120, 60, 56, C_FIELD, LV_SYMBOL_LEFT, A_BACK); lv_obj_remove_flag(b, GOAL);
+}
+static void build_menu(void)
+{
+	s_menu_scr = lv_obj_create(NULL); lv_obj_remove_style_all(s_menu_scr); lv_obj_remove_flag(s_menu_scr, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_style_bg_color(s_menu_scr, C(0), 0); lv_obj_set_style_bg_opa(s_menu_scr, LV_OPA_50, 0);
+	lv_obj_t *b = s_menu_box = box(s_menu_scr, (UI_W - 560) / 2, 150, 560, 420); fill(b, C_PANEL, 20, 2);
+	s_menu_title = label(b, F(28), C_TEXT, ""); lv_obj_set_pos(s_menu_title, 30, 26); lv_obj_set_width(s_menu_title, 500); lv_label_set_long_mode(s_menu_title, LV_LABEL_LONG_DOT);
+	button(b, 30, 82, 500, 58, C_BLUE, LV_SYMBOL_PLAY "  Resume", A_RESUME);
+	lv_obj_t *r = box(b, 30, 152, 500, 58); fill(r, C_FIELD, 12, 0); lv_obj_align(label(r, F(24), C_ACCENT, LV_SYMBOL_VOLUME_MAX), LV_ALIGN_LEFT_MID, 20, 0);
+	s_menu_vol = slider(r, 80, 22, 310); lv_obj_add_event_cb(s_menu_vol, on_volume, LV_EVENT_VALUE_CHANGED, NULL); s_menu_vol_val = label(r, F(20), C_TEXT, ""); lv_obj_align(s_menu_vol_val, LV_ALIGN_RIGHT_MID, -18, 0);
+	button(b, 30, 222, 500, 58, C_FIELD, LV_SYMBOL_IMAGE "  Screenshot", A_SHOT); button(b, 30, 292, 500, 58, C_RED, LV_SYMBOL_HOME "  Quit to home", A_QUIT);
+	s_menu_note = label(b, F(16), C_DIM, ""); lv_obj_set_pos(s_menu_note, 30, 372); lv_obj_set_width(s_menu_note, 500); lv_label_set_long_mode(s_menu_note, LV_LABEL_LONG_WRAP);
+}
+
+int ui_init(const ui_paths_t *p)
+{
+	s_path = *p; s_start = now_us(); lv_init(); lv_tick_set_cb(tick_ms);
+	for (int k = 1; k >= 0; k--) {
+		s_px[k] = calloc(UI_W * UI_H, 4); s_disp[k] = lv_display_create(UI_W, UI_H);
+		if (!s_px[k] || !s_disp[k]) return -1;
+		lv_display_set_default(s_disp[k]);
+		lv_display_set_color_format(s_disp[k], k ? LV_COLOR_FORMAT_ARGB8888 : LV_COLOR_FORMAT_XRGB8888);
+		lv_display_set_buffers(s_disp[k], s_px[k], NULL, UI_W * UI_H * 4, LV_DISPLAY_RENDER_MODE_DIRECT); lv_display_set_flush_cb(s_disp[k], flush);
+		lv_display_delete_refr_timer(s_disp[k]);       /* we say when: display_ui_ready() */
+		s_refr[k] = lv_timer_create(lv_display_refr_timer, 1000000, s_disp[k]); lv_timer_pause(s_refr[k]);
+		lv_display_add_event_cb(s_disp[k], on_dirty, LV_EVENT_INVALIDATE_AREA, (void *)(intptr_t)k);
+		lv_theme_default_init(s_disp[k], C_BLUE, C_ACCENT, true, F(20));
+		if (k) { build_menu(); lv_screen_load(s_menu_scr); }
+		s_cursor[k] = label(lv_display_get_layer_sys(s_disp[k]), F(28), C_TEXT, LV_SYMBOL_GPS); lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(s_cursor[k], LV_OBJ_FLAG_CLICKABLE);
+	}
+	s_mouse = lv_indev_create(); lv_indev_set_type(s_mouse, LV_INDEV_TYPE_POINTER); lv_indev_set_mode(s_mouse, LV_INDEV_MODE_EVENT); lv_indev_set_read_cb(s_mouse, mouse_read); lv_indev_set_display(s_mouse, s_disp[0]);
+	build_home(); build_settings(); build_typing();
+	conf_load(); grid_fill(NULL); lv_screen_load(s_home); grid_fill(NULL); scan();
+	return 0;
+}

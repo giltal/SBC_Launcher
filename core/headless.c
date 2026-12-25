@@ -43,8 +43,9 @@ static int alloc(fb_t *b)
 	return b->map == MAP_FAILED ? -1 : 0;
 }
 static void release(fb_t *b) { if (b->map) munmap(b->map, b->map_len); b->map = NULL; }
-static int commit(fb_t *b, rect_t to, int fence) { (void)b; (void)to; (void)fence; waiting = true; return 0; }
+static int commit(fb_t *b, rect_t to, int fence, fb_t *menu) { (void)b; (void)to; (void)fence; (void)menu; waiting = true; return 0; }
+static bool has_menu(void) { return true; }
 static int app_fd(void) { return -1; }
 static void close_(void) { logf_("headless: %lu refreshes came late", late); close(tfd); }
 
-const backend_t backend_headless = { "headless", init, fd_, dispatch, import, alloc, release, commit, app_fd, close_ };
+const backend_t backend_headless = { "headless", init, fd_, dispatch, import, alloc, release, commit, has_menu, app_fd, close_ };

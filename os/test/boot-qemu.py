@@ -104,8 +104,10 @@ try:
         check("apps (user 65534) can write to /sd", "65534" in r and "written" in r and "kept" in r, r)
         r = sh("dmesg | grep -e 'first picture' -e 'Run /sbin/init'; cat /run/lx-core.log; lx-ctl status")
         check("the launcher shows its picture", "first picture on the screen" in r and "app" in r, r)
-        w, h, p = screen(); mid = p[((h // 2 - h // 24) * w + w // 4) * 3:][:w // 2 * 3]
-        check("the picture is on the screen", (w, h) == (1920, 1080) and bytes.fromhex("2f80ed") in colours(mid) and bytes.fromhex("eb5757") in colours(mid), f"{w}x{h} {len(colours(p))} colours")
+        r = until("lx-ctl screen", "No apps yet", 15); check("the home screen has read the card", "No apps yet" in r and "GB free" in r, r)
+        sh("su -s /bin/sh nobody -c 'mkdir /sd/apps/demo; echo x > /sd/apps/demo/Demo.papp'"); r = until("lx-ctl screen", "> Demo", 10); check("an app copied to the card gets its tile", "> Demo" in r, r + sh("cat /run/lx-core.log"))
+        w, h, p = screen(); top = p[:w * (h // 8) * 3]
+        check("the home screen is on the screen", (w, h) == (1920, 1080) and all(bytes.fromhex(c) in colours(top) for c in ("3bc9f5", "3ddc84", "ffffff")), f"{w}x{h} {len(colours(p))} colours")
         r = sh("ps | grep -v grep | grep -e getty -e 'lx-'"); check("no login or cursor on the launcher's screen", "tty1" not in r and "lx-core" in r and "lx-devlink" in r, r)
         r = sh("P=$(pidof lx-core); kill -9 $P; sleep 3; N=$(pidof lx-core); echo was $P now $N; [ -n \"$N\" ] && [ $P != $N ] && echo restarted; lx-ctl status")
         check("the launcher comes back if it dies", "restarted" in r, r)

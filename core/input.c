@@ -24,8 +24,9 @@ typedef struct {
 
 static dev_t_ *s_dev[MAX_DEVS]; static player_t s_pl[PAPP_MAX_PLAYERS];
 static lx_input_shm_t *s_sh; static lx_input_state_t s_st; static int s_shm_ro = -1, s_nl = -1;
-static uint8_t s_count[256]; static bool s_focus = true, s_real; static int64_t s_usb_check;
-static void (*s_home)(void); static const char *s_maps[2];
+static uint8_t s_count[256]; static bool s_focus, s_real;                          /* s_focus: an app has the input; else ui.c */
+ static int64_t s_usb_check;
+static const input_ui_t *s_ui; static const char *s_maps[2];
 static uint32_t s_dirty;
 
 /* -- publishing -- */
@@ -74,7 +75,12 @@ static bool player_refresh(int i)                                       /* true:
 	s_dirty = 1;
 	return fire;
 }
-static void refresh(int i) { if (player_refresh(i) && s_home) s_home(); }
+static void refresh(int i)
+{
+	player_t *p = &s_pl[i]; bool fire = player_refresh(i);
+	s_ui->pad(i, p->raw, p->d ? p->g.lx : p->inj.lx, p->d ? p->g.ly : p->inj.ly);
+	if (fire) s_ui->home();
+}
 
 static void key_show(uint8_t u, bool down)
 {
@@ -89,13 +95,17 @@ static void key(uint8_t u, bool down)                                   /* sever
 {
 	if (!u || (!down && !s_count[u])) return;
 	s_count[u] += down ? 1 : -1;
+	if (!s_focus && s_count[u] == down) {
+		uint8_t m = 0; for (int i = 0; i < 8; i++) m |= !!s_count[0xE0 + i] << i;
+		s_ui->key(u, down, down ? key_text(u, m) : 0);
+	}
 	if (down ? s_focus && s_count[u] == 1 : !s_count[u]) key_show(u, down);
 }
 static void mouse_buttons(void)
 {
 	uint32_t b = 0;
 	for (int i = 0; i < MAX_DEVS; i++) if (s_dev[i]) b |= s_dev[i]->mbtn;
-	if (!s_focus) b = 0;
+	if (!s_focus) { static uint32_t was; if (b != was) s_ui->mouse(0, 0, 0, b); was = b; b = 0; }
 	for (int k = 0; k < 5; k++) if ((b & ~s_st.mouse_buttons) >> k & 1) s_st.clicks[k]++;
 	s_st.mouse_buttons = b; s_dirty = 1;
 }
@@ -265,7 +275,8 @@ static void read_dev(int i)
 				if (v) d->mbtn |= b[c - BTN_LEFT]; else d->mbtn &= ~b[c - BTN_LEFT];
 				mouse_buttons();
 			}
-			if (t == EV_REL && s_focus) {
+			if (t == EV_REL && !s_focus) s_ui->mouse(c == REL_X ? v : 0, c == REL_Y ? v : 0, c == REL_WHEEL ? v : 0, ~0u);
+			else if (t == EV_REL) {
 				uint32_t *o = c == REL_X ? &s_st.dx : c == REL_Y ? &s_st.dy : c == REL_WHEEL ? &s_st.wheel : c == REL_HWHEEL ? &s_st.hwheel : NULL;
 				if (o) { *o += v; s_dirty = 1; }
 			}
@@ -314,10 +325,10 @@ static void read_uevents(void)
 }
 
 /* -- the rest of lx-core -- */
-int input_init(bool devices, const char *own, const char *shipped, void (*home)(void))
+int input_init(bool devices, const char *own, const char *shipped, const input_ui_t *ui)
 {
 	int fd = memfd_create("input", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-	s_home = home; s_maps[0] = own; s_maps[1] = shipped;
+	s_ui = ui; s_maps[0] = own; s_maps[1] = shipped;
 	if (fd < 0 || ftruncate(fd, sizeof *s_sh)) return -1;
 	s_sh = mmap(NULL, sizeof *s_sh, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	/* from here on the file can neither change size nor be mapped for writing by anyone else */
@@ -375,7 +386,9 @@ void input_focus(bool on)                                               /* off: 
 	if (!on) for (int u = 0; u < 256; u++) key_show(u, false);
 	mouse_buttons(); publish();
 }
-void input_app_ended(void) { for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (s_pl[i].d && s_pl[i].d->effect >= 0) input_rumble(i, 0, 0, 0); input_focus(true); }
+void input_app_ended(void) { for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (s_pl[i].d && s_pl[i].d->effect >= 0) input_rumble(i, 0, 0, 0); input_focus(false); }
+bool input_keyboard(void) { return s_st.keyboard; }
+int input_pads(void) { int n = 0; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) n += s_pl[i].d || s_pl[i].inj_on; return n; }
 
 /* Input by command, for tests and DevLink: pad <1-4> <buttons, hex>|off [lx ly rx ry lt rt]; key <usage> 0|1; mouse <dx> <dy> <wheel> <buttons> */
 int input_inject(int c, char **a)
@@ -395,7 +408,7 @@ int input_inject(int c, char **a)
 		key(u, atoi(a[2]));
 	} else if (c >= 5 && !strcmp(a[0], "mouse")) {
 		if (!m) { int i = 0; while (i < MAX_DEVS && s_dev[i]) i++; if (i == MAX_DEVS || !(m = calloc(1, sizeof *m))) return -ENOSPC; m->fd = -1; m->num = -1; m->kinds = MOUSE; m->used = true; strcpy(m->name, "DevLink"); s_dev[i] = m; attached(); }
-		if (s_focus) { s_st.dx += atoi(a[1]); s_st.dy += atoi(a[2]); s_st.wheel += atoi(a[3]); }
+		if (s_focus) { s_st.dx += atoi(a[1]); s_st.dy += atoi(a[2]); s_st.wheel += atoi(a[3]); } else s_ui->mouse(atoi(a[1]), atoi(a[2]), atoi(a[3]), ~0u);
 		m->mbtn = atoi(a[4]); mouse_buttons();
 	} else return -EINVAL;
 	publish();

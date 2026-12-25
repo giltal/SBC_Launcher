@@ -42,7 +42,7 @@ def shot(name, then=None):      # then: what to do at once, before the picture i
 def near(c, want): return all(abs(p - q) <= 8 for p, q in zip(c, want))
 
 if a.headless:
-    core = subprocess.Popen((['unshare', '-rm', 'sh', os.path.dirname(os.path.abspath(__file__)) + '/with-sd.sh', a.sd] if a.sd else []) + [a.bin + '/lx-core', '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', sock, '--maps', os.path.dirname(os.path.abspath(__file__)) + '/../core', '--profile', os.path.dirname(os.path.abspath(__file__)) + '/../boards/rock2f.toml', '--home-text', tmp + '/home.txt', '--log', tmp + '/core.log', '--ready', tmp + '/ready'], stderr=open(tmp + '/core.log', 'w'))
+    core = subprocess.Popen((['unshare', '-rm', 'sh', os.path.dirname(os.path.abspath(__file__)) + '/with-sd.sh', a.sd] if a.sd else []) + [a.bin + '/lx-core', '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', sock, '--maps', os.path.dirname(os.path.abspath(__file__)) + '/../core', '--profile', os.path.dirname(os.path.abspath(__file__)) + '/../boards/rock2f.toml', '--home-text', tmp + '/home.txt', '--scan', a.bin + '/lx-scan', '--sd', tmp + '/card', '--data', tmp, '--log', tmp + '/core.log', '--ready', tmp + '/ready'], stderr=open(tmp + '/core.log', 'w'))
     for _ in range(100):
         if os.path.exists(sock): break
         time.sleep(0.02)
@@ -70,10 +70,9 @@ try:
     if part('screen'):
         if a.headless:
             check('the first picture is announced', os.path.exists(tmp + '/ready'))
-            before = shot('home-0'); open(tmp + '/home.txt', 'w').write('SBC Launcher\n192.0.2.7\nDevLink PIN 123456\n' + 'x' * 300 + '\n'); o = ctl('home'); time.sleep(0.1); s = shot('home-1')
-            white = lambda g: sum(g(x, y) == (255, 255, 255) for y in range(720, 780, 2) for x in range(700, 1220, 2))
-            check('the home picture shows the text given to it', before and s and white(before[2]) == 0 and white(s[2]) > 300, (o, s and white(s[2])))
-            o = ctl('maps'); check('pad mappings can be read again', status().get('app') and 'nknown' not in o, o)
+            open(tmp + '/home.txt', 'w').write('SBC Launcher\n192.0.2.7\nDevLink PIN 123456\n' + 'x' * 300 + '\n'); ctl('home'); time.sleep(0.1); o = ctl('screen')
+            check('the home screen shows the address given to it', '192.0.2.7' in o, o)
+            o = ctl('card'); check('card and pad mappings can be read again', status().get('app') and 'nknown' not in o, o)
         for w, h, mode, box, corner in ((320, 240, 'fit', (240, 0, 1440, 1080), 4.5), (320, 240, 'integer', (320, 60, 1280, 960), 4), (320, 240, 'stretch', (0, 0, 1920, 1080), 6),
                                         (320, 240, 'none', (800, 420, 320, 240), 1), (160, 102, 'fit', (113, 0, 1694, 1080), 10.59)):
             p = ctl('run', A + '/gfx_demo.papp', w, h, mode, 3, background=True); time.sleep(1.2)
@@ -121,26 +120,30 @@ try:
     if part('input'):
         # -- input by command: the same path to the app as a real device --
         N = 4                                                                  # a player no real pad has
-        ctl('input', 'pad', N, '10001', 1000, -2000, 3000, -4000, 65535, 7); ctl('input', 'key', 4, 1)
-        p = ctl('run', A + '/selftest.papp', 'pads', 200, background=True); time.sleep(0.8 + slow / 2000)
+        ctl('input', 'pad', N, '2')                                            # B held before it starts: not for the app
+        wait = 900 + slow * 3 // 2; t0 = time.time(); p = ctl('run', A + '/selftest.papp', 'pads', wait, background=True); time.sleep(0.4 + slow / 2000)
+        ctl('input', 'pad', N, '10001', 1000, -2000, 3000, -4000, 65535, 7); ctl('input', 'key', 4, 1); time.sleep(max(0, t0 + wait / 1000 + 0.6 + slow / 2000 - time.time()))
         for w in (('pad', N, '3'), ('pad', N, '0'), ('key', 0xE1, 1), ('key', 5, 1), ('key', 5, 0), ('key', 0xE1, 0), ('key', 4, 0)): ctl('input', *w)
         ctl('input', 'pad', N, '1'); ctl('freeze'); ctl('input', 'pad', N, '5'); ctl('input', 'pad', N, '1'); ctl('thaw'); ctl('input', 'pad', N, '0'); ctl('input', 'pad', N, '2'); time.sleep(0.2)
-        ctl('input', 'pad', N, '1002'); o = p.communicate(timeout=20)[0]; e = end(o)
+        ctl('input', 'pad', N, '1002'); time.sleep(0.2); m = ctl('screen'); shot('home-menu'); running = p.poll() is None; ctl('input', 'pad', N, '0')
+        for w in ('20000', '0') * 3 + ('1', '0'): ctl('input', 'pad', N, w)          # down to Quit
+        o = p.communicate(timeout=20)[0]; e = end(o)
         ev = [tuple(map(int, x)) for x in re.findall(r'event (\d+) device (\d+) code (\d+)', o) if x[1] in ('255', '3')]
         check('pad, sticks and keys reach the app', 'P4 DevLink' in o and 'buttons 10001 L 1000 -2000 R 3000 -4000 T 65535 7' in o and 'key A 1 mods 0' in o and 'FAIL' not in o, o)
-        D, U, KD, KU = 3, 4, 1, 2; want = [(D, 3, 1), (U, 3, 16), (U, 3, 0), (U, 3, 1), (KD, 255, 0xE1), (KD, 255, 5), (KU, 255, 5), (KU, 255, 0xE1), (KU, 255, 4), (D, 3, 0), (U, 3, 0), (D, 3, 1)]
-        check('events in order; what is pressed over a frozen app never reaches it', ev[:12] == want, (ev, o))
-        check('HOME ends the app', e.get('code') == 0 and not e['forced'], o); ctl('input', 'pad', N, '0')
+        D, U, KD, KU = 3, 4, 1, 2; want = [(D, 3, 0), (D, 3, 16), (KD, 255, 4), (D, 3, 1), (U, 3, 16), (U, 3, 0), (U, 3, 1), (KD, 255, 0xE1), (KD, 255, 5), (KU, 255, 5), (KU, 255, 0xE1), (KU, 255, 4), (D, 3, 0), (U, 3, 0), (D, 3, 1)]
+        check('events in order; what is pressed before the start or over a frozen app never reaches it', ev[:15] == want, (ev, o))
+        ms = int((re.search(r'menu_us (\d+)', m) or [0, 9999999])[1]) / 1000
+        check(f'HOME opens the menu over the app ({ms:.0f} ms)', running and 'screen menu' in m and '> ' in m and ms < 100, m); check('Quit in the menu ends the app', e.get('code') == 0 and not e['forced'], o); ctl('input', 'pad', N, '0')
         p = ctl('run', A + '/input_test.papp', 5, background=True); time.sleep(0.6 + slow / 2000)
         for u in (0x0B, 0x0C): ctl('input', 'key', u, 1); ctl('input', 'key', u, 0)
         ctl('input', 'mouse', 5, -7, 2, 1); ctl('input', 'mouse', 5, -7, 0, 0); ctl('input', 'pad', N, '200'); ctl('input', 'pad', N, '0'); o = p.communicate()[0]
         check('input_test (P4): typing, mouse, pad', 'typed "hi"' in o and 'mouse click left' in o and 'mouse at (10,-14)' in o and 'mouse wheel +2' in o and 'P4 START down' in o, o)
-        p = ctl('run', A + '/hello.papp', 'loop', background=True); time.sleep(0.4 + slow / 2000); ctl('input', 'pad', N, '300'); time.sleep(0.4); alive = p.poll() is None; o = p.communicate(timeout=10)[0]
-        check('Select+Start for a second is HOME too', alive and end(o).get('code') == 7, o); ctl('input', 'pad', N, 'off')
+        p = ctl('run', A + '/hello.papp', 'loop', background=True); time.sleep(0.4 + slow / 2000); ctl('input', 'pad', N, '300'); time.sleep(0.4); alive = p.poll() is None; time.sleep(0.8); m = ctl('screen'); ctl('input', 'pad', N, '0'); ctl('stop', 1500); o = p.communicate(timeout=10)[0]
+        check('Select+Start for a second is HOME too', alive and 'screen menu' in m and end(o).get('code') == 7, o); ctl('input', 'pad', N, 'off')
 
         if a.remote:      # devices the kernel makes up: the whole way from an event device to the app
-            v = subprocess.Popen(shlex.split(a.remote) + ['/tmp/lx/bin/vpad 6'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); time.sleep(2)
-            p = ctl('run', A + '/selftest.papp', 'pads', 200, background=True); ff = v.communicate()[0]; time.sleep(0.3); st = ctl('inputs'); ctl('stop', 1000); o = p.communicate()[0]
+            p = ctl('run', A + '/selftest.papp', 'pads', 4000, background=True); time.sleep(1.2)
+            v = subprocess.Popen(shlex.split(a.remote) + ['/tmp/lx/bin/vpad 6'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); ff = v.communicate()[0]; time.sleep(0.3); st = ctl('inputs'); ctl('stop', 1000); o = p.communicate()[0]
             check('Xbox pad: buttons, stick, trigger, d-pad', re.search(r'Microsoft X-Box 360 pad? *\S* 045e:028e buttons 20084 L -32768 0 R 0 0 T 0 65535 \| kind 0 axes 6 of 20 flags 11', o), o)
             check('DualShock: the top button is Y; motion 1 g and 90 degrees/s', re.search(r'Virtual DualShock 054c:9999 buttons 00008 L 0 0 R 0 32767 T 0 0 .* flags 12 \| accel 0 4096 0 gyro 0 0 1440', o), o)
             check('rumble: a buzz when it arrives, then what the app asks', 'rumble on strong 5000 weak 5000 for 120 ms' in ff and 'rumble on strong 8000 weak 8000 for 200 ms' in ff, ff)

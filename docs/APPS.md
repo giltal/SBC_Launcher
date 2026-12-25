@@ -25,7 +25,7 @@ What differs from the P4:
 
 ## Send and run
 
-The dev image starts `lx-devlink`; the home picture shows the board's address and the PIN (also in `/data/devlink/pin`).
+The dev image starts `lx-devlink`; Settings shows the board's address and the PIN (also in `/data/devlink/pin`).
 
     set PAPP_HOST=192.168.1.50              ($env:PAPP_HOST = "192.168.1.50" in PowerShell)
     set PAPP_DEVLINK_TOKEN=123456

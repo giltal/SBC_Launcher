@@ -38,6 +38,13 @@
 | 2026-12-25 | Start-up scripts wait for lx-core's first picture, at most 5 s | Nothing may delay it. Without a TV the board must still be reachable |
 | 2026-12-25 | lx-core that fails five times at once is replaced by a login on HDMI | A way in without a network |
 | 2026-12-25 | First kernel patch: the HDMI driver no longer reads the TV's data again while it switches the output on | The owner's TV does not answer then: 5 s of black screen. Mainline does not have that read |
+| 2026-12-25 | Phase 3 (home and menus) comes before Phase 2 (GPU) | Owner's choice. First home and HOME menu, then file picker, controller mapping, start at boot, Wi-Fi, Bluetooth, Store |
+| 2026-12-25 | LVGL 9.6.1 draws the home screen inside lx-core, on the CPU, in ordinary memory at 1280x720; changed areas are copied to one of two buffers and the display enlarges them | Same library and look as the P4. A press is drawn in 2 to 4 ms on the ROCK 2F, and idle costs nothing |
+| 2026-12-25 | The HOME menu is a second LVGL screen with alpha on the plane `menu_plane`; without such a plane HOME ends the app as before | The frozen app's picture is not touched, so the menu also opens over a hung app |
+| 2026-12-25 | `lx-scan`, a program of its own without rights, reads the card: manifests and `icon.png`; lx-core only gets finished records | Anybody can put files on the card. A bad PNG or a slow card must not hurt or hold up the launcher |
+| 2026-12-25 | Buttons that are held when an app starts are not for the app, until let go | The A that starts a game would be its first shot |
+| 2026-12-25 | The launcher's settings are in `/data/launcher.conf`, not on the card | They are there before the card is, and stay with the board |
+| 2026-12-25 | The keyboard on the screen shows when the screen was opened with a pad, also if a real keyboard is there | Receivers of wireless pads say they are keyboards (8BitDo) |
 
 ## Proposed changes to interfaces shared with the P4
 

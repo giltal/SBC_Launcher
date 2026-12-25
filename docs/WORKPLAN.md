@@ -3,7 +3,8 @@
 Generated from the architecture document. A phase is done when its gate passes, not when its code
 exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
 
-**Current phase: 1. Started: 2026-12-25**, on the owner's word. Phase 0: S0 to S5 passed; two of its gate items stay open
+**Current phase: 3. Started: 2026-12-25**, on the owner's word, before Phase 2, which stays to be done. Phase 1: open gate items
+below (4 s start, CI, the Orange Pi 4 Pro). Phase 0: S0 to S5 passed; two of its gate items stay open
 (idle memory on a 1 GB board, boot times from a serial log) until the hardware is there.
 
 ## Phase 0: prove the board
@@ -80,16 +81,17 @@ From test rig to product.
 
 ### Build
 
-- [ ] LVGL home at 1280x720, folders, search, settings
-- [ ] HOME overlay with freeze, volume, screenshot
+- [x] LVGL home at 1280x720, folders, search, settings (volume, developer apps, time zone, shut down; on the board since 2026-12-25)
+- [x] HOME overlay with freeze, volume, screenshot
 - [ ] File browser, message, menu (UI v6), Map controller
-- [ ] Crash screen, start at boot
+- [ ] Crash screen, start at boot (a crash is told in a box on the home screen; the report is on the card)
+- [ ] Wi-Fi and Bluetooth in the settings
 
 ### Gate
 
 - [ ] Everything reachable with a pad alone
-- [ ] HOME opens within 100 ms over a GL game and over a hung app
-- [ ] Tile to first frame under 1 s for gfx_demo
+- [ ] HOME opens within 100 ms over a GL game and over a hung app (29 to 42 ms over 2D apps on the board; a GL game needs Phase 2)
+- [ ] Tile to first frame under 1 s for gfx_demo (0.1 s for Clock, by injected pad)
 - [ ] Power to home under 3 s
 
 ## Phase 4: the apps that prove it

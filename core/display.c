@@ -4,16 +4,16 @@
 #include "core.h"
 #include <stdlib.h>
 #include <sys/mman.h>
-#include "papp/fonts/ui_fonts.h"
 
 #define FOURCC(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
-enum { XR24 = FOURCC('X','R','2','4'), RG16 = FOURCC('R','G','1','6') };
+enum { XR24 = FOURCC('X','R','2','4'), RG16 = FOURCC('R','G','1','6'), AR24 = FOURCC('A','R','2','4') };
 
 int g_disp_w, g_disp_h, g_disp_hz;
 unsigned long g_frames, g_replaced;
 uint64_t g_present_us;
+int64_t g_menu_asked, g_menu_us;
 static const backend_t *be;
-static fb_t *all, home;
+static fb_t *all;
 typedef struct { fb_t *b; rect_t to; int fence; int64_t asked_us; } show_t;
 static show_t wait_[LX_MAX_BUFFERS + 1], pend, cur; static int waiting;
 
@@ -38,49 +38,34 @@ rect_t scale_rect(int w, int h, int scale, int max_up)
 	return (rect_t){ (W - rw) / 2, (H - rh) / 2, rw, rh };
 }
 
-const char *g_home_text;
+/* The launcher's own pictures, drawn by ui.c in its own memory and copied here: two buffers each, so none is changed while it is shown */
 static void queue(fb_t *b, rect_t to, int fence);
-static void draw_text(const cf_font_t *f, const char *s, int y0, uint32_t col)      /* one line, in the middle */
+static void kick(void);
+static fb_t own[2][2]; static rect_t stale[2][2]; static int newest[2]; static bool native;      /* native: this display does not scale */
+static fb_t *over_now, *over_cur, *over_want;             /* the menu's plane: in the last commit, on the screen, wanted. NULL = off */
+
+static rect_t join(rect_t a, rect_t b)
 {
-	int w = 0, x0;
-	for (const char *c = s; *c; c++) if (*c >= 32 && *c - 32 < f->n) w += f->g[*c - 32].adv;
-	x0 = ((int)home.w - w) / 2;
-	for (const char *c = s; *c; c++) {
-		if (*c < 32 || *c - 32 >= f->n) continue;
-		const cf_glyph_t *g = &f->g[*c - 32];
-		for (int y = 0; y < g->h; y++) for (int x = 0; x < g->w; x++) {
-			int X = x0 + g->x + x, Y = y0 + g->y + y; uint32_t a = f->px[g->off + y * ((g->w + 1) / 2) + x / 2];
-			a = x & 1 ? a & 15 : a >> 4;
-			if (!a || X < 0 || Y < 0 || X >= (int)home.w || Y >= (int)home.h) continue;
-			uint32_t *p = (uint32_t *)(home.map + (size_t)Y * home.stride) + X, o = 0;
-			for (int k = 0; k < 24; k += 8) o |= (((*p >> k & 255) * (15 - a) + (col >> k & 255) * a) / 15) << k;
-			*p = o;
-		}
-		x0 += g->adv;
-	}
+	if (a.w <= 0) return b;
+	if (b.w <= 0) return a;
+	int x = a.x < b.x ? a.x : b.x, y = a.y < b.y ? a.y : b.y, r = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w, d = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
+	return (rect_t){ x, y, r - x, d - y };
+}
+static bool own_busy(const fb_t *b) 
+{
+	if (b == cur.b || b == pend.b || b == over_cur || b == over_now || b == over_want) return true;
+	for (int i = 0; i < waiting; i++) if (wait_[i].b == b) return true;
+	return false;
 }
 
-static void draw_home(void)          /* Phase 3 brings the real one */
+static int own_alloc(int k, uint32_t w, uint32_t h)
 {
-	for (uint32_t y = 0; y < home.h; y++) {
-		uint32_t *p = (uint32_t *)(home.map + y * home.stride), c = 0x101828 + (y * 24 / home.h) * 0x010101;
-		for (uint32_t x = 0; x < home.w; x++) p[x] = c;
+	for (int i = 0; i < 2; i++) {
+		own[k][i] = (fb_t){ .w = w, .h = h, .format = k == UI_MENU ? AR24 : XR24 };
+		if (be->alloc(&own[k][i])) return -1;
+		stale[k][i] = (rect_t){ 0, 0, UI_W, UI_H };
 	}
-	uint32_t s = home.h / 12, x0 = home.w / 2 - s * 2, y0 = home.h / 2 - s;
-	static const uint32_t col[4] = { 0x2F80ED, 0x27AE60, 0xF2994A, 0xEB5757 };
-	for (int i = 0; i < 4; i++)
-		for (uint32_t y = s / 8; y < s * 7 / 8; y++) {
-			uint32_t *p = (uint32_t *)(home.map + (y0 + y) * home.stride);
-			for (uint32_t x = s / 8; x < s * 7 / 8; x++) p[x0 + i * s + x] = col[i];
-		}
-	FILE *f = g_home_text ? fopen(g_home_text, "re") : NULL; char l[100];
-	for (int i = 0; f && i < 6 && fgets(l, sizeof l, f); i++) { l[strcspn(l, "\n")] = 0; draw_text(i ? &F_MED : &F_LARGE, l, home.h * 2 / 3 + (i ? 30 + i * 44 : 0), i ? 0xA0AEC0 : 0xFFFFFF); }
-	if (f) fclose(f);
-}
-void display_home_changed(void)
-{
-	draw_home();
-	if (!waiting && !pend.b && cur.b == &home) queue(&home, (rect_t){ 0, 0, home.w, home.h }, -1);      /* some displays only look at a buffer when told */
+	return 0;
 }
 
 int display_init(const backend_t *b)
@@ -88,12 +73,50 @@ int display_init(const backend_t *b)
 	be = b;
 	int r = be->init(&g_disp_w, &g_disp_h, &g_disp_hz);
 	if (r) return r;
-	home = (fb_t){ .w = g_disp_w, .h = g_disp_h, .format = XR24 };
-	if (be->alloc(&home)) return -1;
-	draw_home();
+	if (own_alloc(UI_HOME, UI_W, UI_H)) return -1;
+	for (int i = 0; i < 2; i++) for (size_t k = 0; k < own[0][i].map_len / 4; k++) ((uint32_t *)own[0][i].map)[k] = 0x0B1630;
 	display_home();
+	if (!pend.b) {                                         /* no scaling here: the picture is made larger by hand */
+		for (int i = 0; i < 2; i++) be->release(&own[UI_HOME][i]);
+		native = true;
+		if (own_alloc(UI_HOME, g_disp_w, g_disp_h)) return -1;
+		display_home();
+	}
+	if (!native && be->has_menu() && own_alloc(UI_MENU, UI_W, UI_H)) return -1;
 	return pend.b ? 0 : -1;
 }
+bool display_has_menu(void) { return own[UI_MENU][0].map != NULL; }
+
+/* May a new picture be drawn now? For home: not once an app has shown its first */
+bool display_ui_ready(int k)
+{
+	if (k == UI_HOME) {
+		if ((cur.b && cur.b->from_app) || (pend.b && pend.b->from_app)) return false;
+		for (int i = 0; i < waiting; i++) if (wait_[i].b->from_app) return false;
+	}
+	return !own_busy(&own[k][0]) || !own_busy(&own[k][1]);
+}
+void display_ui_frame(int k, const uint32_t *px, rect_t d)
+{
+	int i = own_busy(&own[k][0]); fb_t *b = &own[k][i];
+	for (int n = 0; n < 2; n++) stale[k][n] = join(stale[k][n], d);
+	d = stale[k][i]; stale[k][i] = (rect_t){0};
+	if (native) for (uint32_t y = 0; y < b->h; y++) {
+		uint32_t *o = (uint32_t *)(b->map + y * b->stride); const uint32_t *s = px + (size_t)(y * UI_H / b->h) * UI_W;
+		for (uint32_t x = 0; x < b->w; x++) o[x] = s[x * UI_W / b->w];
+	} else for (int y = d.y; y < d.y + d.h; y++) {
+		uint32_t *o = (uint32_t *)(b->map + (size_t)y * b->stride) + d.x; const uint32_t *s = px + (size_t)y * UI_W + d.x;
+		if (k == UI_HOME) { memcpy(o, s, d.w * 4); continue; }
+		for (int x = 0; x < d.w; x++) {                /* the display wants the colours multiplied by alpha */
+			uint32_t c = s[x], a = c >> 24;
+			if (a != 255) { uint32_t rb = (c & 0xFF00FF) * a + 0x800080, g = (c & 0xFF00) * a + 0x8000; rb = (rb + (rb >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF; g = (g + (g >> 8 & 0xFF00)) >> 8 & 0xFF00; c = a << 24 | rb | g; }
+			o[x] = c;
+		}
+	}
+	newest[k] = i;
+	if (k == UI_HOME) queue(b, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1); else { over_want = b; kick(); }
+}
+void display_menu_off(void) { over_want = NULL; kick(); }
 
 static bool in_use(const fb_t *b)
 {
@@ -114,9 +137,11 @@ static void let_go(fb_t *b)
 
 static void kick(void)
 {
-	while (waiting && !pend.b) {
-		show_t n = wait_[0]; memmove(wait_, wait_ + 1, --waiting * sizeof *wait_);
-		if (be->commit(n.b, n.to, n.fence) == 0) pend = n;
+	while (!pend.b && (waiting || (cur.b && over_want != over_now))) {
+		bool fresh = waiting; show_t n = cur;             /* only the menu changes: the same picture again */
+		if (fresh) { n = wait_[0]; memmove(wait_, wait_ + 1, --waiting * sizeof *wait_); } else n.fence = -1;
+		if (be->commit(n.b, n.to, n.fence, over_want) == 0) { pend = n; over_now = over_want; }
+		else if (!fresh) { over_want = over_now; break; } /* no menu, then */
 		else let_go(n.b);                                 /* the picture before it stays */
 		if (n.fence >= 0) close(n.fence);
 	}
@@ -128,8 +153,10 @@ void display_flipped(int64_t t)
 	fb_t *old = cur.b; static bool any;
 	if (!any) { any = true; ctl_first_picture(); }
 	cur = pend; pend = (show_t){0};
-	if (cur.b) cur.b->shown_us = t;
-	if (cur.b && cur.b->from_app) { g_frames++; if (t > cur.asked_us) g_present_us += t - cur.asked_us; }
+	over_cur = over_now;
+	if (over_cur && g_menu_asked) { g_menu_us = t - g_menu_asked; g_menu_asked = 0; }
+	if (cur.b && old != cur.b) cur.b->shown_us = t;
+	if (cur.b && old != cur.b && cur.b->from_app) { g_frames++; if (t > cur.asked_us) g_present_us += t - cur.asked_us; }
 	if (old != cur.b) let_go(old);
 	kick(); sweep();
 }
@@ -162,7 +189,10 @@ void display_home(void)
 {
 	for (fb_t *b = all; b; b = b->next) b->dropped = true;
 	while (waiting) unqueue(waiting - 1);
-	if ((pend.b ? pend.b : cur.b) != &home) queue(&home, (rect_t){ 0, 0, home.w, home.h }, -1);
+	over_want = NULL;
+	fb_t *h = &own[UI_HOME][newest[UI_HOME]];
+	if ((pend.b ? pend.b : cur.b) != h) queue(h, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1);
+	kick();
 	sweep();
 }
 
@@ -193,11 +223,11 @@ void display_dispatch(void) { be->dispatch(); }
 void display_close(void)
 {
 	while (all) { fb_t *b = all; all = b->next; be->release(b); free(b); }
-	be->release(&home);
+	for (int k = 0; k < 2; k++) for (int i = 0; i < 2; i++) be->release(&own[k][i]);
 	be->close();
 }
 
-static int shot_write(const fb_t *b, const char *path)
+static int shot_write(const fb_t *b, const uint8_t *menu, const char *path)
 {
 	uint32_t *o = calloc((size_t)g_disp_w * g_disp_h, 4);
 	if (!o) return -1;
@@ -212,21 +242,28 @@ static int shot_write(const fb_t *b, const char *path)
 			} else d[x] = ((const uint32_t *)s)[sx];
 		}
 	}
+	for (int y = 0; menu && y < g_disp_h; y++) for (int x = 0; x < g_disp_w; x++) {
+		uint32_t m = ((const uint32_t *)(menu + (size_t)(y * UI_H / g_disp_h) * over_cur->stride))[x * UI_W / g_disp_w], a = 255 - (m >> 24), *d = &o[(size_t)y * g_disp_w + x], c = 0;
+		for (int k = 0; k < 24; k += 8) { uint32_t v = (m >> k & 255) + (*d >> k & 255) * a / 255; c |= (v > 255 ? 255 : v) << k; }
+		*d = c;
+	}
 	int r = png_write(path, o, g_disp_w, g_disp_h);
 	free(o);
 	return r;
 }
 
 /* Copies the picture and leaves the slow part to a child process: writing the PNG here would hold up the app's frames. */
-pid_t display_shot(const char *path)
+pid_t display_shot(const char *path, bool with_menu)
 {
 	fb_t *b = cur.b, c;
 	if (!b || !b->map) { errno = ENODATA; return -1; }
 	size_t len = (size_t)b->stride * b->h; uint8_t *copy = malloc(len);
 	if (!copy) return -1;
 	memcpy(copy, b->map + b->offset, len);
+	uint8_t *menu = with_menu && over_cur ? malloc((size_t)over_cur->stride * UI_H) : NULL;
+	if (menu) memcpy(menu, over_cur->map, (size_t)over_cur->stride * UI_H);
 	pid_t p = fork();
-	if (!p) { c = *b; c.map = copy; c.offset = 0; _exit(shot_write(&c, path) ? 1 : 0); }
-	free(copy);
+	if (!p) { c = *b; c.map = copy; c.offset = 0; _exit(shot_write(&c, menu, path) ? 1 : 0); }
+	free(copy); free(menu);
 	return p;
 }

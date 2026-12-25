@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LVGL_SRC
+	bool "lvgl-src"
+	help
+	  Source of LVGL, which lx-core is built with. Nothing of it is
+	  installed by itself.
+
+	  https://lvgl.io

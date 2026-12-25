@@ -51,7 +51,7 @@ done
 t "module index" test -s "$R/lib/modules/$KV/modules.dep"
 t "Wi-Fi firmware" test -d "$R/lib/firmware/aic8800_fw/USB/aic8800D80"
 for f in usr/bin/modetest usr/bin/glmark2-es2-drm usr/bin/gdbserver usr/bin/strace usr/bin/evtest \
-	usr/sbin/lx-core usr/sbin/lx-ctl usr/sbin/lx-devlink usr/libexec/lx-run usr/share/lx/board.toml usr/share/lx/gamepads.txt \
+	usr/sbin/lx-core usr/sbin/lx-ctl usr/sbin/lx-devlink usr/libexec/lx-run usr/libexec/lx-scan usr/share/lx/board.toml usr/share/lx/gamepads.txt \
 	usr/sbin/mkfs.exfat usr/sbin/fsck.exfat usr/sbin/dropbear usr/sbin/wpa_supplicant usr/sbin/udhcpd usr/bin/sbc-wifi; do
 	t "program $f" test -e "$R/$f" -o -L "$R/$f"
 done

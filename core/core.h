@@ -11,7 +11,7 @@ void logf_(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int64_t now_us(void);
 
 typedef struct {                             /* boards/<name>.toml */
-	char board[32], app_plane[32], mode[32], sound[64];
+	char board[32], name[48], app_plane[32], menu_plane[32], mode[32], sound[64];
 	int max_upscale, app_mem_mb;
 } profile_t;
 extern profile_t g_profile;
@@ -36,7 +36,8 @@ typedef struct {
 	int  (*import)(fb_t *b, int fd);     /* b has size and format; does not take fd */
 	int  (*alloc)(fb_t *b);              /* a buffer of lx-core's own, mapped, XRGB8888 */
 	void (*release)(fb_t *b);
-	int  (*commit)(fb_t *b, rect_t to, int fence);    /* 0 = display_flipped() will follow */
+	int  (*commit)(fb_t *b, rect_t to, int fence, fb_t *menu);    /* 0 = display_flipped() will follow. menu: over it, the whole screen; NULL = none */
+	bool (*has_menu)(void);              /* is there a second plane */
 	int  (*app_fd)(void);                /* a descriptor without display rights for the app, or -1 */
 	void (*close)(void);
 } backend_t;
@@ -44,8 +45,6 @@ extern const backend_t backend_kms, backend_headless;
 
 extern int g_disp_w, g_disp_h, g_disp_hz;
 int   display_init(const backend_t *b);      /* 0, -1, or -2 = there is no monitor */
-extern const char *g_home_text;              /* file: its lines are shown on the home picture */
-void  display_home_changed(void);            /* that file has changed */
 void  ctl_first_picture(void);
 void  display_close(void);
 int   display_pollfd(struct pollfd *p);
@@ -58,7 +57,13 @@ void  display_drop(fb_t *b);                 /* freed once it is off the screen 
 void  display_present(fb_t *b, int w, int h, int scale, int interval, int fence);     /* takes fence */
 void  display_home(void);                    /* the launcher's own picture; drops every app buffer */
 bool  display_app_visible(void);
-pid_t display_shot(const char *path);        /* PNG of what is on the screen now, by a child: ctl_child_ended() */
+enum { UI_W = 1280, UI_H = 720, UI_HOME = 0, UI_MENU = 1 };
+bool  display_has_menu(void);
+bool  display_ui_ready(int which);           /* may ui.c show a new picture now? display_flipped() may change it */
+void  display_ui_frame(int which, const uint32_t *px, rect_t changed);     /* UI_W x UI_H; the menu with alpha, not premultiplied */
+void  display_menu_off(void);
+extern int64_t g_menu_asked, g_menu_us;      /* when HOME was pressed; how long until the menu was on the screen */
+pid_t display_shot(const char *path, bool with_menu);        /* PNG of what is on the screen now, by a child: ctl_child_ended() */
 int   display_app_fd(void);
 rect_t scale_rect(int w, int h, int scale, int max_up);
 extern unsigned long g_frames, g_replaced;
@@ -76,6 +81,8 @@ int  app_start(int argc, char **argv);       /* 0, or -errno */
 bool app_running(void);
 void app_stop(int grace_ms);
 int  app_freeze(bool on);
+bool app_frozen(void);
+bool app_stopping(void);
 void app_buffer_released(uint32_t id, int64_t shown_us);
 int  app_pollfds(struct pollfd *p);          /* fills up to 2 */
 void app_dispatch(const struct pollfd *p, int n);
@@ -108,7 +115,15 @@ pid_t audio_recorded(void);                  /* after its fd: the child that wri
 /* -- input.c -- */
 enum { INPUT_MAX_FDS = 33 };
 void  input_reload(void);                    /* read the pad mappings again */
-int  input_init(bool devices, const char *own_maps, const char *shipped_maps, void (*home)(void));
+typedef struct {                             /* what happens while no app has the input; pad: always, so that it knows what is held */
+	void (*home)(void);                  /* the HOME button or its chord: always */
+	void (*pad)(int player, uint32_t buttons, int lx, int ly);
+	void (*key)(uint8_t usage, bool down, int text);
+	void (*mouse)(int dx, int dy, int wheel, uint32_t buttons);
+} input_ui_t;
+int  input_init(bool devices, const char *own_maps, const char *shipped_maps, const input_ui_t *ui);
+bool input_keyboard(void);
+int  input_pads(void);
 int  input_shm(void);                        /* for the app: cannot be written through it */
 int  input_pollfds(struct pollfd *p);        /* up to INPUT_MAX_FDS */
 void input_dispatch(const struct pollfd *p, int n);
@@ -118,6 +133,20 @@ void input_app_ended(void);
 void input_rumble(int player, uint16_t strong, uint16_t weak, uint32_t ms);
 int  input_inject(int argc, char **argv);
 void input_status(char *b, size_t n);
+
+/* -- ui.c: home, settings and the HOME menu, with LVGL -- */
+typedef struct { const char *sd, *data, *scan, *text; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address */
+extern const input_ui_t ui_input;
+int  ui_init(const ui_paths_t *p);
+int  ui_tick(void);                          /* draws; ms until it wants to be called again, -1 = never */
+int  ui_pollfd(struct pollfd *p);
+void ui_dispatch(void);                      /* the apps on the card have changed */
+void ui_card(void);                          /* the card or the settings folder has come */
+void ui_text_changed(void);
+void ui_app_started(const char *path);
+void ui_app_ended(const char *path, const app_result_t *r);
+bool ui_child_ended(pid_t p, int status);
+void ui_status(char *b, size_t n);
 
 /* -- main.c: whoever is listening on the control socket -- */
 void ctl_app_log(const char *line, size_t n);

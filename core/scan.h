@@ -1,0 +1,11 @@
+/* What lx-scan tells lx-core about the apps on the card: a file of these records, folders and apps mixed. */
+#pragma once
+#include <stdint.h>
+enum { SCAN_ICON = 112, SCAN_MAX = 400 };
+typedef struct {
+	char path[224];                      /* the .papp, or the directory of a folder */
+	char name[32], id[32], version[16];
+	char parent[40];                     /* the folder it is in; "" = main page */
+	uint8_t folder, hidden, has_icon, done;      /* done: 1, written last */
+	uint32_t icon[SCAN_ICON * SCAN_ICON];        /* ARGB, not premultiplied */
+} scan_app_t;

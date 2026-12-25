@@ -140,6 +140,7 @@ int app_start(int argc, char **argv)
 	s_start = now_us(); s_frames0 = g_frames;
 	s_res = (app_result_t){ .running = true };
 	if (argv[0] != s_path) { free(s_path); s_path = strdup(argv[0]); }
+	input_focus(true);                           /* what is still pressed from the menu is not for it */
 	ctl_app_started(s_path);
 	return 0;
 fail:	err = errno;
@@ -150,6 +151,8 @@ fail:	err = errno;
 }
 
 bool app_running(void) { return s_pid != 0; }
+bool app_frozen(void) { return s_pid && s_frozen; }
+bool app_stopping(void) { return s_pid && (s_deadline || s_reaped); }
 
 int app_freeze(bool on)
 {

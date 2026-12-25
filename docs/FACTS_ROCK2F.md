@@ -342,3 +342,23 @@ The kernel log of the first slice, searched for errors from boot on: only the me
 - `tests/board/run.sh`: 88 PASS, 0 failed. The image's own launcher came back afterwards.
 - Sound with 8 busy programs: 0.0 idle core seconds in 6 s, broke off 0 times. Runs before this one did not test it: they
   used `timeout`, which the image does not have, so there was no load. The test now measures the load.
+
+## Phase 3: home screen and HOME menu
+
+2026-12-25, same board and TV. The new programs ran from memory on the image of d99a7c6; an image with them is built and passes
+the emulator, but was not on the board yet, so the start-up time from power is not measured.
+
+| What | Measured |
+|---|---|
+| lx-core started to first picture, disk cache emptied | 0.23, 0.19, 0.20 s |
+| from there until the apps of the card are shown (8 apps, 6 of them with an icon) | about 0.02 s |
+| one press in the home screen, drawing and copying | 2 to 4 ms; a new screen 9 to 14 ms |
+| HOME to menu on the screen, `menu_us` of `lx-ctl screen` | 29, 42, 29 ms (Calculator, Clock); 37 ms (selftest) |
+| A on a tile to the app's first frame | under 0.1 s (Clock) |
+| lx-core, memory and CPU while idle | 26 MB, 0 % |
+
+- The menu plane is 73 (Esmart2), app and home on 57 (Esmart0): `lx-core: ... plane 57, menu on plane 73`.
+- `tests/board/run.sh`: 89 PASS, 0 failed.
+- P4 apps tried for 1.6 s each, 43 of them: Calculator, Clock, Doom, EPUB Reader, Files, NetSurf, Speedtest and the test programs run. The
+  console emulators end at once with exit code 0: they need the file picker (UI v6) or ROMs. Player, camera, network and Bluetooth tests
+  say which interface is missing.

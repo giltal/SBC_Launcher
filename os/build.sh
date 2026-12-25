@@ -16,7 +16,9 @@ F=$OS/configs/rock2f_$V.fragment
 sed -n 's/^# replaces //p' "$F" > "$O/replaced"
 { grep -vxFf "$O/replaced" "$OS/configs/rock2f_defconfig"; cat "$F"; } > "$O/combined_defconfig"
 B="make -C $OS/buildroot BR2_EXTERNAL=$OS O=$O"
-if ! cmp -s "$O/combined_defconfig" "$O/.applied_defconfig" || [ ! -f "$O/.config" ]; then
+# Again when an option changes, also one of our own packages
+if ! cmp -s "$O/combined_defconfig" "$O/.applied_defconfig" || [ ! -f "$O/.config" ] ||
+	[ -n "$(find "$OS/Config.in" "$OS/package" -name Config.in -newer "$O/.applied_defconfig")" ]; then
 	$B defconfig BR2_DEFCONFIG="$O/combined_defconfig"
 	# Buildroot drops an option it does not accept without a word
 	bad=0
