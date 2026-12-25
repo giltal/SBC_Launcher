@@ -22,11 +22,11 @@ Small throwaway programs. No product code.
 
 ### Gate
 
-- [ ] `FACTS_ROCK2F.md` holds real output for each spike
+- [x] `FACTS_ROCK2F.md` holds real output for each spike
 - [x] S2 runs 10 minutes at 60 Hz with no tearing and no kernel error
 - [ ] Idle memory measured on the 1 GB board
 - [ ] Boot time recorded per stage from the serial log, before any tuning
-- [ ] GL 2.1 provider chosen from numbers
+- [x] GL 2.1 provider chosen from numbers
 
 ## Phase 1: 2D core
 
@@ -58,7 +58,8 @@ The new part of the ABI.
 ### Build
 
 - [ ] `GPU` v1, generated ES 2.0 forwarders, shader cache on disk
-- [ ] GL 2.1 profile with the chosen provider
+- [ ] GL 2.1 profile with the chosen provider: Mesa by default, gl4es as an option per game (how a game
+      asks for it is to be proposed in `DECISIONS.md`; the ABI stays as it is until then)
 - [ ] `gpu_test`: checks every promise in the header and saves reference pictures
 - [ ] `gpu_bench`: fill, triangles, draw calls, uploads
 

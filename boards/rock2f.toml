@@ -13,5 +13,5 @@ mode = "1920x1080@60"
 [gpu]
 driver = "lima"
 apis = ["es2", "gl21"]
-gl21_provider = "mesa"      # Phase 0, spike S5 decides: "mesa" or "gl4es"
+gl21_provider = "mesa"      # default, from spike S5; gl4es becomes an option per game in Phase 2
 safe_size = [640, 480]

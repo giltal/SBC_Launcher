@@ -229,5 +229,5 @@ On the TV through S2's `show`, 8 s each:
     mesa,  world as triangles   60.01 per s, 0 missed, draw 43.7 % CPU, 14700 KB
     gl4es, world as triangles   59.97 per s, 0 missed, draw 72.1 % CPU, 25072 KB
 
-**Recommendation: Mesa**, with the rule that apps send polygons as triangles. A game that cannot be changed and sends
+**Chosen by the owner: Mesa by default, gl4es as an option per game.** This goes with the rule that apps send polygons as triangles. A game that cannot be changed and sends
 many `GL_POLYGON`s is the one case for gl4es. Not measured: a real game, shaders written in GLSL 1.20.
