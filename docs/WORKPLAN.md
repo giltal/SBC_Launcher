@@ -3,7 +3,7 @@
 Generated from the architecture document. A phase is done when its gate passes, not when its code
 exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
 
-**Current phase: 0. Started: yes.** S0 to S4 passed on 2026-12-25. Next: S5.
+**Current phase: 0. Started: yes.** S0 to S5 passed on 2026-12-25. Next: the open gate items.
 
 ## Phase 0: prove the board
 
@@ -18,7 +18,7 @@ Small throwaway programs. No product code.
 - [x] **S2** frame path: one process draws on GBM without display rights, another shows it
 - [x] **S3** planes: 640x480 scaled, alpha menu on top, app frozen beneath
 - [x] **S4** loader: the prototype on real arm64
-- [ ] **S5** OpenGL 2.1: the same fixed-function scene through Mesa and through gl4es
+- [x] **S5** OpenGL 2.1: the same fixed-function scene through Mesa and through gl4es
 
 ### Gate
 

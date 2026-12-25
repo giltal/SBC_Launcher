@@ -3,7 +3,7 @@
 Only output from the real board counts here. For each item: the exact command, the raw output, a
 one-line conclusion, the date and the image it ran on.
 
-S0 to S4 are measured; S5 is not. What the design assumes from documentation and source code is in the
+S0 to S5 are measured. What the design assumes from documentation and source code is in the
 "ROCK 2F" section of `architecture.html`.
 
 ## S0 boot: per-stage times, kernel, U-Boot, Mesa, idle memory
@@ -197,3 +197,37 @@ built with the image's compiler. `dmesg` stayed empty and no process was left.
 
     ROCK2F: 4 cores, perf 0xf eff 0; order: 0->cpu0(d03) 1->cpu1(d03) 2->cpu2(d03) 3->cpu3(d03)
 ## S5 OpenGL 2.1: Mesa against gl4es
+
+2026-12-25, same image, card and TV as S0. Program: `spikes/s5_gl21`; gl4es 1.1.7 at commit afa2a34, on our ES 2.0 context.
+Milliseconds per 640x480 frame without waiting for the display, 150 frames each, second of two runs (they agree within 5 %).
+Nearly all of it is CPU time.
+
+| Part | Mesa | gl4es |
+|---|---|---|
+| world: 1280 separate `GL_POLYGON`s, two textures | 24.2 | **2.9** |
+| the same world as `GL_TRIANGLES` | **2.4** | 3.6 |
+| the same polygons, another texture for each | **43.9** | 67.8 |
+| models: 96 triangle strips | 2.6 | **2.4** |
+| particles: 600 blended, alpha-tested triangles | **1.1** | 1.6 |
+| lit: display lists, 2 lights, fog | **1.1** | 4.3 |
+| chrome: vertex arrays, sphere mapping | **0.85** | 0.93 |
+| hud: `glPushAttrib`, quads, line loop | **0.82** | 0.89 |
+| everything, with the world as polygons | 32.9 | **9.0** |
+
+- **One draw call costs about 19 us in Mesa**, and about 34 us with a texture change; gl4es needs 53 us for the latter.
+  gl4es is far ahead only where it can merge neighbouring polygons. Mesa does not merge `GL_POLYGON`.
+- **Budget: at 60 Hz, 480 texture changes with a draw already fill a whole frame on Mesa.** Games must sort by texture.
+- **The pictures match.** No part has more than 0.22 % of its pixels differing by over 16 of 255, or more than a few pixels
+  over 64. No GL error in either. Compared by program and by eye.
+- `LIBGL_BATCH=100` changed nothing.
+- Mesa cannot write its shader cache (`Failed to create /root/.cache`): the root is read-only. The cache needs a place on p3.
+
+On the TV through S2's `show`, 8 s each:
+
+    mesa,  world as polygons    30.96 per s, draw 100.0 % CPU, 16216 KB
+    gl4es, world as polygons    59.95 per s, 0 missed, draw 62.9 % CPU, 24884 KB
+    mesa,  world as triangles   60.01 per s, 0 missed, draw 43.7 % CPU, 14700 KB
+    gl4es, world as triangles   59.97 per s, 0 missed, draw 72.1 % CPU, 25072 KB
+
+**Recommendation: Mesa**, with the rule that apps send polygons as triangles. A game that cannot be changed and sends
+many `GL_POLYGON`s is the one case for gl4es. Not measured: a real game, shaders written in GLSL 1.20.
