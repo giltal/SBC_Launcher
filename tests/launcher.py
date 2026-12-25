@@ -112,9 +112,9 @@ try:
         r2, rec = wav('thawed', 1); rec.wait(); o = p.communicate()[0]; q = level(r, (261.63,))[0][0]; l = level(r2, (261.63,))[0][0]
         check(f'freeze is silent, thaw plays on ({q:.3f}, {l:.3f}), no underrun counted', q < 0.001 and l > 0.1 and end(o).get('signal') == 0 and o.count('underruns 0') == 4, o)
         if a.remote:      # all cores busy: the mixer must still be in time
-            l0 = status()['lost']; load = subprocess.Popen(shlex.split(a.remote) + ['for i in 1 2 3 4 5 6 7 8; do timeout 6 sh -c "while :; do :; done" & done; wait']); time.sleep(0.5)
-            o, e = run(A + '/audio_test.papp', 'mix', 4); l1 = status(); load.wait()
-            check(f"8 busy programs on the board: the output broke off {int(l1['lost']) - int(l0)} times", l1['lost'] == l0 and l1['sound'] == 'alsa', (l0, l1, o)); print('  | ' + o.strip().replace('\n', '\n  | '))
+            l0 = status()['lost']; load = subprocess.Popen(shlex.split(a.remote) + ['P=; for i in 1 2 3 4 5 6 7 8; do sh -c "while :; do :; done" & P="$P $!"; done; read -r t a < /proc/uptime; sleep 6; read -r t b < /proc/uptime; kill $P; echo "idle $a $b"'], stdout=subprocess.PIPE, text=True); time.sleep(0.5)
+            o, e = run(A + '/audio_test.papp', 'mix', 4); l1 = status(); w = load.communicate()[0].split(); idle = float(w[2]) - float(w[1]) if w[:1] == ['idle'] else 99      # core seconds in 6 s
+            check(f"8 busy programs on the board ({idle:.1f} idle core seconds in 6 s): the output broke off {int(l1['lost']) - int(l0)} times", idle < 1 and l1['lost'] == l0 and l1['sound'] == 'alsa', (l0, l1, o)); print('  | ' + o.strip().replace('\n', '\n  | '))
         r, rec = wav('quiet', 2); ctl('volume', 50); p = ctl('run', A + '/audio_test.papp', 'mix', 3, background=True); rec.wait(); p.wait(); ctl('volume', 100)
         q = level(r, (261.63,), 1.3)[0][0]; check(f'volume 50 is a quarter ({q:.3f})', 0.042 < q < 0.047)
 

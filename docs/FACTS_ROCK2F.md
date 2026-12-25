@@ -290,7 +290,7 @@ start (three free buffers) puts it slightly above 60. Core pinning: threads aske
 
     sound: hw:rockchiphdmi0, period 240, buffer 1440 frames
     44100 Hz stereo S16: measured 44105.3 Hz (+0.01%), queued 4410/4410, underruns 0
-    PASS 8 busy programs on the board: the output broke off 0 times
+    PASS 8 busy programs on the board: the output broke off 0 times      <- no load at all: see "The launcher in the image"
     PASS 1200 launches with crash, hang and leak, 0 wrong; launcher memory 11052 -> 11052 KB, descriptors 14 -> 14, 42 ms each
 
 8BitDo Ultimate 2C with its receiver: USB 2dc8:310a (301c "IDLE" while the pad is off). Its interface 0 is Xbox 360 style
@@ -323,3 +323,22 @@ The owner listened on the TV and pressed every button of the 8BitDo pad: clean s
 
 gfx_demo keeps two pictures waiting, hence 33 ms.
 The kernel log of the first slice, searched for errors from boot on: only the memory-limit kill.
+
+### The launcher in the image
+
+2026-12-25, image of commit d99a7c6, same board and TV, newly flashed 32 GB card. Seconds on the kernel clock, `dmesg`:
+
+| Stage reached | First start (cold) | Restart 1 | Restart 2 | Restart 3 | Image before |
+|---|---|---|---|---|---|
+| kernel starts | 3.68 | 3.45 | 3.45 | 3.45 | 3.45 |
+| `/sbin/init` | 5.47 | 5.24 | 5.25 | 5.25 | 11.08 |
+| **first picture of lx-core** | **5.74** | **5.53** | **5.53** | **5.51** | - |
+| start-up scripts done | 7.10 | 6.15 | 6.16 | 6.17 | 11.79 |
+| network address | 38.6 | 10.9 | 11.8 | 11.8 | 16.4 to 17.0 |
+
+- No `ddc read failed` any more. The 4 s gate is missed by 1.5 s: 3.45 s before Linux, 1.8 s kernel, 0.28 s from init to the picture.
+- First start: the link of the USB network adapter dropped (`carrier off` at 28.4 s, `on` at 31.2 s). Not seen in the restarts.
+- `/sd`: made on the first start, exFAT, 27.7 GB; mounted again on every restart.
+- `tests/board/run.sh`: 88 PASS, 0 failed. The image's own launcher came back afterwards.
+- Sound with 8 busy programs: 0.0 idle core seconds in 6 s, broke off 0 times. Runs before this one did not test it: they
+  used `timeout`, which the image does not have, so there was no load. The test now measures the load.

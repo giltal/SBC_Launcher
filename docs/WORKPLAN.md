@@ -41,15 +41,15 @@ Everything a P4 app needs except 3D. Works even if the GPU spike fails.
 - [x] lx-run with SYS, MEM, FS, THRD, DISP, AUDI, INPT (the owner listened and tried an 8BitDo pad on 2026-12-25: all works)
 - [x] SDK target, `papp_check.py`, `strlcpy` and friends (41 of the 57 P4 apps build unchanged: `docs/APPS.md`)
 - [x] DevLink and `papp_dev.py`
-- [ ] Image: lx-core starts first, `lx-devlink` after it; `/sd` is mounted so that apps (user 65534) can write to it
-      (built, and passes in the emulator on 2026-12-25; not on the board yet)
+- [x] Image: lx-core starts first, `lx-devlink` after it; `/sd` is mounted so that apps (user 65534) can write to it
+      (on the board since 2026-12-25)
 
 ### Gate
 
 - [x] hello, gfx_demo, audio_test, input_test, thread_test and Doom run from P4 source
 - [ ] 1,000 launches including crash, hang and leak modes; lx-core memory back to its starting level (passed on 2026-12-25; and with sound and pads, 1,200)
 - [ ] Core pinning passes on the ROCK 2F, and on the Orange Pi 4 Pro with its stock system: `PERFORMANCE` threads are only ever seen on an A76
-- [ ] Power to first lx-core frame under 4 s
+- [ ] Power to first lx-core frame under 4 s (5.5 s on 2026-12-25, of which 3.45 s before Linux starts: `FACTS_ROCK2F.md`)
 - [ ] Host tests pass in CI
 
 ## Phase 2: GPU interface
