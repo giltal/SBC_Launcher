@@ -156,7 +156,8 @@ It works on Esmart2 and on Cluster0.** `./menu Esmart2-win0 3 5` and `./menu Clu
     RESULT Cluster0-win0: opened 2 times, 624 menu pictures, missed: menu 0, game 0; frozen game moved 0, its picture changed 0; frames lost over a pause 0; failed commits 0
     RESULT freezing took at most 0.27 ms, first new game picture at most 32.6 ms after resuming
 
-`dmesg` stayed empty. The game was frozen with `cgroup.freeze`. The look of the blending is for the owner to confirm: pending.
+`dmesg` stayed empty. The game was frozen with `cgroup.freeze`. The owner, after watching both: "I saw the rolling cube and on
+top of it a menu". No fault reported.
 
 **Scaling stops at exactly 8x**, as designed. `./scale` asks the driver without showing anything; the answers were the
 same for RGB565, XRGB8888 and ARGB8888 on Esmart0, Esmart2 and Cluster0:

@@ -6,7 +6,7 @@ tier = 0
 
 [display]
 app_plane = "Esmart0"
-menu_plane = "Esmart1"
+menu_plane = "Esmart2"
 max_upscale = 8
 mode = "1920x1080@60"
 
