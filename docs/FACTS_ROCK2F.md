@@ -3,7 +3,7 @@
 Only output from the real board counts here. For each item: the exact command, the raw output, a
 one-line conclusion, the date and the image it ran on.
 
-S0 to S2 are measured; S3 to S5 are not. What the design assumes from documentation and source code is in the
+S0 to S3 are measured; S4 and S5 are not. What the design assumes from documentation and source code is in the
 "ROCK 2F" section of `architecture.html`.
 
 ## S0 boot: per-stage times, kernel, U-Boot, Mesa, idle memory
@@ -143,5 +143,30 @@ with every 50th frame spoiled on purpose it counted 7 in 361.
 - **GBM uses four buffers** here, not the three of the design: 2.4 MB instead of 1.8 MB.
 - The app needs read and write access to `card0` and lima's render node. `show` must be the display master before it starts.
 ## S3 planes: scaling, menu overlay, frozen app
+
+2026-12-25, same image, card and TV as S0. Programs: `spikes/s3_planes`.
+
+**A 1280x720 menu with alpha, scaled 1.5x, opens over the frozen 640x480 game, scaled 2.25x, without a missed picture.
+It works on Esmart2 and on Cluster0.** `./menu Esmart2-win0 3 5` and `./menu Cluster0-win0 2 5`:
+
+    menu: game on plane 57, menu on plane 73 (Esmart2-win0)
+    RESULT Esmart2-win0: opened 3 times, 936 menu pictures, missed: menu 0, game 0; frozen game moved 0, its picture changed 0; frames lost over a pause 0; failed commits 0
+    RESULT freezing took at most 0.30 ms, first new game picture at most 32.6 ms after resuming
+    menu: game on plane 57, menu on plane 115 (Cluster0-win0)
+    RESULT Cluster0-win0: opened 2 times, 624 menu pictures, missed: menu 0, game 0; frozen game moved 0, its picture changed 0; frames lost over a pause 0; failed commits 0
+    RESULT freezing took at most 0.27 ms, first new game picture at most 32.6 ms after resuming
+
+`dmesg` stayed empty. The game was frozen with `cgroup.freeze`. The look of the blending is for the owner to confirm: pending.
+
+**Scaling stops at exactly 8x**, as designed. `./scale` asks the driver without showing anything; the answers were the
+same for RGB565, XRGB8888 and ARGB8888 on Esmart0, Esmart2 and Cluster0:
+
+    240x135>1920x1080 ok                                  (8x)
+    236x133>1920x1080 Numerical result out of range       (8.1x)
+    160x102>1694x1080 Numerical result out of range       (10.6x, the Lynx case)
+    160x102>1280x816 ok
+    1920x1080>240x135 ok                                  (down to 1/8)
+
+Esmart3 refused everything (`Invalid argument`).
 ## S4 loader on real arm64
 ## S5 OpenGL 2.1: Mesa against gl4es
