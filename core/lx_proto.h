@@ -12,13 +12,13 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
-#define LX_PROTO_VERSION 1
+#define LX_PROTO_VERSION 2
 #define LX_MAX_BUFFERS   16          /* per app, all surfaces together */
 #define LX_FD_SOCKET     3           /* descriptors lx-run starts with */
 #define LX_FD_DRM        4           /* not there on the headless backend */
 
 enum {                               /* direction, descriptor */
-	LX_WELCOME = 1,              /* core: before anything else */
+	LX_WELCOME = 1,              /* core, input state (lx_shm.h): before anything else */
 	LX_HELLO,                    /* run: the app is loaded, main() comes next */
 	LX_FAIL,                     /* run: could not start the app; text says why */
 	LX_BUFFER_ADD,               /* run, dma-buf or sealed memfd */
@@ -27,13 +27,16 @@ enum {                               /* direction, descriptor */
 	LX_RELEASED,                 /* core: the app may draw into it again */
 	LX_EXIT_REQUEST,             /* core */
 	LX_EXIT,                     /* run: main() has returned; all 32 bits of its value */
+	LX_AUDIO_OPEN,               /* run, sealed memfd with an lx_ring_t */
+	LX_AUDIO_CLOSE,              /* run */
+	LX_RUMBLE,                   /* run */
 };
 enum { LX_START_CANNOT_LOAD = 124, LX_START_MISSING_IFACE = 125, LX_START_NOT_MODULE = 126 };   /* exit status after FAIL */
 
 typedef struct {
 	uint32_t type;
 	union {
-		struct { uint32_t version; uint16_t width, height, refresh_hz, max_upscale; uint64_t mem_limit; char board[32]; } welcome;
+		struct { uint32_t version; uint16_t width, height, refresh_hz, max_upscale; uint64_t mem_limit; char board[32]; uint32_t audio_rate; } welcome;
 		struct { uint32_t version, flags; char id[32], name[32], app_version[16]; } hello;
 		struct { char text[200]; } fail;
 		struct { uint32_t id, width, height, stride, offset, format; uint64_t modifier; } add;     /* format: DRM fourcc */
@@ -43,6 +46,8 @@ typedef struct {
 		struct { uint32_t id, reserved; int64_t shown_us; } released;     /* 0 = never shown */
 		struct { uint32_t grace_ms; } exit_request;
 		struct { int32_t code; } exit;
+		struct { uint32_t id, rate, frames; } audio;
+		struct { uint32_t player, ms; uint16_t strong, weak; } rumble;
 	};
 } lx_msg_t;
 

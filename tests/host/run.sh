@@ -38,10 +38,16 @@ if command -v qemu-aarch64-static >/dev/null && [ -e /usr/aarch64-linux-gnu/lib/
   echo "PASS loader prototype runs (emulated)"
 else echo "SKIP loader run: qemu or arm64 glibc missing"; fi
 
+gcc -Wall -Wextra -Iabi tests/host/pad_test.c core/pad.c -o $B/pad_test; $B/pad_test > $B/log || { cat $B/log; exit 1; }
+echo "PASS pads, sticks, wheels and keys as the kernel reports them"
+
 P4=${P4:-$PWD/../ESP32_P4_Launcher}; export P4
 if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
   cmake -S . -B $B/pc > $B/cmake.log && make -C $B/pc >> $B/cmake.log 2>&1 || { tail -30 $B/cmake.log; exit 1; }
   sh tests/build-apps.sh $B/apps gcc
-  python3 tests/launcher.py --headless --bin "$PWD/$B/pc" --apps "$PWD/$B/apps"
+  # each part has a launcher of its own, so they can run side by side
+  for t in apps screen sound input life; do (python3 tests/launcher.py --headless --only $t --bin "$PWD/$B/pc" --apps "$PWD/$B/apps" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
+  for t in apps screen sound input life; do cat $B/$t.log; done
+  if ls $B/*.failed >/dev/null 2>&1; then echo "FAIL launcher"; exit 1; fi
   echo "PASS launcher: P4 apps under lx-core, headless"
 else echo "SKIP launcher: cmake or the P4 repository missing"; fi

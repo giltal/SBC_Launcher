@@ -2,6 +2,7 @@
 #pragma once
 #define _GNU_SOURCE
 #include "lx_proto.h"
+#include "lx_shm.h"
 #include <poll.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -10,7 +11,7 @@ void logf_(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int64_t now_us(void);
 
 typedef struct {                             /* boards/<name>.toml */
-	char board[32], app_plane[32], mode[32];
+	char board[32], app_plane[32], mode[32], sound[64];
 	int max_upscale, app_mem_mb;
 } profile_t;
 extern profile_t g_profile;
@@ -78,6 +79,40 @@ void app_reap(void);                         /* after SIGCHLD */
 int  app_tick(void);                         /* timers; ms until it wants to be called again, -1 = never */
 void app_status(char *buf, size_t n);
 void app_shutdown(void);
+
+/* -- audio.c: the mixer, on a thread of its own; alsa.c: the real output -- */
+enum { AUDIO_RATE = 48000, AUDIO_BLOCK = 240 };
+typedef struct {
+	const char *name;
+	int  (*open)(void);                  /* 0, or -1: asked again a second later */
+	int  (*write)(const int16_t *frames);     /* one block; waits for room. Times it broke off, -1 = close me */
+	void (*close)(void);
+} audio_out_t;
+extern const audio_out_t audio_alsa;
+int  audio_init(const audio_out_t *out);     /* NULL: a clock */
+void audio_quit(void);
+int  audio_open(uint32_t id, uint32_t rate, uint32_t frames, int fd);     /* does not take fd */
+void audio_close(uint32_t id);
+void audio_close_all(void);
+void audio_hold(bool on);                    /* silence; the rings keep what they have */
+void audio_volume(int percent);
+void audio_status(char *b, size_t n);
+int  audio_record(const char *path, int seconds);     /* a WAV of the output */
+int  audio_pollfd(struct pollfd *p);
+pid_t audio_recorded(void);                  /* after its fd: the child that writes it, 0 = none */
+
+/* -- input.c -- */
+enum { INPUT_MAX_FDS = 33 };
+int  input_init(bool devices, const char *own_maps, const char *shipped_maps, void (*home)(void));
+int  input_shm(void);                        /* for the app: cannot be written through it */
+int  input_pollfds(struct pollfd *p);        /* up to INPUT_MAX_FDS */
+void input_dispatch(const struct pollfd *p, int n);
+int  input_tick(void);
+void input_focus(bool on);
+void input_app_ended(void);
+void input_rumble(int player, uint16_t strong, uint16_t weak, uint32_t ms);
+int  input_inject(int argc, char **argv);
+void input_status(char *b, size_t n);
 
 /* -- main.c: whoever is listening on the control socket -- */
 void ctl_app_log(const char *line, size_t n);

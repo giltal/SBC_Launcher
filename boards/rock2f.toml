@@ -17,5 +17,8 @@ apis = ["es2", "gl21"]
 gl21_provider = "mesa"      # default, from spike S5; gl4es becomes an option per game in Phase 2
 safe_size = [640, 480]
 
+[sound]
+device = "hw:rockchiphdmi0"  # HDMI; the board's own codec is hw:rk3528acodec
+
 [memory]
 app_mb = 704                  # the most one app may use; from the budget for a 1 GB board

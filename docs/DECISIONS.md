@@ -22,6 +22,12 @@
 | 2026-12-25 | lx-run sends the 32-bit exit code in a message (EXIT) | Linux keeps 8 bits; RELAUNCH and OPEN_APP need all of them |
 | 2026-12-25 | A screenshot is written by a child process | Writing the PNG inside lx-core cost a game several frames |
 | 2026-12-25 | Open, for the owner: `DISP.info` reports the real 1920x1080 | P4 apps that draw at display size get small text on a TV. 1280x720 would suit them better, but then "1:1" is no longer one to one |
+| 2026-12-25 | The mixer is a thread inside lx-core with real-time priority; everything else stays one thread | Sound must not wait for a screen or a control group. Buffer 30 ms |
+| 2026-12-25 | Without a working sound output a clock drives the mixer | Apps keep their speed with the TV unplugged; the output is tried again every second |
+| 2026-12-25 | lx-core gives unknown Xbox 360 style pads to the kernel's xpad driver itself | No kernel patch and no list of our own to keep |
+| 2026-12-25 | HOME, or Select+Start for 1 s, ends the app until Phase 3 has the menu | There must be a way out with a pad alone |
+| 2026-12-25 | What is pressed while an app is frozen never reaches it, also not when it is let go later | Menus must not leak presses into the game |
+| 2026-12-25 | Later: wheel force feedback, `analog()` | No such device here to test with; the functions answer "not there" |
 
 ## Proposed changes to interfaces shared with the P4
 

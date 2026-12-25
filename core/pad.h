@@ -1,0 +1,39 @@
+/* One pad, stick or wheel: from the kernel's event codes to the standard pad of the app interface.
+ * No devices in here, so tests/host/pad_test.c can check it without one. */
+#pragma once
+#include "papp_abi.h"
+#include <linux/input.h>
+#include <stdbool.h>
+
+enum { PAD_ROLES = PAPP_AXIS_LT, PAD_MAP_BITS = 20 };
+typedef struct {                             /* a line of gamepads.txt */
+	uint8_t btn[PAD_MAP_BITS];           /* button bit -> button bit, 0xFF = ignored */
+	int8_t  kind;                        /* PAPP_PAD_*, -1 = not said */
+	uint8_t naxis;
+	struct { uint8_t role, to; bool inv; } axis[8];
+} padmap_t;
+typedef struct {
+	/* what the device has: filled in before pad_setup() */
+	uint8_t key[KEY_CNT / 8 + 1], abs[ABS_CNT / 8 + 1];
+	struct input_absinfo info[ABS_CNT];
+	char    name[80], driver[32];
+	/* pad_setup() */
+	bool    by_name, xbox_names;         /* the driver names its buttons / calls the left one BTN_X */
+	uint8_t kind, nbuttons;
+	padmap_t map;
+	/* state */
+	uint32_t b;                          /* by_name: PAPP_BTN_*, else bit n = button n + 1 */
+	int16_t  axis[PAD_ROLES];
+	int8_t   hx, hy;
+} pad_t;
+
+bool pad_is_pad(const pad_t *p);             /* worth being a player at all */
+void pad_setup(pad_t *p);
+void pad_event(pad_t *p, int type, int code, int value);
+void pad_view(const pad_t *p, papp_gamepad_t *g, papp_joystick_t *j);    /* buttons of g not mapped yet */
+uint32_t pad_mapped(const pad_t *p, uint32_t buttons);
+bool padmap_line(const char *line, uint16_t vid, uint16_t pid, padmap_t *m);
+static inline bool bit_get(const uint8_t *b, int i) { return b[i >> 3] >> (i & 7) & 1; }
+
+uint8_t  key_usage(int code);                /* evdev key -> HID usage, 0 = none */
+uint16_t key_text(uint8_t usage, uint16_t mods);

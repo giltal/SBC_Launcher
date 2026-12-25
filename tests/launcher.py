@@ -2,10 +2,11 @@
 """Drives a running or its own lx-core through lx-ctl and checks what comes back.
   launcher.py --bin DIR --apps DIR [--headless] [--launches N]
 Works on a PC (--headless) and, from tests/board/run.sh, against the board (--remote COMMAND)."""
-import argparse, os, re, shlex, struct, subprocess, sys, tempfile, time, zlib
+import argparse, math, os, re, shlex, struct, subprocess, sys, tempfile, time, zlib
 ap = argparse.ArgumentParser()
 ap.add_argument('--bin'); ap.add_argument('--apps'); ap.add_argument('--headless', action='store_true')
 ap.add_argument('--remote', help='runs a shell command on the board, e.g. "ssh root@board"'); ap.add_argument('--launches', type=int, default=200)
+ap.add_argument('--only', help='parts: apps,screen,sound,input,life (default: all)')
 ap.add_argument('--keep', help='folder for the screenshots')
 a = ap.parse_args()
 tmp = tempfile.mkdtemp(); keep = a.keep or tmp; failed = []; core = None
@@ -39,69 +40,133 @@ def shot(name):
 def near(c, want): return all(abs(p - q) <= 8 for p, q in zip(c, want))
 
 if a.headless:
-    core = subprocess.Popen([a.bin + '/lx-core', '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', sock, '--profile', os.path.dirname(os.path.abspath(__file__)) + '/../boards/rock2f.toml'], stderr=open(tmp + '/core.log', 'w'))
+    core = subprocess.Popen([a.bin + '/lx-core', '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', sock, '--maps', os.path.dirname(os.path.abspath(__file__)) + '/../core', '--profile', os.path.dirname(os.path.abspath(__file__)) + '/../boards/rock2f.toml'], stderr=open(tmp + '/core.log', 'w'))
     for _ in range(100):
         if os.path.exists(sock): break
         time.sleep(0.02)
+def part(n): return not a.only or n in a.only.split(',')
 try:
-    o, e = run(A + '/hello.papp', 'a b', '')
-    check('hello runs, with its arguments', e.get('code') == 0 and 'argv[1] = a b' in o and 'argv[2] = \n' in o and 'rock2f' in o and 'relocated pointer table works' in o, o)
-    o, e = run(A + '/hello.papp', 'crash')
-    check('a crash ends only the app, and says where', e.get('signal') == 11 and 'crashing on purpose' in o and re.search(r'CRASH signal SEGV address 0x0\n  at \S+ = \S*hello\.papp \+ 0x', o), o)
-    o, e = run(A + '/selftest.papp', 'overflow'); check('a stack overflow in a thread is reported', e.get('signal') == 11 and 'CRASH signal SEGV' in o, o)
-    o, e = run(A + '/hello.papp', 'loop', stop=2000); check('stop: the app leaves by itself', e.get('code') == 7 and not e['forced'] and e['ms'] < 1500 + slow, o)
-    o, e = run(A + '/hello.papp', 'hang', stop=300); check('stop: a hung app is forced out', e.get('forced') == 1 and e['signal'] == 9 and e['ms'] < 1800 + slow, o)
-    o, e = run(A + '/hello.papp', 'leak'); check('leak ends normally', e.get('code') == 0, o)
-    o, e = run(A + '/selftest.papp', 'code'); check('all 32 bits of the exit code arrive', e.get('code') == 0x12345678, o)
-    o, e = run(A + '/selftest.papp', 'relaunch'); check('RELAUNCH starts it again without arguments', 'first run' in o and 'selftest: 0 failed' in o and e.get('code') == 0, o)
-    o, e = run(A + '/selftest.papp'); check('selftest: drawing, files, memory, cores', e.get('code') == 0 and 'FAIL' not in o, o)
-    o, e = run(A + '/thread_test.papp'); check('thread_test (P4)', e.get('code') == 0 and o.count('ok  ') >= 7, o)
-    o, e = run(A + '/thread_test.papp', 'leave'); check('thread_test leave: threads left running', e.get('code') == 3 and not e['forced'], o)
-    o, e = run(A + '/thread_test.papp', 'exit'); check('thread_test exit: a worker ends the app', e.get('code') == 7, o)
-    o, e = run(A + '/thread_test.papp', 'spin', stop=2000); check('thread_test spin: stop with busy threads', e.get('code') == 4, o)
-    for f, why in (('nothere.papp', 'cannot open'), ('text.papp', ''), ('plain.papp', 'not an app'), ('needs.papp', 'needs the interface NOPE')):
-        o, e = run(A + '/' + f); check(f'{f} is refused by name', e.get('code') in (124, 125, 126) and e['why'] and why in e['why'], o)
+    if part('apps'):
+        o, e = run(A + '/hello.papp', 'a b', '')
+        check('hello runs, with its arguments', e.get('code') == 0 and 'argv[1] = a b' in o and 'argv[2] = \n' in o and 'rock2f' in o and 'relocated pointer table works' in o, o)
+        o, e = run(A + '/hello.papp', 'crash')
+        check('a crash ends only the app, and says where', e.get('signal') == 11 and 'crashing on purpose' in o and re.search(r'CRASH signal SEGV address 0x0\n  at \S+ = \S*hello\.papp \+ 0x', o), o)
+        o, e = run(A + '/selftest.papp', 'overflow'); check('a stack overflow in a thread is reported', e.get('signal') == 11 and 'CRASH signal SEGV' in o, o)
+        o, e = run(A + '/hello.papp', 'loop', stop=2000); check('stop: the app leaves by itself', e.get('code') == 7 and not e['forced'] and e['ms'] < 1500 + slow, o)
+        o, e = run(A + '/hello.papp', 'hang', stop=300); check('stop: a hung app is forced out', e.get('forced') == 1 and e['signal'] == 9 and e['ms'] < 1800 + slow, o)
+        o, e = run(A + '/hello.papp', 'leak'); check('leak ends normally', e.get('code') == 0, o)
+        o, e = run(A + '/selftest.papp', 'code'); check('all 32 bits of the exit code arrive', e.get('code') == 0x12345678, o)
+        o, e = run(A + '/selftest.papp', 'relaunch'); check('RELAUNCH starts it again without arguments', 'first run' in o and 'selftest: 0 failed' in o and e.get('code') == 0, o)
+        o, e = run(A + '/selftest.papp'); check('selftest: drawing, files, memory, cores', e.get('code') == 0 and 'FAIL' not in o, o)
+        o, e = run(A + '/thread_test.papp'); check('thread_test (P4)', e.get('code') == 0 and o.count('ok  ') >= 7, o)
+        o, e = run(A + '/thread_test.papp', 'leave'); check('thread_test leave: threads left running', e.get('code') == 3 and not e['forced'], o)
+        o, e = run(A + '/thread_test.papp', 'exit'); check('thread_test exit: a worker ends the app', e.get('code') == 7, o)
+        o, e = run(A + '/thread_test.papp', 'spin', stop=2000); check('thread_test spin: stop with busy threads', e.get('code') == 4, o)
+        for f, why in (('nothere.papp', 'cannot open'), ('text.papp', ''), ('plain.papp', 'not an app'), ('needs.papp', 'needs the interface NOPE')):
+            o, e = run(A + '/' + f); check(f'{f} is refused by name', e.get('code') in (124, 125, 126) and e['why'] and why in e['why'], o)
 
-    for w, h, mode, box, corner in ((320, 240, 'fit', (240, 0, 1440, 1080), 4.5), (320, 240, 'integer', (320, 60, 1280, 960), 4), (320, 240, 'stretch', (0, 0, 1920, 1080), 6),
-                                    (320, 240, 'none', (800, 420, 320, 240), 1), (160, 102, 'fit', (113, 0, 1694, 1080), 10.59)):
-        p = ctl('run', A + '/gfx_demo.papp', w, h, mode, 3, background=True); time.sleep(1.2)
-        s = shot(f'gfx-{w}x{h}-{mode}'); o = p.communicate()[0]; e = end(o); ok = False
-        if s and s[:2] == (1920, 1080):
-            g = s[2]; x, y, bw, bh = box; q = int(8 * corner)
-            ok = near(g(x + q, y + q), (255, 255, 0)) and near(g(x + bw - 1 - q, y + bh - 1 - q), (255, 0, 255)) and near(g(x + bw // 2, y + int(6 * bh / h)), (0, 255, 0)) \
-                and near(g(x + 1, y + bh // 2), (255, 255, 255) if corner > 2 else g(x + 1, y + bh // 2)) and (not x or g(x - 2, y + bh // 2) == (0, 0, 0)) and (not y or g(960, y - 2) == (0, 0, 0))
-        fps = float((re.search(r'= ([\d.]+) fps', o) or [0, 0])[1])
-        check(f'gfx_demo (P4) {w}x{h} {mode}: picture right', ok and e.get('code') == 0, o)
-        check(f'gfx_demo (P4) {w}x{h} {mode}: {fps} fps', 58.5 < fps < 62, o)
-    time.sleep(0.1)      # its last picture leaves with the next refresh
-    check('home is back afterwards', status().get('visible') == 'home' and status().get('buffers') == '0', status())
+    if part('screen'):
+        for w, h, mode, box, corner in ((320, 240, 'fit', (240, 0, 1440, 1080), 4.5), (320, 240, 'integer', (320, 60, 1280, 960), 4), (320, 240, 'stretch', (0, 0, 1920, 1080), 6),
+                                        (320, 240, 'none', (800, 420, 320, 240), 1), (160, 102, 'fit', (113, 0, 1694, 1080), 10.59)):
+            p = ctl('run', A + '/gfx_demo.papp', w, h, mode, 3, background=True); time.sleep(1.2)
+            s = shot(f'gfx-{w}x{h}-{mode}'); o = p.communicate()[0]; e = end(o); ok = False
+            if s and s[:2] == (1920, 1080):
+                g = s[2]; x, y, bw, bh = box; q = int(8 * corner)
+                ok = near(g(x + q, y + q), (255, 255, 0)) and near(g(x + bw - 1 - q, y + bh - 1 - q), (255, 0, 255)) and near(g(x + bw // 2, y + int(6 * bh / h)), (0, 255, 0)) \
+                    and near(g(x + 1, y + bh // 2), (255, 255, 255) if corner > 2 else g(x + 1, y + bh // 2)) and (not x or g(x - 2, y + bh // 2) == (0, 0, 0)) and (not y or g(960, y - 2) == (0, 0, 0))
+            fps = float((re.search(r'= ([\d.]+) fps', o) or [0, 0])[1])
+            check(f'gfx_demo (P4) {w}x{h} {mode}: picture right', ok and e.get('code') == 0, o)
+            check(f'gfx_demo (P4) {w}x{h} {mode}: {fps} fps', 58.5 < fps < 62, o)
+        time.sleep(0.1)      # its last picture leaves with the next refresh
+        check('home is back afterwards', status().get('visible') == 'home' and status().get('buffers') == '0', status())
 
-    p = ctl('run', A + '/gfx_demo.papp', 640, 480, 'fit', 8 if a.remote else 3, background=True); time.sleep(0.8); ctl('freeze'); time.sleep(0.15)
-    f0 = status()['frames']; time.sleep(0.5); f1 = status()['frames']; vis = status()['visible']; ctl('thaw'); time.sleep(0.4); f2 = status()['frames']; o = p.communicate()[0]
-    check('freeze holds the app and its picture; thaw goes on', f0 == f1 and vis == 'app' and int(f2) > int(f1) + 10 and end(o).get('code') == 0, (f0, f1, f2, vis, o))
-    p = ctl('run', A + '/gfx_demo.papp', background=True); time.sleep(0.5); ctl('freeze'); ctl('stop', 1000); o = p.communicate()[0]; check('stop reaches a frozen app', end(o).get('code') == 0 and not end(o)['forced'], o)
-    if not a.headless:
-        o, e = run(A + '/selftest.papp', 'eat'); got = [int(x) for x in re.findall(r'(\d+) MB', o)]
-        check(f'the memory limit ends only the app, at {got[-1] if got else 0} MB', e.get('oom') == 1 and e['signal'] == 9 and 600 <= got[-1] <= 704, o[-400:])
-        o, e = run(A + '/selftest.papp', 'pin'); print(re.sub('(?m)^', '  | ', o.strip())); check('threads stay on their cores', e.get('code') == 0, o)
-    p = ctl('run', A + '/hello.papp', 'loop', background=True); time.sleep(0.2 + slow / 2000); o = ctl('run', A + '/hello.papp'); ctl('stop'); p.wait(); check('one app at a time', 'busy' in o, o)
+    if part('sound'):
+        # -- sound: the output is recorded and its tones measured --
+        def wav(name, secs):
+            r = f'/tmp/{name}.wav' if a.remote else f'{keep}/{name}.wav'; return r, ctl('record', r, secs, background=True)
+        def level(r, freqs, at=0.0, secs=0.5):
+            d = subprocess.run(shlex.split(a.remote) + ['cat ' + r], stdout=subprocess.PIPE).stdout if a.remote else open(r, 'rb').read()
+            s = struct.unpack(f'<{(len(d) - 44) // 2}h', d[44:])[::2]; s = s[int(at * 48000):int((at + secs) * 48000)]
+            out = []
+            for f in freqs:                                                   # Goertzel; 1 = full scale
+                w = 2 * math.cos(2 * math.pi * f / 48000); x = y = 0.0
+                for v in s: x, y = v + w * x - y, x
+                out.append(math.sqrt(max(x * x + y * y - w * x * y, 0)) * 2 / len(s) / 32768)
+            return out, len(s)
+        r, rec = wav('mix', 3); time.sleep(0.2); o, e = run(A + '/audio_test.papp', 'mix', 6); rec.wait()
+        check('audio_test mix (P4): four rates at once, no gaps', e.get('code') == 0 and o.count('underruns 0') == 4, o)
+        v, n = level(r, (261.63, 329.63, 392.0, 523.25, 300, 700), 1.5 if a.remote else 1.0)
+        check('  the chord is there and nothing else: ' + ' '.join(f'{x:.3f}' for x in v), all(0.165 < x < 0.185 for x in v[:4]) and max(v[4:]) < 0.004, n)
+        o, e = run(A + '/audio_test.papp', 'cycles', 1000); check('audio_test cycles (P4)', e.get('code') == 0, o)
+        o, e = run(A + '/audio_test.papp', 'block', stop=2000); check('audio_test block (P4): stop reaches a write that waits', e.get('code') == 0 and not e['forced'], o)
+        o, e = run(A + '/selftest.papp', 'sound'); check('selftest sound: pause, clear, limits', e.get('code') == 0 and 'sound: 0 failed' in o, o)
+        p = ctl('run', A + '/audio_test.papp', 'mix', 5, background=True); time.sleep(1); ctl('freeze'); time.sleep(0.2); r, rec = wav('frozen', 1); rec.wait(); ctl('thaw'); time.sleep(0.2)
+        r2, rec = wav('thawed', 1); rec.wait(); o = p.communicate()[0]; q = level(r, (261.63,))[0][0]; l = level(r2, (261.63,))[0][0]
+        check(f'freeze is silent, thaw plays on ({q:.3f}, {l:.3f}), no underrun counted', q < 0.001 and l > 0.1 and end(o).get('signal') == 0 and o.count('underruns 0') == 4, o)
+        if a.remote:      # all cores busy: the mixer must still be in time
+            l0 = status()['lost']; load = subprocess.Popen(shlex.split(a.remote) + ['for i in 1 2 3 4 5 6 7 8; do timeout 6 sh -c "while :; do :; done" & done; wait']); time.sleep(0.5)
+            o, e = run(A + '/audio_test.papp', 'mix', 4); l1 = status(); load.wait()
+            check(f"8 busy programs on the board: the output broke off {int(l1['lost']) - int(l0)} times", l1['lost'] == l0 and l1['sound'] == 'alsa', (l0, l1, o)); print('  | ' + o.strip().replace('\n', '\n  | '))
+        r, rec = wav('quiet', 2); ctl('volume', 50); p = ctl('run', A + '/audio_test.papp', 'mix', 3, background=True); rec.wait(); p.wait(); ctl('volume', 100)
+        q = level(r, (261.63,), 1.3)[0][0]; check(f'volume 50 is a quarter ({q:.3f})', 0.042 < q < 0.047)
 
-    run(A + '/hello.papp'); s0 = status(); t = time.time(); bad = 0
-    if a.remote:      # one SSH call for all of them
-        n = a.launches // 5; L = f'{a.bin}/lx-ctl'; script = f'''i=0; while [ $i -lt {n} ]; do
-{L} run {A}/hello.papp | grep -q "exit 0 signal 0" || echo BAD; {L} run {A}/hello.papp crash | grep -q "signal 11" || echo BAD; {L} run {A}/hello.papp leak | grep -q "exit 0 signal 0" || echo BAD
-{L} run {A}/thread_test.papp leave | grep -q "exit 3" || echo BAD; ({L} run {A}/hello.papp hang | grep -q "forced 1" || echo BAD) & usleep 30000; {L} stop 20 > /dev/null; wait; i=$((i+1)); done'''
-        bad = subprocess.run(shlex.split(a.remote) + [script], stdout=subprocess.PIPE, text=True).stdout.count('BAD')
-    else:
-        for i in range(a.launches // 5):
-            bad += run(A + '/hello.papp')[1].get('code') != 0; bad += run(A + '/hello.papp', 'crash')[1].get('signal') != 11; bad += run(A + '/hello.papp', 'leak')[1].get('code') != 0
-            bad += run(A + '/thread_test.papp', 'leave')[1].get('code') != 3; bad += run(A + '/hello.papp', 'hang', stop=20, after=0.03)[1].get('forced') != 1
-    s1 = status(); n = int(s1['launches']) - int(s0['launches'])
-    check(f"{n} launches with crash, hang and leak, {bad} wrong; launcher memory {s0['rss_kb']} -> {s1['rss_kb']} KB, descriptors {s0['fds']} -> {s1['fds']}, {(time.time()-t)*1000/max(n,1):.0f} ms each",
-          not bad and n >= a.launches // 5 * 5 and int(s1['rss_kb']) - int(s0['rss_kb']) <= 128 and s1['fds'] == s0['fds'] and s1['buffers'] == '0', (s0, s1))
-    if core:
-        p = ctl('run', A + '/thread_test.papp', 'spin', background=True); time.sleep(0.4); pid = int(status()['pid']); core.kill(); core.wait(); time.sleep(0.2)
-        check('the app dies with the launcher', not os.path.exists(f'/proc/{pid}') or open(f'/proc/{pid}/stat').read().split()[2] == 'Z')
+    if part('input'):
+        # -- input by command: the same path to the app as a real device --
+        N = 4                                                                  # a player no real pad has
+        ctl('input', 'pad', N, '10001', 1000, -2000, 3000, -4000, 65535, 7); ctl('input', 'key', 4, 1)
+        p = ctl('run', A + '/selftest.papp', 'pads', 200, background=True); time.sleep(0.8 + slow / 2000)
+        for w in (('pad', N, '3'), ('pad', N, '0'), ('key', 0xE1, 1), ('key', 5, 1), ('key', 5, 0), ('key', 0xE1, 0), ('key', 4, 0)): ctl('input', *w)
+        ctl('input', 'pad', N, '1'); ctl('freeze'); ctl('input', 'pad', N, '5'); ctl('input', 'pad', N, '1'); ctl('thaw'); ctl('input', 'pad', N, '0'); ctl('input', 'pad', N, '2'); time.sleep(0.2)
+        ctl('input', 'pad', N, '1002'); o = p.communicate(timeout=20)[0]; e = end(o)
+        ev = [tuple(map(int, x)) for x in re.findall(r'event (\d+) device (\d+) code (\d+)', o) if x[1] in ('255', '3')]
+        check('pad, sticks and keys reach the app', 'P4 DevLink' in o and 'buttons 10001 L 1000 -2000 R 3000 -4000 T 65535 7' in o and 'key A 1 mods 0' in o and 'FAIL' not in o, o)
+        D, U, KD, KU = 3, 4, 1, 2; want = [(D, 3, 1), (U, 3, 16), (U, 3, 0), (U, 3, 1), (KD, 255, 0xE1), (KD, 255, 5), (KU, 255, 5), (KU, 255, 0xE1), (KU, 255, 4), (D, 3, 0), (U, 3, 0), (D, 3, 1)]
+        check('events in order; what is pressed over a frozen app never reaches it', ev[:12] == want, (ev, o))
+        check('HOME ends the app', e.get('code') == 0 and not e['forced'], o); ctl('input', 'pad', N, '0')
+        p = ctl('run', A + '/input_test.papp', 5, background=True); time.sleep(0.6 + slow / 2000)
+        for u in (0x0B, 0x0C): ctl('input', 'key', u, 1); ctl('input', 'key', u, 0)
+        ctl('input', 'mouse', 5, -7, 2, 1); ctl('input', 'mouse', 5, -7, 0, 0); ctl('input', 'pad', N, '200'); ctl('input', 'pad', N, '0'); o = p.communicate()[0]
+        check('input_test (P4): typing, mouse, pad', 'typed "hi"' in o and 'mouse click left' in o and 'mouse at (10,-14)' in o and 'mouse wheel +2' in o and 'P4 START down' in o, o)
+        p = ctl('run', A + '/hello.papp', 'loop', background=True); time.sleep(0.4 + slow / 2000); ctl('input', 'pad', N, '300'); time.sleep(0.4); alive = p.poll() is None; o = p.communicate(timeout=10)[0]
+        check('Select+Start for a second is HOME too', alive and end(o).get('code') == 7, o); ctl('input', 'pad', N, 'off')
+
+        if a.remote:      # devices the kernel makes up: the whole way from an event device to the app
+            v = subprocess.Popen(shlex.split(a.remote) + ['/tmp/lx/bin/vpad 6'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); time.sleep(2)
+            p = ctl('run', A + '/selftest.papp', 'pads', 200, background=True); ff = v.communicate()[0]; time.sleep(0.3); st = ctl('inputs'); ctl('stop', 1000); o = p.communicate()[0]
+            check('Xbox pad: buttons, stick, trigger, d-pad', re.search(r'Microsoft X-Box 360 pad? *\S* 045e:028e buttons 20084 L -32768 0 R 0 0 T 0 65535 \| kind 0 axes 6 of 20 flags 11', o), o)
+            check('DualShock: the top button is Y; motion 1 g and 90 degrees/s', re.search(r'Virtual DualShock 054c:9999 buttons 00008 L 0 0 R 0 32767 T 0 0 .* flags 12 \| accel 0 4096 0 gyro 0 0 1440', o), o)
+            check('rumble: a buzz when it arrives, then what the app asks', 'rumble on strong 5000 weak 5000 for 120 ms' in ff and 'rumble on strong 8000 weak 8000 for 200 ms' in ff, ff)
+            check('keyboard state and events', 'key A 1 mods 2' in o and re.search(r'event 2 device 255 code 4 ', o), o)
+            check('unplugging is an event, and the players are gone', len(re.findall(r'event 6 device [0-3] ', o)) >= 2 and 'X-Box 360' not in st and 'DualShock' not in st, (st, o))
+
+    if part('life'):
+        p = ctl('run', A + '/gfx_demo.papp', 640, 480, 'fit', 8 if a.remote else 3, background=True); time.sleep(0.8); ctl('freeze'); time.sleep(0.15)
+        f0 = status()['frames']; time.sleep(0.5); f1 = status()['frames']; vis = status()['visible']; ctl('thaw'); time.sleep(0.4); f2 = status()['frames']; o = p.communicate()[0]
+        check('freeze holds the app and its picture; thaw goes on', f0 == f1 and vis == 'app' and int(f2) > int(f1) + 10 and end(o).get('code') == 0, (f0, f1, f2, vis, o))
+        p = ctl('run', A + '/gfx_demo.papp', background=True); time.sleep(0.5); ctl('freeze'); ctl('stop', 1000); o = p.communicate()[0]; check('stop reaches a frozen app', end(o).get('code') == 0 and not end(o)['forced'], o)
+        if not a.headless:
+            o, e = run(A + '/selftest.papp', 'eat'); got = [int(x) for x in re.findall(r'(\d+) MB', o)]
+            check(f'the memory limit ends only the app, at {got[-1] if got else 0} MB', e.get('oom') == 1 and e['signal'] == 9 and 600 <= got[-1] <= 704, o[-400:])
+            o, e = run(A + '/selftest.papp', 'pin'); print(re.sub('(?m)^', '  | ', o.strip())); check('threads stay on their cores', e.get('code') == 0, o)
+        p = ctl('run', A + '/hello.papp', 'loop', background=True); time.sleep(0.2 + slow / 2000); o = ctl('run', A + '/hello.papp'); ctl('stop'); p.wait(); check('one app at a time', 'busy' in o, o)
+
+        run(A + '/hello.papp'); s0 = status(); t = time.time(); bad = 0
+        if a.remote:      # one SSH call for all of them
+            n = a.launches // 6; L = f'{a.bin}/lx-ctl'; script = f'''i=0; while [ $i -lt {n} ]; do
+    {L} run {A}/hello.papp | grep -q "exit 0 signal 0" || echo BAD; {L} run {A}/hello.papp crash | grep -q "signal 11" || echo BAD; {L} run {A}/hello.papp leak | grep -q "exit 0 signal 0" || echo BAD
+    {L} run {A}/audio_test.papp cycles 5 | grep -q "exit 0 signal 0" || echo BAD; {L} run {A}/thread_test.papp leave | grep -q "exit 3" || echo BAD; ({L} run {A}/hello.papp hang | grep -q "forced 1" || echo BAD) & usleep 30000; {L} stop 20 > /dev/null; wait; i=$((i+1)); done'''
+            bad = subprocess.run(shlex.split(a.remote) + [script], stdout=subprocess.PIPE, text=True).stdout.count('BAD')
+        else:
+            for i in range(a.launches // 6):
+                bad += run(A + '/audio_test.papp', 'cycles', 5)[1].get('code') != 0
+                bad += run(A + '/hello.papp')[1].get('code') != 0; bad += run(A + '/hello.papp', 'crash')[1].get('signal') != 11; bad += run(A + '/hello.papp', 'leak')[1].get('code') != 0
+                bad += run(A + '/thread_test.papp', 'leave')[1].get('code') != 3; bad += run(A + '/hello.papp', 'hang', stop=20, after=0.03)[1].get('forced') != 1
+        s1 = status(); n = int(s1['launches']) - int(s0['launches'])
+        check(f"{n} launches with crash, hang and leak, {bad} wrong; launcher memory {s0['rss_kb']} -> {s1['rss_kb']} KB, descriptors {s0['fds']} -> {s1['fds']}, {(time.time()-t)*1000/max(n,1):.0f} ms each",
+              not bad and n >= a.launches // 6 * 6 and int(s1['rss_kb']) - int(s0['rss_kb']) <= 128 and s1['fds'] == s0['fds'] and s1['buffers'] == '0', (s0, s1))
+        if core:
+            p = ctl('run', A + '/thread_test.papp', 'spin', background=True); time.sleep(0.4); pid = int(status()['pid']); core.kill(); core.wait(); time.sleep(0.2)
+            check('the app dies with the launcher', not os.path.exists(f'/proc/{pid}') or open(f'/proc/{pid}/stat').read().split()[2] == 'Z')
 finally:
     if core: core.poll() is None and (ctl('quit'), core.wait(5))
 if core: print(open(tmp + '/core.log').read()[-3000:])

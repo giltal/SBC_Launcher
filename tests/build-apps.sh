@@ -5,8 +5,8 @@ set -eu
 O=$1; shift; R=$(cd "$(dirname "$0")/.." && pwd); P4=${P4:-$R/../ESP32_P4_Launcher}; mkdir -p "$O"
 F="-w -O2 -fPIC -shared -fvisibility=hidden -Dmain=papp_main -I$R/abi -I$R/sdk/include -DPAPP_APP_VERSION=\"1.0.0\""
 app() { n=$1; shift; "$@" $F "$SRC" "$R/sdk/runtime/sdk_module.c" -Wl,--allow-shlib-undefined -o "$O/$n.papp" -lm; }
-for a in hello gfx_demo thread_test; do SRC=$P4/apps/$a/main.c; app $a "$@"; done
-SRC=$R/tests/apps/selftest.c; app selftest "$@"
+for a in hello gfx_demo thread_test audio_test input_test; do SRC=$P4/apps/$a/main.c; app $a "$@"; done
+for a in selftest padshow; do SRC=$R/tests/apps/$a.c; app $a "$@"; done
 echo 'just text' > "$O/text.papp"
 echo 'int nothing;' > "$O/x.c"; "$@" -w -fPIC -shared "$O/x.c" -o "$O/plain.papp"
 cat > "$O/x.c" <<'E'

@@ -1,8 +1,9 @@
 /* lx-core: owns the display, starts apps, always gets the screen back.
- *   lx-core [--headless] [--no-cgroup] [--profile file] [--run lx-run] [--socket path]
+ *   lx-core [--headless] [--no-cgroup] [--profile file] [--run lx-run] [--socket path] [--maps folder with gamepads.txt]
  * Commands come as one packet each on a local socket (lx-ctl): words separated by NUL. */
 #include "core.h"
 #include <fcntl.h>
+#include <malloc.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -33,6 +34,7 @@ static int load_profile(const char *path)
 		if (!strcmp(sec, "display") && !strcmp(k, "app_plane")) snprintf(g_profile.app_plane, sizeof g_profile.app_plane, "%.31s", v);
 		if (!strcmp(sec, "display") && !strcmp(k, "mode")) snprintf(g_profile.mode, sizeof g_profile.mode, "%.31s", v);
 		if (!strcmp(sec, "display") && !strcmp(k, "max_upscale")) g_profile.max_upscale = atoi(v);
+		if (!strcmp(sec, "sound") && !strcmp(k, "device")) snprintf(g_profile.sound, sizeof g_profile.sound, "%.63s", v);
 		if (!strcmp(sec, "memory") && !strcmp(k, "app_mb")) g_profile.app_mem_mb = atoi(v);
 	}
 	fclose(f);
@@ -44,11 +46,11 @@ static int load_profile(const char *path)
 enum { MAX_CLIENTS = 8 };
 static int s_listen = -1, s_client[MAX_CLIENTS], s_follow = -1;
 static bool s_quit;
-static pid_t s_shot; static int s_shot_client = -1;
+static struct { pid_t pid; int client; } s_job[2] = { { 0, -1 }, { 0, -1 } };     /* a screenshot, a recording: written by a child */
 
 static void drop(int i)
 {
-	if (s_shot_client == s_client[i]) s_shot_client = -1;
+	for (int k = 0; k < 2; k++) if (s_job[k].client == s_client[i]) s_job[k].client = -1;
 	if (s_follow == s_client[i]) s_follow = -1;
 	close(s_client[i]); s_client[i] = -1;
 }
@@ -72,10 +74,15 @@ void ctl_app_ended(const app_result_t *r)
 
 void ctl_child_ended(pid_t p, int st)
 {
-	if (p != s_shot) return;
-	s_shot = 0;
-	if (s_shot_client >= 0) { if (st) reply(s_shot_client, "Xcannot write the picture"); else reply(s_shot_client, "O%dx%d", g_disp_w, g_disp_h); }
-	s_shot_client = -1;
+	for (int k = 0; k < 2; k++) if (p == s_job[k].pid) {
+		int c = s_job[k].client; s_job[k].pid = 0; s_job[k].client = -1;
+		if (c >= 0) { if (st) reply(c, "Xcannot write the file"); else if (k) reply(c, "O"); else reply(c, "O%dx%d", g_disp_w, g_disp_h); }
+	}
+}
+
+static void home(void)                                          /* the HOME button. Phase 3 puts a menu here */
+{
+	if (app_running()) { logf_("HOME: ending the app"); app_stop(2000); }
 }
 
 static long rss_kb(void) { long a, b = 0; FILE *f = fopen("/proc/self/statm", "r"); if (f) { if (fscanf(f, "%ld %ld", &a, &b) != 2) b = 0; fclose(f); } return b * (sysconf(_SC_PAGESIZE) / 1024); }
@@ -92,12 +99,16 @@ static void command(int fd, char *b, size_t n)
 	} else if (!strcmp(a[0], "stop")) { app_stop(c > 1 ? atoi(a[1]) : 2000); reply(fd, "O"); }
 	else if (!strcmp(a[0], "freeze") || !strcmp(a[0], "thaw")) { int r = app_freeze(a[0][0] == 'f'); if (r) reply(fd, "X%s", strerror(-r)); else reply(fd, "O"); }
 	else if (!strcmp(a[0], "shot") && c > 1) {
-		pid_t p = s_shot ? (errno = EBUSY, -1) : display_shot(a[1]);
-		if (p < 0) reply(fd, "X%s", strerror(errno)); else { s_shot = p; s_shot_client = fd; }
+		pid_t p = s_job[0].pid ? (errno = EBUSY, -1) : display_shot(a[1]);
+		if (p < 0) reply(fd, "X%s", strerror(errno)); else { s_job[0].pid = p; s_job[0].client = fd; }
 	}
+	else if (!strcmp(a[0], "record") && c > 2) { if (s_job[1].pid || audio_record(a[1], atoi(a[2]))) reply(fd, "X%s", s_job[1].pid ? "busy" : strerror(errno)); else s_job[1].client = fd; }
+	else if (!strcmp(a[0], "volume") && c > 1) { audio_volume(atoi(a[1])); reply(fd, "O"); }
+	else if (!strcmp(a[0], "input") && c > 1) { int r = input_inject(c - 1, a + 1); if (r) reply(fd, "X%s", strerror(-r)); else reply(fd, "O"); }
+	else if (!strcmp(a[0], "inputs")) { char s[600]; input_status(s, sizeof s); reply(fd, "O%s", s); }
 	else if (!strcmp(a[0], "status")) {
-		char s[300]; app_status(s, sizeof s);
-		reply(fd, "O%s visible %s buffers %d total_frames %lu replaced %lu rss_kb %ld fds %d", s, display_app_visible() ? "app" : "home", display_app_buffers(), g_frames, g_replaced, rss_kb(), open_fds());
+		char s[300], u[100]; app_status(s, sizeof s); audio_status(u, sizeof u);
+		reply(fd, "O%s %s visible %s buffers %d total_frames %lu replaced %lu rss_kb %ld fds %d", s, u, display_app_visible() ? "app" : "home", display_app_buffers(), g_frames, g_replaced, rss_kb(), open_fds());
 	} else if (!strcmp(a[0], "quit")) { s_quit = true; reply(fd, "O"); }
 	else reply(fd, "Xunknown command");
 }
@@ -116,7 +127,7 @@ static int listen_on(const char *path)
 
 int main(int argc, char **argv)
 {
-	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL;
+	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx";
 	for (int i = 1; i < argc; i++) {
 		const char *v = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(argv[i], "--headless")) headless = true;
@@ -124,9 +135,11 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--profile") && v) { prof = v; i++; }
 		else if (!strcmp(argv[i], "--run") && v) { run = v; i++; }
 		else if (!strcmp(argv[i], "--socket") && v) { sock = v; i++; }
+		else if (!strcmp(argv[i], "--maps") && v) { maps = v; i++; }
 		else { fprintf(stderr, "lx-core: unknown option %s\n", argv[i]); return 2; }
 	}
 	setvbuf(stderr, NULL, _IOLBF, 0);
+	mallopt(M_MMAP_THRESHOLD, 1 << 20);                           /* a freed screenshot goes back to the system, always */
 	for (int i = 0; i < MAX_CLIENTS; i++) s_client[i] = -1;
 	if (prof && load_profile(prof)) return 1;
 
@@ -141,18 +154,28 @@ int main(int argc, char **argv)
 	if (!headless) { logf_("built without a display: use --headless"); return 1; }
 #endif
 	if (display_init(be)) { logf_("no display (%s)", be->name); return 1; }
+	if (input_init(!headless, "/sd/config", maps, home)) { logf_("no input: %s", strerror(errno)); return 1; }
 	if (app_init(run, cg ? "/sys/fs/cgroup/sbc-apps" : NULL)) return 1;
 	if ((s_listen = listen_on(sock)) < 0) { logf_("%s: %s", sock, strerror(errno)); return 1; }
+#ifdef LX_KMS
+	if (audio_init(headless || !*g_profile.sound ? NULL : &audio_alsa)) return 1;
+#else
+	if (audio_init(NULL)) return 1;
+#endif
 	logf_("ready: %s, board %s", be->name, g_profile.board);
 
 	while (!s_quit) {
-		struct pollfd p[4 + 2 + MAX_CLIENTS]; int n = 0;
+		struct pollfd p[5 + 2 + MAX_CLIENTS + INPUT_MAX_FDS]; int n = 0;
 		n += display_pollfd(p + n);
-		p[n++] = (struct pollfd){ sfd, POLLIN, 0 }; p[n++] = (struct pollfd){ s_listen, POLLIN, 0 };
+		p[n++] = (struct pollfd){ sfd, POLLIN, 0 }; p[n++] = (struct pollfd){ s_listen, POLLIN, 0 }; n += audio_pollfd(p + n);
 		int a0 = n, an = app_pollfds(p + n), c0 = n += an;
 		for (int i = 0; i < MAX_CLIENTS; i++) p[n++] = (struct pollfd){ s_client[i], POLLIN, 0 };    /* -1 is ignored */
-		if (poll(p, n, app_tick()) < 0 && errno != EINTR) { logf_("poll: %s", strerror(errno)); break; }
+		int i0 = n; n += input_pollfds(p + n);
+		int t1 = app_tick(), t2 = input_tick();
+		if (poll(p, n, t1 < 0 ? t2 : t2 < 0 || t1 < t2 ? t1 : t2) < 0 && errno != EINTR) { logf_("poll: %s", strerror(errno)); break; }
 		if (p[0].revents) display_dispatch();
+		input_dispatch(p + i0, n - i0);
+		if (p[3].revents) { pid_t r = audio_recorded(); if (r > 0) s_job[1].pid = r; }
 		app_dispatch(p + a0, an);
 		if (p[1].revents) {
 			struct signalfd_siginfo si; bool chld = false;
@@ -170,6 +193,6 @@ int main(int argc, char **argv)
 		}
 	}
 	logf_("ending");
-	app_shutdown(); display_close(); unlink(sock);
+	app_shutdown(); audio_quit(); display_close(); unlink(sock);
 	return 0;
 }

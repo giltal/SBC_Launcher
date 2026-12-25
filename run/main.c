@@ -11,7 +11,7 @@
 atomic_bool g_exit;
 struct run_cfg g_cfg = { .drm = -1 };
 static papp_module_t *s_mod;
-static const papp_iface_hdr_t *const s_ifaces[] = { &g_if_sys.hdr, &g_if_mem.hdr, &g_if_fs.hdr, &g_if_thrd.hdr, &g_if_disp.hdr };
+static const papp_iface_hdr_t *const s_ifaces[] = { &g_if_sys.hdr, &g_if_mem.hdr, &g_if_fs.hdr, &g_if_thrd.hdr, &g_if_disp.hdr, &g_if_audi.hdr, &g_if_inpt.hdr };
 
 int core_send(const lx_msg_t *m, int fd) { return lx_send(LX_FD_SOCKET, m, fd, 0); }
 
@@ -93,8 +93,9 @@ int main(int argc, char **argv)
 	if (argc < 2) { fprintf(stderr, "lx-run: started by lx-core, not by hand\n"); return 2; }
 	lx_msg_t w; int fd;
 	if (lx_recv(LX_FD_SOCKET, &w, &fd, 0) != 1 || w.type != LX_WELCOME || w.welcome.version != LX_PROTO_VERSION) { fprintf(stderr, "lx-run: no lx-core of this version\n"); return 2; }
-	if (fd >= 0) close(fd);
-	g_cfg = (struct run_cfg){ w.welcome.width, w.welcome.height, w.welcome.refresh_hz, w.welcome.max_upscale, w.welcome.mem_limit, "", -1 };
+	if (fd < 0 || inpt_init(fd)) { fprintf(stderr, "lx-run: no input state\n"); return 2; }
+	close(fd);
+	g_cfg = (struct run_cfg){ w.welcome.width, w.welcome.height, w.welcome.refresh_hz, w.welcome.max_upscale, w.welcome.mem_limit, "", -1, w.welcome.audio_rate };
 	memcpy(g_cfg.board, w.welcome.board, sizeof g_cfg.board - 1);
 	if (fcntl(LX_FD_DRM, F_GETFD) >= 0) g_cfg.drm = LX_FD_DRM;
 	fcntl(LX_FD_SOCKET, F_SETFD, FD_CLOEXEC);

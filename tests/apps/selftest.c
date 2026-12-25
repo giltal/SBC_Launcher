@@ -4,6 +4,8 @@
  *   selftest relaunch   asks to be started again; the second run has no arguments
  *   selftest overflow   runs out of stack in a thread
  *   selftest eat        takes memory until it is stopped
+ *   selftest sound      stream rules: pause, clear, limits
+ *   selftest pads [ms]  after a while, what every player looks like; then waits for the exit request
  *   selftest pin        12 busy threads of each kind: where do they run? */
 #define _GNU_SOURCE
 #include "papp/papp.h"
@@ -104,6 +106,41 @@ static void cores(bool pin)
 		if (pin) { char l[80]; int n = 0; for (int i = 0; i < 16; i++) if (CPU_ISSET(i, &all)) n += snprintf(l + n, 80 - n, " %d", i); papp_log("kind %d ran on kernel cpus%s\n", kinds[k], l); }
 	}
 }
+static void sound(void)
+{
+	const papp_if_audi_t *A = papp_if_audi(); static int16_t z[48000]; papp_audio_stats_t t; papp_audio_stream_t *s, *m[10]; int n = 0;
+	papp_audio_cfg_t c = { .rate = 48000, .channels = 1, .format = PAPP_AUDIO_S16, .latency_ms = 200 };
+	CHECK(A->output_rate() == 48000 && (s = A->open(&c))); if (!s) return;
+	A->pause(s, true); papp_delay_ms(30);
+	CHECK(A->write(s, z, 48000, 0) == 9600 && A->write(s, z, 10, 30) == 0);          /* full: 200 ms */
+	A->stats(s, &t); uint64_t p0 = t.played_frames; CHECK(t.queued_frames == 9600 && t.capacity_frames == 9600 && !t.underruns); papp_delay_ms(50);
+	A->stats(s, &t); CHECK(t.played_frames == p0);                                    /* paused */
+	A->clear(s); A->stats(s, &t); CHECK(t.queued_frames == 0); papp_delay_ms(30); CHECK(A->write(s, z, 4800, 0) == 4800);
+	A->pause(s, false); papp_delay_ms(250); A->stats(s, &t); CHECK(t.played_frames == p0 + 4800 && t.queued_frames == 0 && t.underruns == 1);
+	int64_t t0 = papp_time_us(); CHECK(A->write(s, z, 24000, 2000) == 24000); int ms = (papp_time_us() - t0) / 1000; CHECK(ms > 240 && ms < 360);
+	A->close(s); while (n < 10 && (m[n] = A->open(&c))) n++;
+	CHECK(n == 8); while (n) A->close(m[--n]);
+	c.rate = 3999; CHECK(!A->open(&c)); c.rate = 48000; c.channels = 3; CHECK(!A->open(&c)); c.channels = 1; c.format = 7; CHECK(!A->open(&c)); CHECK(!A->open(NULL));
+}
+static void pads(int ms)
+{
+	const papp_if_inpt_t *I = papp_if_inpt();
+	papp_delay_ms(ms);
+	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) {
+		papp_gamepad_t g; papp_joystick_t j; papp_motion_t m;
+		if (!I->gamepad(i, &g)) { CHECK(!I->joystick(i, &j)); continue; }
+		CHECK(I->joystick(i, &j));
+		papp_log("P%d %s %04x:%04x buttons %05x L %d %d R %d %d T %u %u | kind %d axes %d of %d flags %x", i + 1, g.name, g.vid, g.pid, (unsigned)g.buttons, g.lx, g.ly, g.rx, g.ry, g.lt, g.rt, j.kind, j.naxes, j.nbuttons, j.flags);
+		if (I->motion(i, &m)) papp_log(" | accel %d %d %d gyro %d %d %d", m.accel[0], m.accel[1], m.accel[2], m.gyro[0], m.gyro[1], m.gyro[2]);
+		papp_log(" | rumble %d\n", I->rumble(i, 0x8000, 0x8000, 200));
+	}
+	papp_log("keyboard %d key A %d mods %x\n", I->keyboard(), I->key_down(4), I->modifiers());
+	papp_gamepad_t g; CHECK(!I->gamepad(-1, &g) && !I->gamepad(4, &g) && I->analog(0) == -1 && !I->force(0, 1));
+	while (!papp_exit_requested()) {
+		papp_input_event_t e; while (I->poll_event(&e)) papp_log("event %d device %d code %d mods %x\n", e.type, e.device, e.code, e.mods);
+		papp_delay_ms(5);
+	}
+}
 int main(int argc, char **argv)
 {
 	const char *m = argc > 1 ? argv[1] : ""; (void)want;
@@ -116,6 +153,8 @@ int main(int argc, char **argv)
 		papp_log("%d MB\n", i * 16);
 	}
 	if (!strcmp(m, "pin")) { cores(true); return bad; }
+	if (!strcmp(m, "sound")) { sound(); papp_log("sound: %d failed\n", bad); return bad; }
+	if (!strcmp(m, "pads")) { pads(argc > 2 ? atoi(argv[2]) : 300); return bad; }
 	draw(); files(); memory(); cores(false);
 	papp_log("selftest: %d failed\n", bad);
 	return bad;

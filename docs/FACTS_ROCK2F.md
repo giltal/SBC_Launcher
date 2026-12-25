@@ -274,3 +274,22 @@ memory-limit kill that the test asks for.
 
 The 46 ms include the hang cases, which wait 20 ms before they are killed. fps counts what the app presents, so the
 start (three free buffers) puts it slightly above 60. Core pinning: threads asked onto core 0 and 1 were seen only there.
+
+### Sound and input
+
+2026-12-25, same image. HDMI sound is `hw:rockchiphdmi0`: stereo, 32 to 48 kHz, S16/S24/S32. The codec is `hw:rk3528acodec`
+(8 to 192 kHz), not tried. `tests/board/run.sh`: 52 checks, 0 failed.
+
+    sound: hw:rockchiphdmi0, period 240, buffer 1440 frames
+    44100 Hz stereo S16: measured 44105.3 Hz (+0.01%), queued 4410/4410, underruns 0
+    PASS 8 busy programs on the board: the output broke off 0 times
+    PASS 1200 launches with crash, hang and leak, 0 wrong; launcher memory 11052 -> 11052 KB, descriptors 14 -> 14, 42 ms each
+
+8BitDo Ultimate 2C with its receiver: USB 2dc8:310a (301c "IDLE" while the pad is off). Its interface 0 is Xbox 360 style
+(ff/5d/01), but kernel 6.1's xpad does not know the number, so only a keyboard and a mouse appear until xpad is told:
+
+    lx-core: input: an Xbox style pad the kernel does not know, 2dc8:310a: given to xpad
+    lx-core: input: it is player 1, driver xpad
+
+Checked with devices made by uinput: Xbox pad with rumble, DualShock with motion sensors, keyboard, mouse, unplugging.
+The kernel log of the first slice, searched for errors from boot on: only the memory-limit kill.

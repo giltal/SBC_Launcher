@@ -126,9 +126,9 @@ int app_start(int argc, char **argv)
 	if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) || pipe2(lp, O_CLOEXEC)) goto fail;
 	drm = display_app_fd();
 	lx_msg_t w = { .type = LX_WELCOME, .welcome = { .version = LX_PROTO_VERSION, .width = g_disp_w, .height = g_disp_h, .refresh_hz = g_disp_hz,
-		.max_upscale = g_profile.max_upscale, .mem_limit = g_profile.app_mem_mb * 1048576ull } };
+		.max_upscale = g_profile.max_upscale, .mem_limit = g_profile.app_mem_mb * 1048576ull, .audio_rate = AUDIO_RATE } };
 	memcpy(w.welcome.board, g_profile.board, sizeof w.welcome.board);
-	if (lx_send(sv[0], &w, -1, 0)) goto fail;
+	if (lx_send(sv[0], &w, input_shm(), 0)) goto fail;
 	pid_t me = getpid();
 	s_pid = fork();
 	if (s_pid < 0) { s_pid = 0; goto fail; }
@@ -155,6 +155,7 @@ int app_freeze(bool on)
 	if (!s_pid) return -ESRCH;
 	if (s_cg_root ? wr(s_cg, "cgroup.freeze", on ? "1" : "0") : kill(s_pid, on ? SIGSTOP : SIGCONT)) return -errno;
 	s_frozen = on;
+	audio_hold(on); input_focus(!on);
 	return 0;
 }
 
@@ -209,6 +210,11 @@ static void message(lx_msg_t *m, int *fd)
 		s_res.exited = true; s_res.code = m->exit.code;
 		if (!s_deadline) s_deadline = now_us() + KILL_AFTER_EXIT_MS * 1000LL;
 		break;
+	case LX_AUDIO_OPEN:
+		if (*fd < 0 || audio_open(m->audio.id, m->audio.rate, m->audio.frames, *fd)) refuse("bad sound stream");
+		break;
+	case LX_AUDIO_CLOSE: audio_close(m->audio.id); break;
+	case LX_RUMBLE: input_rumble(m->rumble.player & 3, m->rumble.strong, m->rumble.weak, m->rumble.ms); break;
 	default: refuse("unknown message");
 	}
 }
@@ -257,6 +263,7 @@ static void finish(void)
 	if (s_cg_root) { s_res.oom = rd_key(s_cg, "memory.events", "oom_kill") > 0; if (rmdir(s_cg)) logf_("%s: %s", s_cg, strerror(errno)); }
 	if (WIFSIGNALED(s_status)) s_res.signal = WTERMSIG(s_status);
 	else if (!s_res.exited) s_res.code = WEXITSTATUS(s_status);
+	audio_close_all(); audio_hold(false); input_app_ended();
 	s_res.running = false;
 	s_res.frames = g_frames - s_frames0; s_res.run_ms = (now_us() - s_start) / 1000;
 	s_pid = 0; s_deadline = 0;
