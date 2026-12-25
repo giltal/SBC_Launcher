@@ -3,7 +3,7 @@
 Generated from the architecture document. A phase is done when its gate passes, not when its code
 exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
 
-**Current phase: 0. Started: yes.** S0 and S1 passed on 2026-12-25. Next: S2.
+**Current phase: 0. Started: yes.** S0 to S2 passed on 2026-12-25. Next: S3.
 
 ## Phase 0: prove the board
 
@@ -15,7 +15,7 @@ Small throwaway programs. No product code.
 
 - [x] **S0** boot: our Buildroot `dev` image reaches a shell with HDMI on. A ready-made Armbian card serves only as the reference when something fails
 - [x] **S1** GPU: lima loads, `glmark2-es2-drm` runs, planes listed
-- [ ] **S2** frame path: one process draws on GBM without display rights, another shows it
+- [x] **S2** frame path: one process draws on GBM without display rights, another shows it
 - [ ] **S3** planes: 640x480 scaled, alpha menu on top, app frozen beneath
 - [ ] **S4** loader: the prototype on real arm64
 - [ ] **S5** OpenGL 2.1: the same fixed-function scene through Mesa and through gl4es
@@ -23,7 +23,7 @@ Small throwaway programs. No product code.
 ### Gate
 
 - [ ] `FACTS_ROCK2F.md` holds real output for each spike
-- [ ] S2 runs 10 minutes at 60 Hz with no tearing and no kernel error
+- [x] S2 runs 10 minutes at 60 Hz with no tearing and no kernel error
 - [ ] Idle memory measured on the 1 GB board
 - [ ] Boot time recorded per stage from the serial log, before any tuning
 - [ ] GL 2.1 provider chosen from numbers

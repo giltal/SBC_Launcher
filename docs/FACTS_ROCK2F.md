@@ -3,7 +3,7 @@
 Only output from the real board counts here. For each item: the exact command, the raw output, a
 one-line conclusion, the date and the image it ran on.
 
-S0 and S1 are measured; S2 to S5 are not. What the design assumes from documentation and source code is in the
+S0 to S2 are measured; S3 to S5 are not. What the design assumes from documentation and source code is in the
 "ROCK 2F" section of `architecture.html`.
 
 ## S0 boot: per-stage times, kernel, U-Boot, Mesa, idle memory
@@ -121,6 +121,27 @@ All have `SCALE_RATE` 8, alpha and pixel blend mode. `dmesg`:
 
 The design puts menus on Esmart1. S3 must try Esmart2 (the kernel calls it a cursor) and Cluster0 instead.
 ## S2 frame path: unprivileged process draws, another shows it
+
+2026-12-25, same image, card and TV as S0. Programs: `spikes/s2_frame_path`.
+
+**It works: `draw`, running as nobody, draws 640x480 RGB565 with the GPU; `show` alone controls the display and scales
+the frames to 1440x1080 on Esmart0. 10 minutes at 60 Hz without a missed or unfinished frame.** `./show 600 1 25 0`:
+
+    draw: uid 65534, become master: Permission denied, switch display off: Permission denied
+    draw: Mali450, fences to pass on: yes, using explicit
+    show: buffer 0: 640x480 RG16 stride 1280 modifier 0
+    show: 1920x1080 60 Hz, 640x480 scaled to 1440x1080 by plane 57
+    RESULT 600.0 s, 35998 shown (60.00 per s), first second missed 0, later missed 0, wrong corners 0, out of order 0, failed commits 0, fences 35999
+    RESULT frame time 16.615 to 16.731 ms, CPU show 1.8 %, draw 8.2 %, memory show 1860 KB, draw 19956 KB
+
+`dmesg` stayed empty, 47 to 48 degrees C, no memory lost. Seen by the owner on the TV: straight bar, smooth, right colours, no flicker.
+
+"Wrong corners" counts frames whose number was not in all four corners at the moment they appeared. The check works:
+with every 50th frame spoiled on purpose it counted 7 in 361.
+
+- **Fences:** with too much work for 60 fps, explicit and implicit fences both gave late frames, never unfinished ones.
+- **GBM uses four buffers** here, not the three of the design: 2.4 MB instead of 1.8 MB.
+- The app needs read and write access to `card0` and lima's render node. `show` must be the display master before it starts.
 ## S3 planes: scaling, menu overlay, frozen app
 ## S4 loader on real arm64
 ## S5 OpenGL 2.1: Mesa against gl4es
