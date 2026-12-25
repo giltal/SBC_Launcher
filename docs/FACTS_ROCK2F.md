@@ -3,7 +3,7 @@
 Only output from the real board counts here. For each item: the exact command, the raw output, a
 one-line conclusion, the date and the image it ran on.
 
-S0 is measured; S1 to S5 are not. What the design assumes from documentation and source code is in the
+S0 and S1 are measured; S2 to S5 are not. What the design assumes from documentation and source code is in the
 "ROCK 2F" section of `architecture.html`.
 
 ## S0 boot: per-stage times, kernel, U-Boot, Mesa, idle memory
@@ -38,6 +38,88 @@ Another card (manfid 0x000011, oemid 0x1111, empty name) stopped answering on th
 
 **Seen, not fixed.** `rtl_nic/rtl8153b-2.fw` is missing; the adapter works without it. wlan0 exists; no connection tried.
 ## S1 GPU: lima, glmark2 with GPU clock, planes with formats and scaling limits
+
+2026-12-25, same image, card and TV as S0.
+
+**lima draws on the Mali-450, at 60 fps in 1080p for simple scenes, with no GPU error in the kernel log.** On the TV,
+limited by its 60 Hz, `glmark2-es2-drm -b texture:duration=6 -b shading:duration=6:shading=phong
+-b desktop:duration=6:effect=shadow -b jellyfish:duration=6`:
+
+    [texture] duration=6: FPS: 60 FrameTime: 16.687 ms
+    [shading] duration=6:shading=phong: FPS: 60 FrameTime: 16.695 ms
+    [desktop] duration=6:effect=shadow: FPS: 60 FrameTime: 16.669 ms
+    [jellyfish] duration=6: FPS: 48 FrameTime: 21.222 ms
+
+Not limited, `glmark2-es2-drm --off-screen -s 800x600 -b :duration=2` (the DRM build ignores `-s`: this is 1920x1080):
+
+    GL_RENDERER:    Mali450
+    GL_VERSION:     OpenGL ES 2.0 Mesa 26.2.8
+    Surface Size:   1920x1080 fullscreen
+    [build] use-vbo=false: FPS: 123 FrameTime: 8.130 ms
+    [build] use-vbo=true: FPS: 128 FrameTime: 7.847 ms
+    [texture] texture-filter=nearest: FPS: 93 FrameTime: 10.788 ms
+    [texture] texture-filter=linear: FPS: 97 FrameTime: 10.361 ms
+    [texture] texture-filter=mipmap: FPS: 93 FrameTime: 10.773 ms
+    [shading] shading=gouraud: FPS: 105 FrameTime: 9.594 ms
+    [shading] shading=blinn-phong-inf: FPS: 86 FrameTime: 11.643 ms
+    [shading] shading=phong: FPS: 57 FrameTime: 17.664 ms
+    [shading] shading=cel: FPS: 45 FrameTime: 22.323 ms
+    [bump] bump-render=high-poly: FPS: 48 FrameTime: 21.200 ms
+    [bump] bump-render=normals: FPS: 92 FrameTime: 10.884 ms
+    [bump] bump-render=height: FPS: 76 FrameTime: 13.209 ms
+    [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: FPS: 21 FrameTime: 47.788 ms
+    [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: FPS: 6 FrameTime: 171.340 ms
+    [pulsar] light=false:quads=5:texture=false: FPS: 124 FrameTime: 8.072 ms
+    [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: FPS: 14 FrameTime: 72.905 ms
+    [desktop] effect=shadow:windows=4: FPS: 55 FrameTime: 18.379 ms
+    [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 53 FrameTime: 18.965 ms
+    [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: FPS: 55 FrameTime: 18.350 ms
+    [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 64 FrameTime: 15.692 ms
+    [ideas] speed=duration: FPS: 49 FrameTime: 20.659 ms
+    [jellyfish] <default>: FPS: 34 FrameTime: 29.596 ms
+    Error: SceneTerrain requires Vertex Texture Fetch support, but GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS is 0
+    [terrain] <default>: Unsupported
+    [shadow] <default>: FPS: 38 FrameTime: 26.533 ms
+    [refract] <default>: FPS: 8 FrameTime: 126.460 ms
+    [conditionals] fragment-steps=0:vertex-steps=0: FPS: 89 FrameTime: 11.236 ms
+    [conditionals] fragment-steps=5:vertex-steps=0: FPS: 50 FrameTime: 20.340 ms
+    [conditionals] fragment-steps=0:vertex-steps=5: FPS: 93 FrameTime: 10.835 ms
+    [function] fragment-complexity=low:fragment-steps=5: FPS: 63 FrameTime: 15.874 ms
+    [function] fragment-complexity=medium:fragment-steps=5: FPS: 40 FrameTime: 25.102 ms
+    [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 64 FrameTime: 15.712 ms
+    [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: FPS: 63 FrameTime: 16.057 ms
+    [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: FPS: 37 FrameTime: 27.212 ms
+    glmark2 Score: 63
+
+43 to 49 degrees C, memory clock 1056 MHz throughout.
+
+**The GPU runs at 498 MHz, not 800.** Under load:
+
+    devfreq/ff700000.gpu/cur_freq   800000000
+    clk/aclk_gpu_mali/clk_rate      498000000
+    clk/scmi_clk_gpu/clk_rate       300000000   (enable count 0)
+
+In the vendor `rk3528.dtsi` both lima clocks are `ACLK_GPU_MALI`; nothing switches to the fast clock, so devfreq
+reports a rate that is never reached. The published 399 was at 800x600: 1080p has 4.3 times the pixels. Leave
+the clock alone until the Phase 2 stress test (known freeze risk).
+
+**No vertex texture fetch** (`GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS is 0`): ES 2.0 apps must not use it.
+
+**Planes: three can reach HDMI, not the four the design lists, and Esmart1 is not one of them.** `modetest -M rockchip -p`:
+
+| id | Name | Type | CRTC mask | zpos | Max output | Plain RGB565 (RG16) |
+|---|---|---|---|---|---|---|
+| 57 | Esmart0-win0 | primary | 1 | 0-5 | 4096 | yes |
+| 73 | Esmart2-win0 | cursor | 1 | 0-5 | 2048 wide | yes |
+| 99 | Esmart3-win0 | overlay | 0, unusable | 0-5 | 2048 wide | yes |
+| 115 | Cluster0-win0 | overlay | 1 | 0-5 | 4096 | listed; not shown yet |
+
+All have `SCALE_RATE` 8, alpha and pixel blend mode. `dmesg`:
+
+    [drm] failed to init overlay plane Esmart1-win0
+    [drm] Esmart3-win0(possible_vp_mask = 0x00000002) has no possible crtcs
+
+The design puts menus on Esmart1. S3 must try Esmart2 (the kernel calls it a cursor) and Cluster0 instead.
 ## S2 frame path: unprivileged process draws, another shows it
 ## S3 planes: scaling, menu overlay, frozen app
 ## S4 loader on real arm64
