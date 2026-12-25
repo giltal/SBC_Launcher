@@ -61,7 +61,7 @@ static bool own_busy(const fb_t *b)
 static int own_alloc(int k, uint32_t w, uint32_t h)
 {
 	for (int i = 0; i < 2; i++) {
-		own[k][i] = (fb_t){ .w = w, .h = h, .format = k == UI_MENU ? AR24 : XR24 };
+		own[k][i] = (fb_t){ .w = w, .h = h, .format = k == UI_MENU && !native ? AR24 : XR24 };
 		if (be->alloc(&own[k][i])) return -1;
 		stale[k][i] = (rect_t){ 0, 0, UI_W, UI_H };
 	}
@@ -82,10 +82,11 @@ int display_init(const backend_t *b)
 		if (own_alloc(UI_HOME, g_disp_w, g_disp_h)) return -1;
 		display_home();
 	}
-	if (!native && be->has_menu() && own_alloc(UI_MENU, UI_W, UI_H)) return -1;
+	/* without a second plane there is no HOME menu, but what an app asks for is still shown: in place of its picture */
+	if (native ? own_alloc(UI_MENU, g_disp_w, g_disp_h) : be->has_menu() && own_alloc(UI_MENU, UI_W, UI_H)) return -1;
 	return pend.b ? 0 : -1;
 }
-bool display_has_menu(void) { return own[UI_MENU][0].map != NULL; }
+bool display_has_menu(void) { return !native && own[UI_MENU][0].map != NULL; }
 
 /* May a new picture be drawn now? For home: not once an app has shown its first */
 bool display_ui_ready(int k)
@@ -103,7 +104,8 @@ void display_ui_frame(int k, const uint32_t *px, rect_t d)
 	d = stale[k][i]; stale[k][i] = (rect_t){0};
 	if (native) for (uint32_t y = 0; y < b->h; y++) {
 		uint32_t *o = (uint32_t *)(b->map + y * b->stride); const uint32_t *s = px + (size_t)(y * UI_H / b->h) * UI_W;
-		for (uint32_t x = 0; x < b->w; x++) o[x] = s[x * UI_W / b->w];
+		if (k == UI_HOME) for (uint32_t x = 0; x < b->w; x++) o[x] = s[x * UI_W / b->w];
+		else for (uint32_t x = 0; x < b->w; x++) { uint32_t c = s[x * UI_W / b->w], a = c >> 24; o[x] = ((c & 0xFF00FF) * a >> 8 & 0xFF00FF) | ((c & 0xFF00) * a >> 8 & 0xFF00); }
 	} else for (int y = d.y; y < d.y + d.h; y++) {
 		uint32_t *o = (uint32_t *)(b->map + (size_t)y * b->stride) + d.x; const uint32_t *s = px + (size_t)y * UI_W + d.x;
 		if (k == UI_HOME) { memcpy(o, s, d.w * 4); continue; }
@@ -114,7 +116,7 @@ void display_ui_frame(int k, const uint32_t *px, rect_t d)
 		}
 	}
 	newest[k] = i;
-	if (k == UI_HOME) queue(b, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1); else { over_want = b; kick(); }
+	if (k == UI_HOME || native) queue(b, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1); else { over_want = b; kick(); }
 }
 void display_menu_off(void) { over_want = NULL; kick(); }
 
@@ -185,6 +187,14 @@ void display_present(fb_t *b, int w, int h, int scale, int interval, int fence)
 	queue(b, r, fence);
 }
 
+void display_next_app(void)
+{
+	for (fb_t *b = all; b; b = b->next) b->dropped = true;
+	while (waiting) unqueue(waiting - 1);
+	over_want = NULL;
+	kick();
+	sweep();
+}
 void display_home(void)
 {
 	for (fb_t *b = all; b; b = b->next) b->dropped = true;
@@ -215,7 +225,7 @@ fb_t *display_find(uint32_t id)
 int display_app_buffers(void) { int n = 0; for (fb_t *b = all; b; b = b->next) n++; return n; }
 void display_drop(fb_t *b) { b->dropped = true; sweep(); }
 
-bool display_app_visible(void) { return cur.b && cur.b->from_app; }
+bool display_app_visible(void) { return cur.b && cur.b->from_app && !cur.b->dropped; }
 int  display_app_fd(void) { return be->app_fd(); }
 int  display_pollfd(struct pollfd *p) { *p = (struct pollfd){ be->fd(), POLLIN, 0 }; return 1; }
 void display_dispatch(void) { be->dispatch(); }

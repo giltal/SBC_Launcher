@@ -187,6 +187,7 @@ static int listen_on(const char *path)
 	return r ? -1 : fd;
 }
 
+const char *g_sd = "/sd";
 int main(int argc, char **argv)
 {
 	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL };
@@ -200,7 +201,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--socket") && v) { sock = v; i++; }
 		else if (!strcmp(argv[i], "--maps") && v) { maps = v; i++; }
 		else if (!strcmp(argv[i], "--home-text") && v) { up.text = v; i++; }
-		else if (!strcmp(argv[i], "--sd") && v) { up.sd = v; i++; }
+		else if (!strcmp(argv[i], "--sd") && v) { up.sd = g_sd = v; i++; }
 		else if (!strcmp(argv[i], "--data") && v) { up.data = v; i++; }
 		else if (!strcmp(argv[i], "--scan") && v) { up.scan = v; i++; }
 		else if (!strcmp(argv[i], "--log") && v) { s_log = v; i++; }

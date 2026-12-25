@@ -105,6 +105,12 @@ static int core_open(void)
 	if (connect(fd, (void *)&a, sizeof a)) { close(fd); return -1; }
 	return fd;
 }
+static void feed_open(void)                                             /* returns once lx-core has taken us in: nothing after that is missed */
+{
+	char m[8];
+	if (s_feed >= 0 || (s_feed = core_open()) < 0) return;
+	if (send(s_feed, "log", 4, MSG_NOSIGNAL) != 4 || recv(s_feed, m, sizeof m, 0) != 1) { close(s_feed); s_feed = -1; }
+}
 /* words separated by NUL, n bytes -> 0 and the answer, or -1 and why */
 static int core_ask(const char *w, size_t n, char *out, size_t cap)
 {
@@ -352,6 +358,7 @@ static void request(req_t *q, const uint8_t *p, size_t n)
 		char w[4 + 8192]; memcpy(w, "run", 4);
 		if (n > 8000) { err(q, "too many arguments"); break; }
 		memcpy(w + 4, p, n); size_t k = n + 4; if (w[k - 1]) w[k++] = 0;
+		feed_open();                                    /* lx-core may have started a moment ago */
 		if (core_ask(w, k, a, sizeof a)) err(q, "%s", a); else ok_s(q, "started");
 		break; }
 	case STOP: if (core(a, sizeof a, "stop %u", n >= 4 ? rd32(p) : 2000)) err(q, "%s", a); else ok_s(q, "stopping"); break;
@@ -481,7 +488,7 @@ int main(int argc, char **argv)
 	for (;;) {
 		int64_t t = now_ms(), next = t + 60000;
 		if (s_feed < 0 && t >= retry) {                             /* also after lx-core was restarted */
-			if ((s_feed = core_open()) >= 0) send(s_feed, "log", 4, MSG_NOSIGNAL);
+			feed_open();
 			retry = t + 1000;
 		}
 		if (s_feed < 0) next = retry;

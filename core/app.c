@@ -13,6 +13,7 @@
 
 enum { APP_UID = 65534, APP_GID = 65534, KILL_AFTER_EXIT_MS = 1000 };
 #define EXIT_RELAUNCH 0x52454C41                 /* PAPP_EXIT_RELAUNCH */
+#define EXIT_OPEN 0x4F50454E                     /* PAPP_EXIT_OPEN_APP */
 
 static const char *s_run, *s_cg_root;            /* s_cg_root: our control group for apps, or NULL */
 static char s_cg[160];                           /* the running app's */
@@ -25,6 +26,7 @@ static app_result_t s_res;
 static char s_line[512]; static size_t s_len;
 static char *s_path;                             /* for RELAUNCH */
 static unsigned s_launches;
+static char *s_next, *s_next_arg, *s_back, *s_back_arg; static bool s_back_new;     /* UI open_app: what to run next, and what to come back to */
 
 static int wr(const char *dir, const char *file, const char *text)
 {
@@ -127,7 +129,7 @@ int app_start(int argc, char **argv)
 	drm = display_app_fd();
 	lx_msg_t w = { .type = LX_WELCOME, .welcome = { .version = LX_PROTO_VERSION, .width = g_disp_w, .height = g_disp_h, .refresh_hz = g_disp_hz,
 		.max_upscale = g_profile.max_upscale, .mem_limit = g_profile.app_mem_mb * 1048576ull, .audio_rate = AUDIO_RATE } };
-	memcpy(w.welcome.board, g_profile.board, sizeof w.welcome.board);
+	memcpy(w.welcome.board, g_profile.board, sizeof w.welcome.board); snprintf(w.welcome.sd, sizeof w.welcome.sd, "%s", g_sd);
 	if (lx_send(sv[0], &w, input_shm(), 0)) goto fail;
 	pid_t me = getpid();
 	s_pid = fork();
@@ -159,7 +161,7 @@ int app_freeze(bool on)
 	if (!s_pid) return -ESRCH;
 	if (s_cg_root ? wr(s_cg, "cgroup.freeze", on ? "1" : "0") : kill(s_pid, on ? SIGSTOP : SIGCONT)) return -errno;
 	s_frozen = on;
-	audio_hold(on); input_focus(!on);
+	audio_hold(on); input_focus(!on && !ui_asking());
 	return 0;
 }
 
@@ -177,6 +179,20 @@ void app_buffer_released(uint32_t id, int64_t shown)
 {
 	lx_msg_t m = { .type = LX_RELEASED, .released = { .id = id, .shown_us = shown } };
 	if (s_sock >= 0) lx_send(s_sock, &m, -1, MSG_DONTWAIT);     /* full = it reads nothing: its own loss */
+}
+
+void app_answer(int what, int index)
+{
+	lx_msg_t m = { .type = LX_ANSWER, .answer = { what, index } };
+	if (s_sock >= 0) lx_send(s_sock, &m, -1, MSG_DONTWAIT);
+}
+static void set(char **p, const char *v) { char *n = v ? strdup(v) : NULL; free(*p); *p = n; }
+int app_open(const char *path, const char *arg, const char *back)
+{
+	if (!s_pid || s_next) return PAPP_E_LIMIT;
+	set(&s_next, path); set(&s_next_arg, arg);
+	if (back && !s_back) { set(&s_back, s_path); set(&s_back_arg, back); s_back_new = true; }        /* only the first of a chain is kept */
+	return s_next ? PAPP_E_OK : PAPP_E_NOMEM;
 }
 
 static void refuse(const char *what)
@@ -219,6 +235,8 @@ static void message(lx_msg_t *m, int *fd)
 		break;
 	case LX_AUDIO_CLOSE: audio_close(m->audio.id); break;
 	case LX_RUMBLE: input_rumble(m->rumble.player & 3, m->rumble.strong, m->rumble.weak, m->rumble.ms); break;
+	case LX_ASK: if (*fd < 0 || !ui_ask(*fd)) refuse("a question it cannot ask"); break;
+	case LX_ASK_DONE: ui_ask_done(m->done.loading); break;
 	default: refuse("unknown message");
 	}
 }
@@ -272,7 +290,24 @@ static void finish(void)
 	s_res.frames = g_frames - s_frames0; s_res.run_ms = (now_us() - s_start) / 1000;
 	s_pid = 0; s_deadline = 0;
 	app_result_t r = s_res;
-	if (r.exited && !r.signal && !r.forced && r.code == EXIT_RELAUNCH && s_path && app_start(1, &s_path) == 0) { logf_("app starts again, as it asked"); display_home(); return; }
+	bool own_end = r.exited && !r.signal && !r.forced && !r.oom;
+	if (s_back_new && !(own_end && r.code == EXIT_OPEN)) set(&s_back, NULL);       /* asked, but then it ended in another way */
+	s_back_new = false;
+	if (r.code == EXIT_RELAUNCH) set(&s_next, NULL);
+	if (own_end && r.code == EXIT_RELAUNCH && s_path && app_start(1, &s_path) == 0) { logf_("app starts again, as it asked"); display_next_app(); return; }
+	if (own_end && r.code == EXIT_OPEN && s_next) {
+		char *v[2] = { s_next, s_next_arg }; int e = app_start(*s_next_arg ? 2 : 1, v);
+		logf_("app hands over to %s%s%s", s_next, e ? ": " : "", e ? strerror(-e) : "");
+		set(&s_next, NULL);
+		if (!e) { display_next_app(); return; }
+		r.code = 0; r.failed = true; snprintf(r.why, sizeof r.why, "The app it wanted to open cannot start: %s", strerror(-e));
+	}
+	if (s_back && ((own_end && r.code == 0) || r.failed)) {
+		char *v[2] = { s_back, s_back_arg }; s_back = NULL;
+		bool ok = app_start(2, v) == 0; free(v[0]);
+		if (ok) { logf_("back to the app before: %s", s_path); display_next_app(); return; }
+	}
+	set(&s_next, NULL); set(&s_back, NULL);
 	display_home();
 	ctl_app_ended(s_path, &r);
 }

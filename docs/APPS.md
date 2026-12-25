@@ -51,8 +51,9 @@ PINs lock everybody out for a minute, then longer each time.
 
 `papp_build.py` on each of the 57 P4 apps, source unchanged, 2026-12-25: **41 build and pass the checker**. That they
 build does not say that they run: the ones in the tests do, and
-clock, calc, files and fast_bench were tried on the ROCK 2F. The emulators and OpenTyrian started and left again: no
-games were on the card.
+clock, calc, files and fast_bench were tried on the ROCK 2F. NES, Game Boy
+and Master System play a small game made by `tests/tiny_roms.py`, on the board too. 13 more emulators open their file picker there and
+have not played a game: a78, a800, col, gbc, genesis, gg, gw, lynx, neogeo, ngp, pce, snes, spectrum. OpenTyrian started and left again.
 
 | Not yet | Because |
 |---|---|

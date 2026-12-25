@@ -56,7 +56,8 @@ int   display_app_buffers(void);
 void  display_drop(fb_t *b);                 /* freed once it is off the screen */
 void  display_present(fb_t *b, int w, int h, int scale, int interval, int fence);     /* takes fence */
 void  display_home(void);                    /* the launcher's own picture; drops every app buffer */
-bool  display_app_visible(void);
+void  display_next_app(void);                /* drops them too, but the last picture stays until the next app has one */
+bool  display_app_visible(void);             /* a picture of the app that runs now */
 enum { UI_W = 1280, UI_H = 720, UI_HOME = 0, UI_MENU = 1 };
 bool  display_has_menu(void);
 bool  display_ui_ready(int which);           /* may ui.c show a new picture now? display_flipped() may change it */
@@ -81,6 +82,8 @@ int  app_start(int argc, char **argv);       /* 0, or -errno */
 bool app_running(void);
 void app_stop(int grace_ms);
 int  app_freeze(bool on);
+void app_answer(int what, int index);        /* to what the app asked: ui_ask() */
+int  app_open(const char *path, const char *arg, const char *back);     /* run this once the app ends with PAPP_EXIT_OPEN_APP. back: then the app again, with this argument; or NULL */
 bool app_frozen(void);
 bool app_stopping(void);
 void app_buffer_released(uint32_t id, int64_t shown_us);
@@ -137,6 +140,10 @@ void input_status(char *b, size_t n);
 /* -- ui.c: home, settings and the HOME menu, with LVGL -- */
 typedef struct { const char *sd, *data, *scan, *text; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address */
 extern const input_ui_t ui_input;
+extern const char *g_sd;                     /* the card */
+bool ui_ask(int fd);                         /* the app wants a list, menu, message or volume shown: lx_ask_t. false = nonsense */
+bool ui_asking(void);                        /* it has not said that it is done: the input is ours */
+void ui_ask_done(bool loading);
 int  ui_init(const ui_paths_t *p);
 int  ui_tick(void);                          /* draws; ms until it wants to be called again, -1 = never */
 int  ui_pollfd(struct pollfd *p);

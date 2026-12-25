@@ -52,9 +52,13 @@ if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
   if [ -f $B/apps/doom.wad ] && unshare -rm true 2>/dev/null; then
     SD=$PWD/$B/sd; mkdir -p $SD/roms/doom $SD/saves/doom; cp $B/apps/doom.wad $SD/roms/doom/
   else echo "SKIP Doom and DevLink: no doom1.wad in the P4 repository, or unshare is not allowed here"; fi
+  EMU=
+  if unshare -rm true 2>/dev/null; then                    # the console emulators, with small games of our own
+    for t in nes gb sms; do (PAPP_CC=gcc PAPP_OUT=$PWD/$B/emu python3 sdk/tools/papp_build.py "$P4/apps/$t/build.py" > $B/emu-$t.log 2>&1 || { tail -5 $B/emu-$t.log; touch $B/emu-$t.failed; }) & done; wait; EMU="nes gb sms"
+  else echo "SKIP console emulators: unshare is not allowed here"; fi
   # each part has a launcher of its own, so they can run side by side
-  for t in apps screen sound input life ui ${SD:+doom devlink}; do o=; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; [ $t != ui ] || { T=tests/ui.py; X=; }; [ $t != doom ] || o="--sd $SD"; (python3 $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/apps" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
-  for t in apps screen sound input life ui ${SD:+doom devlink}; do cat $B/$t.log; done
+  for t in apps screen sound input life ui picker others ${SD:+doom devlink} $EMU; do o=; A=apps; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; case $t in ui) T=tests/ui.py; X=;; picker|others) T=tests/ui_ask.py; X="--part $t";; nes|gb|sms) T=tests/emulators.py; X="--part $t"; A=emu;; esac; [ $t != doom ] || o="--sd $SD"; (python3 $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/$A" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
+  for t in apps screen sound input life ui picker others ${SD:+doom devlink} $EMU; do cat $B/$t.log; done
   if ls $B/*.failed >/dev/null 2>&1; then echo "FAIL launcher"; exit 1; fi
   echo "PASS launcher and DevLink: P4 apps under lx-core, headless"
 else echo "SKIP launcher: cmake or the P4 repository missing"; fi

@@ -45,6 +45,12 @@
 | 2026-12-25 | Buttons that are held when an app starts are not for the app, until let go | The A that starts a game would be its first shot |
 | 2026-12-25 | The launcher's settings are in `/data/launcher.conf`, not on the card | They are there before the card is, and stay with the board |
 | 2026-12-25 | The keyboard on the screen shows when the screen was opened with a pad, also if a real keyboard is there | Receivers of wireless pads say they are keyboards (8BitDo) |
+| 2026-12-25 | lx-run reads the folders and decides what is in a list (UI v6); lx-core only draws it and says what was chosen | The app's own rights apply to what it can list, a slow card cannot hold up the launcher, and lx-core never reads names from the card |
+| 2026-12-25 | A list reaches lx-core as a memory file it copies before use | An app cannot change it while it is read |
+| 2026-12-25 | Zipped games: lx-run puts its own `fopen` and `stat` in front of the C library's and unpacks into memory | The P4 does the same; the emulators open the path they were given. zlib is loaded only then, so its names cannot clash with an app's |
+| 2026-12-25 | The picker makes the folder for saves (`save_dir`) when a file is chosen | On the P4 it is on every card; the NES emulator ends with a crash if it is missing |
+| 2026-12-25 | An app opened by another returns to it if it ends with code 0 or cannot start, otherwise to the home screen | As on the P4 |
+| 2026-12-25 | The tests make their own small games for NES, Game Boy and Master System | No games may be in the repository, and none are needed to test |
 
 ## Proposed changes to interfaces shared with the P4
 

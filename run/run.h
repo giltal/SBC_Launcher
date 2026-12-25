@@ -16,15 +16,19 @@ extern const papp_if_thrd_t g_if_thrd;
 extern const papp_if_disp_t g_if_disp;
 extern const papp_if_audi_t g_if_audi;
 extern const papp_if_inpt_t g_if_inpt;
+extern const papp_if_ui_t   g_if_ui;
 
 extern atomic_bool g_exit;                   /* the app is asked to end */
-extern struct run_cfg { uint16_t w, h, hz, max_up; uint64_t mem_limit; char board[32]; int drm; uint32_t audio_rate; } g_cfg;
+extern struct run_cfg { uint16_t w, h, hz, max_up; uint64_t mem_limit; char board[32]; int drm; uint32_t audio_rate; char sd[96]; } g_cfg;
 
 int  core_send(const lx_msg_t *m, int fd);
 void disp_released(uint32_t id);             /* from the socket thread */
 void disp_wake(void);                        /* g_exit has changed */
 void thrd_init(void);
 int  inpt_init(int fd);
+void ui_answer(const lx_msg_t *m);           /* from the socket thread; NULL = g_exit has changed */
+bool ext_in(const char *list, const char *ext);     /* ".nes" in ".nes,.fds" */
+bool zip_ext(const char *zip, const char *exts, char ext[16]);     /* of the first file in it the list names */
 int  cpu_scan(const char *root, papp_cpu_info_t *out, int kernel_cpu[PAPP_MAX_CPUS]);
 
 static inline struct timespec deadline(uint32_t ms)

@@ -362,3 +362,18 @@ the emulator, but was not on the board yet, so the start-up time from power is n
 - P4 apps tried for 1.6 s each, 43 of them: Calculator, Clock, Doom, EPUB Reader, Files, NetSurf, Speedtest and the test programs run. The
   console emulators end at once with exit code 0: they need the file picker (UI v6) or ROMs. Player, camera, network and Bluetooth tests
   say which interface is missing.
+
+## Phase 3: file picker and console emulators
+
+2026-12-25, same board, programs run from memory as above. Games: `tests/tiny_roms.py`, 24 to 32 KB each; they are not a measure for real games.
+
+| What | NES | Game Boy | Master System |
+|---|---|---|---|
+| tile to file picker | 0.07 s | 0.07 s | 0.08 s |
+| pictures per second in the game | 59.9 | 59.9 | 59.9 |
+| CPU of the emulator, `top` | 1 % | 0 % | 2 % |
+| save, leave, Resume, play on | works | works | works |
+| Quit from the HOME menu | ends itself | ended by force after 2 s | ended by force after 2 s |
+
+- Start of lx-core with the new screens, disk cache emptied: 0.20, 0.19, 0.21 s to the first picture, 0.06 s more until the 24 apps of the card are shown
+- `tests/board/run.sh`: 89 PASS, 0 failed.
