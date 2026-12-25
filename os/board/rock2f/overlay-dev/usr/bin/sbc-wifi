@@ -16,5 +16,4 @@ umask 077
 } > /run/wpa.conf
 ip link set "$IF" up
 wpa_supplicant -B -i "$IF" -c /run/wpa.conf
-udhcpc -b -i "$IF" -x hostname:sbc-launcher -p /run/udhcpc.pid
-ntpd -p pool.ntp.org
+udhcpc -b -i "$IF" -x hostname:sbc-launcher -p /run/wifi-dhcp.pid

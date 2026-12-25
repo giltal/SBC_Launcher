@@ -1,0 +1,5 @@
+#!/bin/sh
+# Shows the address on the HDMI screen and in the boot log, then sets the clock.
+[ "$1" = bound ] || exit 0
+echo "sbc: $interface has address $ip   ->   ssh root@$ip" > /dev/kmsg
+pidof ntpd > /dev/null || ntpd -p pool.ntp.org

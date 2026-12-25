@@ -15,6 +15,7 @@
 | 2026-12-24 | A FAT boot partition holds the kernel; plain `Image`, not LZ4 | This U-Boot has no squashfs, and Armbian boots the same way. A PC can edit the settings. Both can change in the Phase 5 boot tuning |
 | 2026-12-24 | GCC 14 instead of Buildroot's default 15 | The safer choice for a 6.1 vendor kernel and a 2017-based U-Boot; both build with it. 15 was not tried |
 | 2026-12-24 | The dev image offers a console and network over USB-C, and keeps its boot logs | No serial adapter on the desk yet, and the ROCK 2F has no Ethernet |
+| 2026-12-25 | The dev image takes a USB Ethernet adapter by itself; the owner will connect the board that way | SSH from the first boot without Wi-Fi settings. The dev image only: the release image must not run it before lx-core |
 
 ## Proposed changes to interfaces shared with the P4
 

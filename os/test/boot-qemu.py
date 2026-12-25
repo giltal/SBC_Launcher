@@ -4,7 +4,7 @@
     boot-qemu.py <qemu-system-aarch64> <Image for QEMU> <sdcard.img> [host tools dir]
 
 Not a test of the board: other kernel options, no U-Boot, no GPU, no HDMI, no Wi-Fi."""
-import os, re, shutil, subprocess, sys, tempfile, threading, time
+import os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
 qemu, kernel, card = sys.argv[1:4]
 tools = sys.argv[4] if len(sys.argv) > 4 else ""
@@ -16,16 +16,22 @@ size = 1 << (os.path.getsize(img) - 1).bit_length()          # QEMU wants a powe
 os.truncate(img, size)
 
 # What a user would put on the boot partition (Windows line ends on purpose)
+ident = os.path.join(tmp, "id")                              # a throwaway key pair
+subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", ident], check=True)
 key = os.path.join(tmp, "authorized_keys")
-open(key, "wb").write(b"ssh-ed25519 AAAATESTKEY test\r\n")
+open(key, "wb").write(open(ident + ".pub", "rb").read().strip() + b"\r\n")
 subprocess.run(["mcopy", "-i", img + "@@16M", key, "::authorized_keys"], check=True, env=env)
+
+with socket.socket() as s:                                    # a free port, led to the board's SSH
+    s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
 
 # virtualization=on: QEMU then answers the firmware calls of the Rockchip drivers with "not supported"
 q = subprocess.Popen(
-    [qemu, "-M", "virt,virtualization=on", "-cpu", "cortex-a53", "-smp", "4", "-m", "1024", "-nographic", "-no-reboot",
+    [qemu, "-M", "virt,virtualization=on", "-cpu", "cortex-a53", "-smp", "4", "-m", "1024", "-nographic", "-monitor", f"unix:{tmp}/mon,server,nowait", "-serial", "stdio", "-no-reboot",
      "-kernel", kernel, "-append",
      "root=/dev/mmcblk0p2 rootfstype=squashfs ro rootwait console=ttyAMA0 loglevel=6 cgroup_enable=memory",
-     "-device", "sdhci-pci", "-device", "sd-card,drive=sd", "-drive", f"if=none,id=sd,format=raw,file={img}"],
+     "-device", "sdhci-pci", "-device", "sd-card,drive=sd", "-drive", f"if=none,id=sd,format=raw,file={img}",
+     "-device", "qemu-xhci", "-netdev", f"user,id=net,hostfwd=tcp:127.0.0.1:{port}-:22"],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 out = bytearray()
 def pump():
@@ -74,6 +80,17 @@ try:
         check("SSH answers and refuses a login without a key", "_host_key" in r and "No auth methods" in r, r)
         r = sh("ip addr; cat /run/udhcpd-usb.conf; ls -l /dev/ttyGS0; ps | grep udhcpd")
         check("USB gadget: network address, DHCP and console", "10.55.0.1/24" in r and "ttyGS0" in r and "No such" not in r and "udhcpd /run" in r, r)
+        # Plugged in only now, after the start-up scripts have run
+        with socket.socket(socket.AF_UNIX) as s:
+            s.connect(f"{tmp}/mon"); time.sleep(0.5); s.sendall(b"device_add usb-net,netdev=net,id=nic\n"); time.sleep(1)
+        check("USB Ethernet: address after plugging in, and shown", bool(wait(r"sbc: \w+ has address 10\.0\.2\.15", 30)),
+              sh("ip addr; dmesg | tail -n 20; ps | grep -e udhcpc -e sbc-"))
+        def ssh(*opt):
+            return subprocess.run(["ssh", "-F", "none", "-p", str(port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+                "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "IdentitiesOnly=yes", *opt, "root@127.0.0.1", "hostname"],
+                capture_output=True, text=True, timeout=40)
+        r = ssh("-i", ident);                check("SSH login with the key over USB Ethernet", r.stdout.strip() == "sbc-launcher", r.stdout + r.stderr)
+        r = ssh("-i", "/dev/null");          check("SSH without the key is refused", r.returncode == 255 and "Permission denied" in r.stderr, r.stdout + r.stderr)
         r = sh("which modetest glmark2-es2-drm kmscube gdbserver strace evtest aplay wpa_supplicant")
         check("development tools are there", r.count("/usr/") >= 8, r)
         r = sh("cat /sys/fs/cgroup/cgroup.controllers; mkdir /sys/fs/cgroup/t; ls /sys/fs/cgroup/t; rmdir /sys/fs/cgroup/t")

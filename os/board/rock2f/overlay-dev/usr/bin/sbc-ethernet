@@ -1,0 +1,23 @@
+#!/bin/sh
+# Asks for an address on every USB Ethernet adapter, also one that is plugged in later.
+# Nothing loads drivers on plug-in here, so the usual ones are loaded beforehand.
+for m in r8152 ax88179_178a asix cdc_ether cdc_ncm rndis_host smsc95xx smsc75xx lan78xx dm9601 sr9700 sr9800 ch9200 rtl8150; do
+	modprobe -q $m
+done
+while :; do
+	for n in /sys/class/net/*; do
+		i=${n##*/}
+		# On the USB bus as a host, and not Wi-Fi. The USB-C gadget is not on that bus.
+		[ "$(basename "$(readlink -f "$n/device/subsystem")")" = usb ] && [ ! -e "$n/phy80211" ] || continue
+		pid=/run/udhcpc-$i.pid
+		[ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null && continue
+		ip link set "$i" up
+		udhcpc -b -S -i "$i" -x hostname:sbc-launcher -p "$pid" > /dev/null 2>&1
+	done
+	# An adapter that was pulled out leaves its client behind
+	for pid in /run/udhcpc-*.pid; do
+		i=${pid#/run/udhcpc-}; i=${i%.pid}
+		[ -f "$pid" ] && [ ! -e "/sys/class/net/$i" ] && { kill "$(cat "$pid")" 2>/dev/null; rm -f "$pid"; }
+	done
+	sleep 2
+done

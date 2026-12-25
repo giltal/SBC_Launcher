@@ -45,7 +45,7 @@ t "boot script is the current boot.cmd" cmp "$W/boot.txt" "$OS/board/rock2f/boot
 # System partition
 R=$W/root; unsquashfs -n -d "$R" "$I/rootfs.squashfs" > /dev/null 2>&1 || true     # device nodes need root
 KV=$(ls "$R/lib/modules" | head -n 1)
-for m in lima aic_load_fw aic8800_fdrv aic_btusb cfg80211; do
+for m in r8152 ax88179_178a asix cdc_ether lima aic_load_fw aic8800_fdrv aic_btusb cfg80211; do
 	t "module $m" sh -c "find '$R/lib/modules/$KV' -name '$m.ko*' | grep -q ."
 done
 t "module index" test -s "$R/lib/modules/$KV/modules.dep"
@@ -56,7 +56,7 @@ for f in usr/bin/modetest usr/bin/glmark2-es2-drm usr/bin/gdbserver usr/bin/stra
 done
 # kmsro joins a GPU without a display (lima) to a display without a GPU (rockchip-drm)
 for d in lima kmsro; do t "Mesa driver $d" sh -c "strings -a '$R'/usr/lib/libgallium*.so | grep -qx $d"; done
-for f in "$R"/etc/init.d/S*; do t "script ${f##*/}" sh -n "$f"; done
+for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.script.d/*; do t "script ${f##*/}" sh -n "$f"; done
 t "SSH refuses empty passwords" sh -c "! grep -rq -- '-B' '$R/etc/default/dropbear' '$R/etc/init.d/S50dropbear'"
 echo "image: $(($(stat -c %s "$IMG") / 1048576)) MB, kernel $KV, system $(($(stat -c %s "$I/rootfs.squashfs") / 1048576)) MB"
 exit $bad

@@ -10,6 +10,6 @@ if [ -f "$T/etc/securetty" ]; then
 	for t in console tty1 ttyFIQ0 ttyGS0; do grep -qx $t "$T/etc/securetty" || echo $t >> "$T/etc/securetty"; done
 fi
 chmod 755 "$T"/etc/init.d/S*
-chmod 755 "$T"/usr/bin/sbc-*
+chmod 755 "$T"/usr/bin/sbc-* "$T"/usr/share/udhcpc/default.script.d/*
 # These are started by our own scripts or not at all
 rm -f "$T/etc/init.d/S40network" "$T"/etc/init.d/S*udev*

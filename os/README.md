@@ -22,7 +22,8 @@ U-Boot, HDMI, GPU or Wi-Fi, so those four are untested.
 | 2 `system_a`, squashfs | The system, read-only |
 | 3 `data`, ext4 | SSH keys, boot logs |
 
-Ways in: HDMI with a USB keyboard (root, no password); a USB-C cable to a PC (serial port, and SSH to 10.55.0.1);
+Ways in: a USB Ethernet adapter in a USB-A port, also plugged in later (the address appears on HDMI);
+HDMI with a USB keyboard (root, no password); a USB-C cable to a PC (serial port, and SSH to 10.55.0.1);
 Wi-Fi; the serial header at 1,500,000 baud. SSH takes keys only, from `authorized_keys` on partition 1.
 It also has gdbserver, strace, modetest, kmscube, glmark2 and evtest. Boot logs are kept in `/data/log`.
 
