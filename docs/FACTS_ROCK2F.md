@@ -383,3 +383,5 @@ the emulator, but was not on the board yet, so the start-up time from power is n
   lx-core stayed on the home screen.
 - Wi-Fi: wpa_supplicant 2.12 on `wlan0` (AIC8800, USB) finds networks. `GET_CAPABILITY key_mgmt` lists WPA-PSK and WPA-PSK-SHA256 but not SAE: no WPA3 with this
   driver. Networks with WPA2 and WPA3 should be joined with WPA2 (wpa_supplicant's source drops SAE then; not tried), those with WPA3 alone are shown as not usable.
+- Bluetooth: BlueZ 5.87 on `hci0` (AIC8800, USB) finds devices near the board. `/var/lib/bluetooth` is on the read-only system partition, so nothing paired
+  was kept; it is now a folder of `/data`.

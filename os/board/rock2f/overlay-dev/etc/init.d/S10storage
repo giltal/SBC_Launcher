@@ -5,8 +5,9 @@ node=$(basename "$(readlink -f "/sys/dev/block/$(mountpoint -d /)")")     # mmcb
 disk=/dev/${node%2}
 mount -t vfat -o ro,umask=077 "${disk}1" /boot || echo "no boot partition"
 mount -t ext4 -o noatime "${disk}3" /data || { echo "no data partition, using RAM"; mount -t tmpfs tmpfs /data; }
-mkdir -p /data/dropbear /data/ssh /data/log
-chmod 700 /data/dropbear /data/ssh
+mkdir -p /data/dropbear /data/ssh /data/log /data/bluetooth
+chmod 700 /data/dropbear /data/ssh /data/bluetooth
+mount --bind /data/bluetooth /var/lib/bluetooth            # what is paired
 if [ -f /boot/authorized_keys ]; then
 	tr -d '\r' < /boot/authorized_keys > /data/ssh/authorized_keys
 	chmod 600 /data/ssh/authorized_keys

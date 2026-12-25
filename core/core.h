@@ -154,6 +154,20 @@ int  wifi_pollfd(struct pollfd *p);
 void wifi_dispatch(void);
 int  wifi_tick(void);                        /* ms until it wants to be called again, -1 = never */
 
+/* -- bt.c: controllers, keyboards and mice over Bluetooth, through lx-bt -- */
+enum { BT_DEVS = 32 };
+typedef struct { char addr[18], name[64], kind[12]; bool paired, on; int signal; } bt_dev_t;      /* kind: pad, keyboard or mouse */
+typedef struct { bool there, known, busy; int n; unsigned gen; char note[160], key[20]; bt_dev_t dev[BT_DEVS]; } bt_t;       /* there: an adapter, once known; key: to be typed on the keyboard that is being paired */
+void bt_init(const char *prog);
+void bt_use(bool on, bool scan);
+const bt_t *bt_state(void);
+void bt_pair(const char *addr);
+void bt_connect(const char *addr);
+void bt_forget(const char *addr);
+int  bt_pollfd(struct pollfd *p);
+void bt_dispatch(void);
+int  bt_tick(void);
+
 /* -- ui.c: home, settings and the HOME menu, with LVGL -- */
 typedef struct { const char *sd, *data, *scan, *text, *boot; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address, file that says the app for the start was seen to */
 void no_rights(void);                        /* for a child that works on the card */

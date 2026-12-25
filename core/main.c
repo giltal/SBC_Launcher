@@ -192,7 +192,7 @@ const char *g_sd = "/sd";
 int main(int argc, char **argv)
 {
 	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL, NULL };
-	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant";
+	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant", *bt = "/usr/libexec/lx-bt";
 	for (int i = 1; i < argc; i++) {
 		const char *v = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(argv[i], "--headless")) headless = true;
@@ -208,6 +208,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--log") && v) { s_log = v; i++; }
 		else if (!strcmp(argv[i], "--ready") && v) { s_ready = v; i++; }
 		else if (!strcmp(argv[i], "--once") && v) { up.boot = v; i++; }        /* made when the app of "At boot" was seen to; without it none starts */
+		else if (!strcmp(argv[i], "--bt") && v) { bt = v; i++; }
 		else if (!strcmp(argv[i], "--wifi") && v) { wifi = v; i++; }
 		else if (!strcmp(argv[i], "--crashes") && v) { s_crash_dir = v; i++; }
 		else { fprintf(stderr, "lx-core: unknown option %s\n", argv[i]); return 2; }
@@ -231,7 +232,7 @@ int main(int argc, char **argv)
 #endif
 	int d = display_init(be);
 	if (d) { logf_(d == -2 ? "no monitor (%s)" : "no display (%s)", be->name); return d == -2 ? 3 : 1; }
-	wifi_init(wifi);
+	wifi_init(wifi); bt_init(bt);
 	if (ui_init(&up)) return 1;
 	static char own[120]; snprintf(own, sizeof own, "%s/config", g_sd);
 	if (input_init(!headless, own, maps, &ui_input)) { logf_("no input: %s", strerror(errno)); return 1; }
@@ -246,14 +247,15 @@ int main(int argc, char **argv)
 
 	while (!s_quit) {
 		log_check();
-		struct pollfd p[7 + 2 + MAX_CLIENTS + INPUT_MAX_FDS]; int n = 0;
+		struct pollfd p[8 + 2 + MAX_CLIENTS + INPUT_MAX_FDS]; int n = 0;
 		n += display_pollfd(p + n);
-		p[n++] = (struct pollfd){ sfd, POLLIN, 0 }; p[n++] = (struct pollfd){ s_listen, POLLIN, 0 }; n += audio_pollfd(p + n); n += ui_pollfd(p + n); n += wifi_pollfd(p + n);
+		p[n++] = (struct pollfd){ sfd, POLLIN, 0 }; p[n++] = (struct pollfd){ s_listen, POLLIN, 0 }; n += audio_pollfd(p + n); n += ui_pollfd(p + n); n += wifi_pollfd(p + n); n += bt_pollfd(p + n);
 		int a0 = n, an = app_pollfds(p + n), c0 = n += an;
 		for (int i = 0; i < MAX_CLIENTS; i++) p[n++] = (struct pollfd){ s_client[i], POLLIN, 0 };    /* -1 is ignored */
 		int i0 = n; n += input_pollfds(p + n);
-		int t1 = app_tick(), t2 = input_tick(), t3 = ui_tick(), t4 = wifi_tick();
+		int t1 = app_tick(), t2 = input_tick(), t3 = ui_tick(), t4 = wifi_tick(), t5 = bt_tick();
 		if (t3 < 0 || (t4 >= 0 && t4 < t3)) t3 = t4;
+		if (t3 < 0 || (t5 >= 0 && t5 < t3)) t3 = t5;
 		if (t2 < 0 || (t3 >= 0 && t3 < t2)) t2 = t3;
 		if (poll(p, n, t1 < 0 ? t2 : t2 < 0 || t1 < t2 ? t1 : t2) < 0 && errno != EINTR) { logf_("poll: %s", strerror(errno)); break; }
 		if (p[0].revents) display_dispatch();
@@ -261,6 +263,7 @@ int main(int argc, char **argv)
 		if (p[3].revents) { pid_t r = audio_recorded(); if (r > 0) s_job[1].pid = r; }
 		if (p[4].revents) ui_dispatch();
 		if (p[5].revents) wifi_dispatch();
+		if (p[6].revents) bt_dispatch();
 		app_dispatch(p + a0, an);
 		if (p[1].revents) {
 			struct signalfd_siginfo si; bool chld = false;

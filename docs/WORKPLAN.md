@@ -88,11 +88,11 @@ From test rig to product.
 - [x] Controller mapping in the settings, in the P4's file format (on the board since 2026-12-25). Missing: a wheel's rotation and force strength
 - [x] Crash screen with the report and "Start it again"; an app that starts at boot (tried on the board 2026-12-25, not yet from power-on)
 - [x] Wi-Fi in the settings: list, join, forget, on and off. The list was seen on the board 2026-12-25; joining a real network is not tried yet
-- [ ] Bluetooth in the settings
+- [x] Bluetooth controllers, keyboards and mice in the settings: pair, connect, forget. Looking for devices works on the board (2026-12-25); pairing a real one is not tried yet
 
 ### Gate
 
-- [ ] Everything reachable with a pad alone
+- [ ] Everything reachable with a pad alone (so in the tests on the PC, a Wi-Fi password too; to be tried by hand on the board)
 - [ ] HOME opens within 100 ms over a GL game and over a hung app (29 to 42 ms over 2D apps on the board; a GL game needs Phase 2)
 - [ ] Tile to first frame under 1 s for gfx_demo (0.1 s for Clock, by injected pad)
 - [ ] Power to home under 3 s

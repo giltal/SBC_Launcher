@@ -30,4 +30,4 @@ Read first: `docs/architecture.html` (the design), then `docs/WORKPLAN.md` (wher
 - `spikes/` Phase 0 experiments; `tests/` tests
 - `sdk/tools/` `papp_build.py`, `papp_check.py`, `papp_dev.py`: how to use them is in `docs/APPS.md`
 - `devlink/` lx-devlink, the network side of `papp_dev.py`
-- `core/` lx-core, lx-ctl (its command line) and lx-scan (reads the card); `ui.c` is the home screen, the only file that calls LVGL; `run/` lx-run, one file per interface; `CMakeLists.txt` builds them
+- `core/` lx-core, lx-ctl (its command line) and lx-scan (reads the card), lx-bt (Bluetooth, `lxbt.c`); `ui.c` is the home screen, the only file that calls LVGL; `run/` lx-run, one file per interface; `CMakeLists.txt` builds them

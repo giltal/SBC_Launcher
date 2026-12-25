@@ -49,7 +49,7 @@ try:
     # Settings -> Controller
     mine = sd + '/config/gamepads_mine.txt'; order = 'UP DOWN LEFT RIGHT B A X Y L1 R1 L2 R2 SELECT START L3 R3'.split()      # A and B are the other way round on this one
     def hold(b, t=0.03): ctl('input', 'pad', 1, hex(BTN[b] < 32 and 1 << BTN[b])); time.sleep(t); ctl('input', 'pad', 1, '0')
-    def controller(): go('Search apps'); go(''); pad('RIGHT', 'A'); go('DevLink', 'DOWN'); pad('A')
+    def controller(): go('Search apps'); go(''); pad('RIGHT', 'A', 'DOWN', 'RIGHT'); go('DevLink', 'DOWN'); pad('A')
     BTN.update(L3=10, R3=11)
     controller(); check('the settings know the controller', where() == 'box' and 'Player 1: DevLink' in screen() and 'Remove' not in screen()); pad('A'); check('it asks for the first button', where() == 'map' and 'Press D-pad up' in screen()); shot('map')
     for i, b in enumerate(order):

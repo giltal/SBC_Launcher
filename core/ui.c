@@ -39,7 +39,7 @@ enum { AUTO_US = 2500000 };
 enum { EDGE = 48, MAX_NAME = 24, REPEAT_FIRST = 350, REPEAT = 130 };
 
 /* what a button does; carried as its user data */
-enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_OFF, A_OFF_YES, A_RESTART_YES,
+enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_BT, A_BT_JOIN, A_BT_FORGET, A_OFF, A_OFF_YES, A_RESTART_YES,
 	A_CARD, A_RESUME, A_SHOT, A_QUIT, A_PK_OK, A_PK_RUN, A_PK_FAV, A_PK_FIND, A_PK_BACK, A_TO_FOLDER = 1000, A_SET_ZONE = 2000, A_TAB = 3000, A_ANSWER = 4000 };
 /* what a press means */
 enum { K_UP = 1, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_MENU, K_RUN, K_FAV, K_SEARCH, K_TABP, K_TABN, K_PGUP, K_PGDN, K_CANCEL };
@@ -380,12 +380,14 @@ static void go_home(void)
 {
 	s_auto_pick = false; focus(NULL); lv_screen_load(s_home); grid_fill(NULL);
 }
+static lv_obj_t *s_bt, *s_bt_scr, *s_bt_list, *s_bt_note, *s_bt_key, *s_bt_wait;
 static lv_obj_t *s_wifi, *s_wifi_scr, *s_wifi_sw, *s_wifi_list, *s_wifi_note; static bool s_pw;      /* the screen for typing takes a password */
 static void go_back(void)
 {
 	lv_obj_t *s = lv_display_get_screen_active(s_disp[0]);
 	if (s == s_name && s_pw) { wifi_show(); return; }
 	if (s == s_wifi_scr) { settings_show(); focus(s_wifi); return; }
+	if (s == s_bt_scr) { settings_show(); focus(s_bt); return; }
 	if (s_auto_pick) { settings_show(); focus(s_auto_btn); } else go_home();
 }
 
@@ -638,11 +640,12 @@ static void on_volume(lv_event_t *e) { volume(lv_slider_get_value(lv_event_get_t
 static void on_dev(lv_event_t *e) { (void)e; s_show_dev = lv_obj_has_state(s_dev, LV_STATE_CHECKED); save_soon(); grid_fill(NULL); }
 static void pads_told(void);
 static void wifi_told(void);
+static void bt_told(void);
 static void settings_show(void)
 {
 	char t[60]; focus(NULL); volume_told();
 	if (s_show_dev) lv_obj_add_state(s_dev, LV_STATE_CHECKED); else lv_obj_remove_state(s_dev, LV_STATE_CHECKED);
-	snprintf(t, sizeof t, "%s", s_zone_i < 0 ? "Not set (UTC)" : k_zone[s_zone_i].name); put(lv_obj_get_child(s_zone, 0), t); pads_told(); auto_told(); wifi_told(); s_auto_pick = false;
+	snprintf(t, sizeof t, "%s", s_zone_i < 0 ? "Not set (UTC)" : k_zone[s_zone_i].name); put(lv_obj_get_child(s_zone, 0), t); pads_told(); auto_told(); wifi_told(); bt_told(); s_auto_pick = false;
 	lv_screen_load(s_set); focus(s_vol); s_status_at = 0;
 }
 
@@ -668,6 +671,17 @@ static void pw_done(void)
 	lv_textarea_set_text(s_name_text, ""); wifi_join(s_net.ssid, p); explicit_bzero(p, sizeof p); wifi_show();
 }
 static void on_wifi_sw(lv_event_t *e) { (void)e; wifi_off(!lv_obj_has_state(s_wifi_sw, LV_STATE_CHECKED)); }
+static lv_obj_t *list_row(lv_obj_t *list, int i, const char *name, const char *right, int dbm, const char *sym, bool on, lv_event_cb_t cb)      /* sym in place of the bars */
+{
+	int bars = dbm > -55 ? 4 : dbm > -65 ? 3 : dbm > -75 ? 2 : 1;
+	lv_obj_t *r = box(list, 0, 0, UI_W - 2 * EDGE, 56); fill(r, C_PANEL, 12, 1); goal(r, 12); lv_obj_set_style_bg_color(r, C_FOCUS, LV_STATE_PRESSED);
+	lv_obj_set_user_data(r, (void *)(intptr_t)i); lv_obj_add_event_cb(r, cb, LV_EVENT_CLICKED, NULL);
+	lv_obj_t *l = label(r, F(24), on ? C_ACCENT : C_TEXT, name); lv_obj_set_width(l, 760); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT); lv_obj_align(l, LV_ALIGN_LEFT_MID, 84, 0);
+	lv_obj_align(label(r, F(20), C_DIM, right), LV_ALIGN_RIGHT_MID, -22, 0);
+	if (sym) lv_obj_align(label(r, F(24), C_ACCENT, sym), LV_ALIGN_LEFT_MID, 26, 0);
+	else for (int k = 0; k < 4; k++) fill(box(r, 24 + k * 10, 32 - k * 7, 7, 10 + k * 7), k < bars ? C_ACCENT : C_FIELD, 2, 0);
+	return r;
+}
 static void wifi_draw(void)
 {
 	const wifi_t *w = wifi_state(); char t[200], at[33] = ""; int y = lv_obj_get_scroll_y(s_wifi_list); bool in = s_focus && lv_obj_get_parent(s_focus) == s_wifi_list;
@@ -681,12 +695,8 @@ static void wifi_draw(void)
 	if (in) focus(NULL);
 	lv_obj_clean(s_wifi_list); s_nnets = w->there && !w->off ? w->n : 0; memcpy(s_nets, w->net, sizeof s_nets);
 	for (int i = 0; i < s_nnets; i++) {
-		const wifi_net_t *n = &s_nets[i]; int bars = n->signal > -55 ? 4 : n->signal > -65 ? 3 : n->signal > -75 ? 2 : 1;
-		lv_obj_t *r = box(s_wifi_list, 0, 0, UI_W - 2 * EDGE, 56); fill(r, C_PANEL, 12, 1); goal(r, 12); lv_obj_set_style_bg_color(r, C_FOCUS, LV_STATE_PRESSED);
-		lv_obj_set_user_data(r, (void *)(intptr_t)i); lv_obj_add_event_cb(r, on_net, LV_EVENT_CLICKED, NULL);
-		lv_obj_t *l = label(r, F(24), n->on ? C_ACCENT : C_TEXT, n->ssid); lv_obj_set_width(l, 760); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT); lv_obj_align(l, LV_ALIGN_LEFT_MID, 84, 0);
-		lv_obj_align(label(r, F(20), C_DIM, n->on ? "Connected" : n->known ? "Known" : n->lock ? "" : "No password"), LV_ALIGN_RIGHT_MID, -22, 0);
-		for (int k = 0; k < 4; k++) fill(box(r, 24 + k * 10, 32 - k * 7, 7, 10 + k * 7), k < bars ? C_ACCENT : C_FIELD, 2, 0);
+		const wifi_net_t *n = &s_nets[i];
+		lv_obj_t *r = list_row(s_wifi_list, i, n->ssid, n->on ? "Connected" : n->known ? "Known" : n->lock ? "" : "No password", n->signal, NULL, n->on, on_net);
 		if (in && !strcmp(at, n->ssid)) focus(r);
 	}
 	lv_obj_update_layout(s_wifi_list); lv_obj_scroll_to_y(s_wifi_list, y, LV_ANIM_OFF); if (s_focus && lv_obj_get_parent(s_focus) == s_wifi_list) lv_obj_scroll_to_view(s_focus, LV_ANIM_OFF);
@@ -698,6 +708,46 @@ static void wifi_look(void)                            /* asks only while its sc
 	lv_obj_t *s = lv_display_get_screen_active(s_disp[0]); bool idle = !app_running(), l = idle && s == s_wifi_scr;
 	wifi_use(l || (idle && (s == s_set || (s == s_name && s_pw))), l);
 	if (wifi_state()->gen != s_wifi_gen) { if (l) wifi_draw(); else if (s == s_set) { s_wifi_gen = wifi_state()->gen; wifi_told(); } }
+}
+
+/* Bluetooth: like Wi-Fi, but choosing one that is not paired yet pairs it at once */
+static bt_dev_t s_btds[BT_DEVS], s_btd; static unsigned s_bt_gen;
+static void bt_told(void)
+{
+	const bt_t *b = bt_state(); int on = 0; const char *n = ""; char t[80]; for (int i = 0; i < b->n; i++) if (b->dev[i].on && !on++) n = b->dev[i].name;
+	if (!b->there) snprintf(t, sizeof t, "%s", b->known ? "Not available" : "..."); else if (on == 1) snprintf(t, sizeof t, "%s", n); else if (on) snprintf(t, sizeof t, "%d connected", on); else snprintf(t, sizeof t, "Nothing connected");
+	put(lv_obj_get_child(s_bt, 0), t);
+}
+static void on_bt(lv_event_t *e)
+{
+	s_btd = s_btds[(int)(intptr_t)lv_obj_get_user_data(lv_event_get_target_obj(e))];
+	if (bt_state()->busy) return;
+	if (!s_btd.paired) { bt_pair(s_btd.addr); return; }
+	modal_open(s_btd.name, s_btd.on ? "Connected." : "It is known here. Switch it on, and it connects by itself."); if (s_btd.on) modal_add("OK", A_CLOSE, false); else modal_add("Connect", A_BT_JOIN, false);
+	modal_add("Forget", A_BT_FORGET, true); if (!s_btd.on) modal_add("Cancel", A_CLOSE, false);
+}
+static void bt_draw(void)
+{
+	const bt_t *b = bt_state(); char at[18] = "", t[200]; int y = lv_obj_get_scroll_y(s_bt_list); bool in = s_focus && lv_obj_get_parent(s_focus) == s_bt_list;
+	if (in) snprintf(at, sizeof at, "%s", s_btds[(int)(intptr_t)lv_obj_get_user_data(s_focus)].addr);
+	s_bt_gen = b->gen;
+	if (*b->key) snprintf(t, sizeof t, "Type this on the new keyboard, then press Enter: %s", b->key); else snprintf(t, sizeof t, "%s", *b->note ? b->note : !b->known ? "" : b->there ? "Looking for controllers, keyboards and mice" : "Bluetooth is not available");
+	put(s_bt_note, t); put(s_bt_key, b->key); hide(s_bt_wait, b->n || !b->there);
+	if (in) focus(NULL);
+	lv_obj_clean(s_bt_list); memcpy(s_btds, b->dev, sizeof s_btds);
+	for (int i = 0; i < b->n; i++) {
+		const bt_dev_t *d = &s_btds[i]; lv_obj_t *r = list_row(s_bt_list, i, d->name, d->on ? "Connected" : d->paired ? "Known" : "New", 0, *d->kind == 'k' ? LV_SYMBOL_KEYBOARD : *d->kind == 'm' ? LV_SYMBOL_GPS : LV_SYMBOL_PLAY, d->on, on_bt);
+		if (in && !strcmp(at, d->addr)) focus(r);
+	}
+	lv_obj_update_layout(s_bt_list); lv_obj_scroll_to_y(s_bt_list, y, LV_ANIM_OFF); if (s_focus && lv_obj_get_parent(s_focus) == s_bt_list) lv_obj_scroll_to_view(s_focus, LV_ANIM_OFF);
+	if (!s_focus && !s_modal && b->n) focus(lv_obj_get_child(s_bt_list, 0));
+}
+static void bt_show(void) { focus(NULL); lv_screen_load(s_bt_scr); bt_use(true, true); bt_draw(); }
+static void bt_look(void)
+{
+	lv_obj_t *s = lv_display_get_screen_active(s_disp[0]); bool idle = !app_running(), l = idle && s == s_bt_scr;
+	bt_use(l || (idle && s == s_set), l);
+	if (bt_state()->gen != s_bt_gen) { if (l) bt_draw(); else if (s == s_set) { s_bt_gen = bt_state()->gen; bt_told(); } }
 }
 
 enum { STEPS = 16, STEP_US = 6000000, STOP_US = 2000000 };
@@ -980,6 +1030,9 @@ static void act(int a)
 	case A_MAP: map_begin(); break;
 	case A_UNMAP: if (!s_map_pid) { s_unmap = true; s_map_pid = input_pad_map(s_map_player, NULL); } break;
 	case A_MAP_STOP: map_end(NULL); break;
+	case A_BT: bt_show(); break;
+	case A_BT_JOIN: bt_connect(s_btd.addr); break;
+	case A_BT_FORGET: bt_forget(s_btd.addr); break;
 	case A_WIFI: wifi_show(); break;
 	case A_WIFI_JOIN: wifi_join(s_net.ssid, NULL); break;
 	case A_WIFI_FORGET: wifi_forget(s_net.ssid); break;
@@ -1093,7 +1146,7 @@ static void on_mouse(int dx, int dy, int wheel, uint32_t b)
 	if (!mine()) return;
 	s_by_pad = false;
 	if (s_auto_until && s_mb) { auto_stop(); return; }
-	int k = over(); lv_obj_t *c = s_cursor[k], *g = lv_display_get_screen_active(s_disp[0]) == s_find ? s_find_grid : s_modal ? lv_obj_get_child(s_modal, 0) : lv_display_get_screen_active(s_disp[0]) == s_wifi_scr ? s_wifi_list : s_grid;
+	int k = over(); lv_obj_t *c = s_cursor[k], *g = lv_display_get_screen_active(s_disp[0]) == s_find ? s_find_grid : s_modal ? lv_obj_get_child(s_modal, 0) : lv_display_get_screen_active(s_disp[0]) == s_wifi_scr ? s_wifi_list : lv_display_get_screen_active(s_disp[0]) == s_bt_scr ? s_bt_list : s_grid;
 	s_mx += dx * UI_W / g_disp_w; s_my += dy * UI_H / g_disp_h;
 	if (dx && !(dx * UI_W / g_disp_w)) s_mx += dx < 0 ? -1 : 1;
 	if (dy && !(dy * UI_H / g_disp_h)) s_my += dy < 0 ? -1 : 1;
@@ -1150,7 +1203,7 @@ int ui_tick(void)
 	if (s_step >= 0) { map_feed(); int64_t e = s_step_at + STEP_US; if (s_down_at && s_down_at + STOP_US < e) e = s_down_at + STOP_US; if (s_step >= 0 && e < next) next = e; }
 	if (s_mouse_at && now >= s_mouse_at) { s_mouse_at = 0; for (int k = 0; k < 2; k++) lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); }
 	if (s_mb & 1 && mine()) lv_indev_read(s_mouse);             /* a held button may become a long press */
-	wifi_look();
+	wifi_look(); bt_look();
 	if (idle || over()) {
 		kb_now();
 		uint32_t t = lv_timer_handler(); int k = over() ? UI_MENU : UI_HOME;
@@ -1188,7 +1241,7 @@ static void tell(lv_obj_t *o, char *b, size_t n)
 void ui_status(char *b, size_t n)
 {
 	lv_obj_t *s = scr_now();
-	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_pk ? "pick" : s == s_volscr ? "volume" : over() ? "loading" : s == s_home ? "home" : s == s_set ? "settings" : s == s_map_scr ? "map" : s == s_auto_scr ? "starting" : s == s_find ? "search" : s == s_wifi_scr ? "wifi" : s_pw ? "password" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
+	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_pk ? "pick" : s == s_volscr ? "volume" : over() ? "loading" : s == s_home ? "home" : s == s_set ? "settings" : s == s_map_scr ? "map" : s == s_auto_scr ? "starting" : s == s_find ? "search" : s == s_wifi_scr ? "wifi" : s == s_bt_scr ? "bluetooth" : s_pw ? "password" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
 	s_draw_max = 0; tell(root(), b, n);
 }
 
@@ -1243,7 +1296,8 @@ static void build_settings(void)
 	r = row(188, LV_SYMBOL_LIST, "Developer apps"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_dev = lv_switch_create(r); lv_obj_set_size(s_dev, 72, 38); lv_obj_align(s_dev, LV_ALIGN_RIGHT_MID, -22, 0); goal(s_dev, 19); lv_obj_add_event_cb(s_dev, on_dev, LV_EVENT_VALUE_CHANGED, NULL);
 	r = row(266, LV_SYMBOL_WIFI, "Wi-Fi"); lv_obj_set_width(r, HALF); s_wifi = button(r, 210, 8, HALF - 232, 50, C_BLUE, "", A_WIFI);
 	r = row(266, LV_SYMBOL_BELL, "Time zone"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_zone = button(r, 230, 8, HALF - 252, 50, C_BLUE, "", A_ZONE);
-	r = row(344, LV_SYMBOL_KEYBOARD, "Controller"); s_pads = button(r, UI_W - 2 * EDGE - 382, 8, 360, 50, C_BLUE, "", A_PADS);
+	r = row(344, LV_SYMBOL_BLUETOOTH, "Bluetooth"); lv_obj_set_width(r, HALF); s_bt = button(r, 210, 8, HALF - 232, 50, C_BLUE, "", A_BT);
+	r = row(344, LV_SYMBOL_KEYBOARD, "Controller"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_pads = button(r, 230, 8, HALF - 252, 50, C_BLUE, "", A_PADS);
 	r = box(s_set, EDGE, 422, UI_W - 2 * EDGE, 266); fill(r, C_PANEL, 14, 1); lv_obj_t *k = label(r, F(20), C_DIM, "Board\nScreen\nMemory\nCard\nNetwork\nInput\nRunning"); lv_obj_set_pos(k, 24, 18); lv_obj_set_style_text_line_space(k, 11, 0);
 	s_info = label(r, F(20), C_TEXT, ""); lv_obj_set_pos(s_info, 170, 18); lv_obj_set_width(s_info, UI_W - 2 * EDGE - 194); lv_obj_set_style_text_line_space(s_info, 11, 0); lv_label_set_long_mode(s_info, LV_LABEL_LONG_CLIP);
 }
@@ -1254,6 +1308,15 @@ static void build_wifi(void)
 	s_wifi_sw = lv_switch_create(s_wifi_scr); lv_obj_set_size(s_wifi_sw, 72, 38); lv_obj_set_pos(s_wifi_sw, UI_W - EDGE - 94, 37); goal(s_wifi_sw, 19); lv_obj_add_event_cb(s_wifi_sw, on_wifi_sw, LV_EVENT_VALUE_CHANGED, NULL);
 	s_wifi_list = box(s_wifi_scr, EDGE - 8, 104, UI_W - 2 * EDGE + 16, UI_H - 112); lv_obj_add_flag(s_wifi_list, LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_scroll_dir(s_wifi_list, LV_DIR_VER);
 	lv_obj_set_flex_flow(s_wifi_list, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_all(s_wifi_list, 8, 0); lv_obj_set_style_pad_row(s_wifi_list, 10, 0);
+}
+static void build_bt(void)
+{
+	s_bt_scr = screen(); button(s_bt_scr, EDGE, 24, 64, 64, C_FIELD, LV_SYMBOL_LEFT, A_BACK); lv_obj_set_pos(label(s_bt_scr, F(28), C_TEXT, "Bluetooth"), EDGE + 88, 26);
+	s_bt_note = label(s_bt_scr, F(20), C_DIM, ""); lv_obj_set_pos(s_bt_note, EDGE + 88, 62); lv_obj_set_width(s_bt_note, 1040); lv_label_set_long_mode(s_bt_note, LV_LABEL_LONG_DOT);
+	s_bt_list = box(s_bt_scr, EDGE - 8, 104, UI_W - 2 * EDGE + 16, UI_H - 112); lv_obj_add_flag(s_bt_list, LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_scroll_dir(s_bt_list, LV_DIR_VER);
+	lv_obj_set_flex_flow(s_bt_list, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_all(s_bt_list, 8, 0); lv_obj_set_style_pad_row(s_bt_list, 10, 0);
+	s_bt_wait = label(s_bt_scr, F(24), C_DIM, "Hold the pairing button of the controller, keyboard or mouse\nuntil its light blinks quickly. It then appears here."); lv_obj_set_style_text_align(s_bt_wait, LV_TEXT_ALIGN_CENTER, 0); lv_obj_align(s_bt_wait, LV_ALIGN_CENTER, 0, 40);
+	s_bt_key = label(s_bt_scr, F(48), C_ACCENT, ""); lv_obj_align(s_bt_key, LV_ALIGN_BOTTOM_MID, 0, -40);
 }
 static void build_map(void)
 {
@@ -1337,7 +1400,7 @@ int ui_init(const ui_paths_t *p)
 		s_cursor[k] = label(lv_display_get_layer_sys(s_disp[k]), F(28), C_TEXT, LV_SYMBOL_GPS); lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(s_cursor[k], LV_OBJ_FLAG_CLICKABLE);
 	}
 	s_mouse = lv_indev_create(); lv_indev_set_type(s_mouse, LV_INDEV_TYPE_POINTER); lv_indev_set_mode(s_mouse, LV_INDEV_MODE_EVENT); lv_indev_set_read_cb(s_mouse, mouse_read); lv_indev_set_display(s_mouse, s_disp[0]);
-	build_home(); build_settings(); build_wifi(); build_map(); build_typing();
+	build_home(); build_settings(); build_wifi(); build_bt(); build_map(); build_typing();
 	conf_load(); grid_fill(NULL); lv_screen_load(s_home); grid_fill(NULL); scan();
 	return 0;
 }

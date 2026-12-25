@@ -57,6 +57,8 @@
 | 2026-12-25 | The app for the start starts once per start of the board (`--once /run/lx-core.once`) | When lx-core itself has to be started again, the app may be the reason. A board that hangs with the app is left by pressing a button after the next power-on |
 | 2026-12-25 | Wi-Fi: wpa_supplicant keeps the networks in `/data/wifi.conf` (root only); lx-core talks to its control socket, and only while the settings or the Wi-Fi screen are shown | Several networks instead of the P4's one, and the password is not on the card. A `config/wifi.txt` from a P4 card is taken over once, not written back |
 | 2026-12-25 | With a cable and Wi-Fi at the same time, the cable is used | It is faster and does not drop |
+| 2026-12-25 | Bluetooth: a helper, `lx-bt`, talks to BlueZ over D-Bus, and runs only while the settings or the Bluetooth screen are shown | lx-core stays free of D-Bus. What is paired connects again without the helper: BlueZ and the kernel do that |
+| 2026-12-25 | Only the device chosen on the screen may pair; there is no "visible" mode | Nobody near can put a keyboard on the board |
 
 ## Proposed changes to interfaces shared with the P4
 
