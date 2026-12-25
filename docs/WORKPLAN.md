@@ -3,7 +3,8 @@
 Generated from the architecture document. A phase is done when its gate passes, not when its code
 exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
 
-**Current phase: 0. Started: yes.** S0 to S5 passed on 2026-12-25. Next: the open gate items.
+**Current phase: 1. Started: 2026-12-25**, on the owner's word. Phase 0: S0 to S5 passed; two of its gate items stay open
+(idle memory on a 1 GB board, boot times from a serial log) until the hardware is there.
 
 ## Phase 0: prove the board
 
