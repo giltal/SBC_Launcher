@@ -381,3 +381,5 @@ the emulator, but was not on the board yet, so the start-up time from power is n
   the card and work that way at once. Not tried yet with a real pad whose buttons are wrong.
 - Start at boot, tried by starting lx-core by hand: "Starting Calculator" shown, the app ran 2.68 s after lx-core was started; a second start of
   lx-core stayed on the home screen.
+- Wi-Fi: wpa_supplicant 2.12 on `wlan0` (AIC8800, USB) finds networks. `GET_CAPABILITY key_mgmt` lists WPA-PSK and WPA-PSK-SHA256 but not SAE: no WPA3 with this
+  driver. Networks with WPA2 and WPA3 should be joined with WPA2 (wpa_supplicant's source drops SAE then; not tried), those with WPA3 alone are shown as not usable.

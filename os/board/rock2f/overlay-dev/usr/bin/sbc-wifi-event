@@ -1,0 +1,8 @@
+#!/bin/sh
+# From wpa_cli: a network was joined or left. A new network means a new address.
+pid=/run/wifi-dhcp.pid
+[ -f $pid ] && kill "$(cat $pid)" 2>/dev/null; rm -f $pid
+case "$2" in
+CONNECTED) udhcpc -b -S -i "$1" -x hostname:sbc-launcher -p $pid > /dev/null 2>&1;;
+DISCONNECTED) interface=$1 /usr/share/udhcpc/default.script deconfig > /dev/null 2>&1; /usr/bin/sbc-home;;
+esac

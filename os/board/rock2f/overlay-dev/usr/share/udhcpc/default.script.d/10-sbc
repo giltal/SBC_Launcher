@@ -2,5 +2,8 @@
 # Shows the address on the HDMI screen and in the boot log, then sets the clock.
 [ "$1" = bound ] || exit 0
 echo "sbc: $interface has address $ip   ->   ssh root@$ip" > /dev/kmsg
+case "$interface" in wl*)                              # with a cable too, the cable is used
+	for r in $router; do ip route del default via "$r" dev "$interface"; ip route add default via "$r" dev "$interface" metric 100; done;;
+esac
 /usr/bin/sbc-home &
 pidof ntpd > /dev/null || ntpd -p pool.ntp.org

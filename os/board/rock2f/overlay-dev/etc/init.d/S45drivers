@@ -6,5 +6,5 @@ ip link set lo up
 (
 	modprobe lima
 	modprobe aic_load_fw; modprobe aic8800_fdrv; modprobe aic_btusb
-	[ -f /boot/wifi.txt ] && /usr/bin/sbc-wifi
+	/usr/bin/sbc-wifi
 ) > /run/drivers.log 2>&1 &

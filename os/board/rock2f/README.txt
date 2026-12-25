@@ -4,6 +4,7 @@ authorized_keys  SSH public keys that may log in as root, one per line. Without 
 wifi.txt         ssid=<name>
                  password=<password>
                  country=<two letters, optional>
+                 Read once; later in Settings -> Wi-Fi.
 sbc.env          extraargs=mem=1G   makes a bigger board behave like a 1 GB one.
 
                  extraargs=sbc.shell    a login on HDMI in place of the launcher.

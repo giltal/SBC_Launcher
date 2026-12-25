@@ -140,6 +140,20 @@ void input_rumble(int player, uint16_t strong, uint16_t weak, uint32_t ms);
 int  input_inject(int argc, char **argv);
 void input_status(char *b, size_t n);
 
+/* -- wifi.c: networks, through wpa_supplicant -- */
+enum { WIFI_NETS = 32 };
+typedef struct { char ssid[33]; int signal; bool lock, other, known, on; } wifi_net_t;       /* signal: dBm; other: a kind that a password alone does not open */
+typedef struct { bool there, scanned, off, on; int n, nknown; unsigned gen; char ssid[33], ip[46], note[80]; wifi_net_t net[WIFI_NETS]; } wifi_t;      /* gen: goes up with every change */
+void wifi_init(const char *dir);             /* the folder of wpa_supplicant's sockets */
+void wifi_use(bool on, bool scan);           /* somebody looks at it; at the list of networks */
+const wifi_t *wifi_state(void);
+void wifi_join(const char *ssid, const char *psk);       /* psk NULL: an open network, or one it knows */
+void wifi_forget(const char *ssid);
+void wifi_off(bool off);
+int  wifi_pollfd(struct pollfd *p);
+void wifi_dispatch(void);
+int  wifi_tick(void);                        /* ms until it wants to be called again, -1 = never */
+
 /* -- ui.c: home, settings and the HOME menu, with LVGL -- */
 typedef struct { const char *sd, *data, *scan, *text, *boot; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address, file that says the app for the start was seen to */
 void no_rights(void);                        /* for a child that works on the card */

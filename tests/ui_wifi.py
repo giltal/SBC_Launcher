@@ -1,0 +1,23 @@
+"""Settings -> Wi-Fi, with a stand-in for wpa_supplicant. python3 tests/ui_wifi.py --bin build/pc --apps build/apps-pc"""
+from uikit import *
+open(tmp + '/home.txt', 'w').write('SBC Launcher\n192.0.2.7\nDevLink PIN 123456\n'); install('hello', 'hello')
+def settings(): go('Search apps'); go(''); pad('RIGHT', 'A')
+start()
+try:
+    settings(); check('no Wi-Fi: it says so', 'Not available' in screen())
+    said = lambda: open(tmp + '/wpa.log').read(); air = subprocess.Popen([sys.executable, here + '/fake_wpa.py', tmp + '/wpa', tmp + '/wpa.log'])
+    check('it is found when it comes', wait(lambda: 'Not connected' in screen())); check('the settings do not scan', 'SCAN\n' not in said()); go('Not connected', 'DOWN'); pad('A')
+    check('the networks, strongest first, each once', wait(lambda: 'Choose a network' in screen() and 'SCAN\n' in said()) and re.findall(r'^(?:> )?(Home net|Café|Office|Newest|Neighbour)$', screen(), re.M) == ['Home net', 'Café', 'Office', 'Newest', 'Neighbour'], where()); shot('wifi')
+    go('Office', 'DOWN'); pad('A'); check('one that needs more than a password', where() == 'box' and 'cannot be used' in screen()); pad('A'); go('Newest', 'DOWN'); pad('A'); check('nor WPA3, when the driver cannot do it', where() == 'box' and 'cannot be used' in screen()); pad('A')
+    go('Home net', 'UP'); pad('A'); check('it asks for the password', where() == 'password' and 'Password of Home net' in screen()); shot('wifi-password'); typed('short'); key(0x28); check('a short one is refused', where() == 'box' and 'at least 8' in screen()); pad('A')
+    check('and can be typed on', where() == 'password' and '[5 characters]' in screen()); typed('pass'); key(0x28); check('a wrong password is told', wait(lambda: where() == 'wifi' and 'password is wrong' in screen())); check('and not kept', wait(lambda: 'REMOVE_NETWORK 0' in said()) and 'SAVE_CONFIG' not in said(), said()); shot('wifi-wrong')
+    go('Home net', 'UP'); pad('A'); typed('rightpass'); key(0x28); check('joined', wait(lambda: 'Connected to Home net, address 192.0.2.44' in screen()) and wait(lambda: 'SAVE_CONFIG' in said()), said()); shot('wifi-on')
+    check('the ring stays on the network', ring() == 'Home net', ring()); pad('A'); check('what is known about it', where() == 'box' and 'Address: 192.0.2.44' in screen()); pad('B')
+    go('Café', 'DOWN'); pad('A'); check('a warning at an open one', 'no password' in screen()); pad('A'); check('joined, too', wait(lambda: 'Connected to Café' in screen()) and 'key_mgmt NONE' in said())
+    go('Home net', 'UP'); pad('A'); check('one it knows needs no password', where() == 'box' and ring() == 'Connect'); pad('A'); check('and connects', wait(lambda: 'Connected to Home net' in screen()))
+    go('Far 0', 'DOWN'); pad('A'); typed('whatever'); key(0x28); check('it says what it does', wait(lambda: 'Connecting to Far 0' in screen())); pad('B'); check('B: back in the settings', where() == 'settings'); check('no answer: back to the one that works', wait(lambda: 'Home net' in screen(), 35), said()); pad('A') if ring() == 'Home net' else go('Home net', 'DOWN') and pad('A')
+    pad('UP', 'UP', 'RIGHT'); check('the switch', ring() == '(on)', ring()); pad('A'); check('Wi-Fi off', wait(lambda: 'Wi-Fi is off' in screen()) and 'Neighbour' not in screen()); pad('A'); check('and on', wait(lambda: 'Connected to Home net' in screen()))
+    go('Home net', 'DOWN'); pad('A'); go('Forget', 'DOWN'); pad('A'); check('forgotten', wait(lambda: 'Home net,' not in screen() and screen().count('Known') + screen().count('Connected\n') == 1), said())
+    pad('B', 'B'); time.sleep(0.3); q = said(); time.sleep(1.5); check('on the home screen nobody asks', where() == 'home' and said() == q); settings(); air.kill(); air.wait(); os.unlink(tmp + '/wpa/wlan0'); check('gone again', wait(lambda: 'Not available' in screen(), 14)); pad('B')
+finally: finish()
+sys.exit(bool(failed))

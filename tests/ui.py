@@ -90,7 +90,7 @@ try:
     auto = sd + '/config/autostart.txt'
     def again(first=True): stop(); first and os.path.exists(tmp + '/once') and os.unlink(tmp + '/once'); start()
     settings(); go('None', 'DOWN'); pad('A'); check('choosing the app for the start', where() == 'search'); shot('auto-pick'); typed('gfx'); key(0x28)
-    check('it is kept as on the P4', where() == 'settings' and ring() == 'Gfx demo' and wait(lambda: os.path.exists(auto) and open(auto).read() == sd + '/apps/gfx_demo/gfx_demo.papp\n' or 'zz' in open(auto).read()), open(auto).read())
+    check('it is kept as on the P4', where() == 'settings' and ring() == 'Gfx demo' and wait(lambda: os.path.exists(auto) and open(auto).read() == sd + '/apps/gfx_demo/gfx_demo.papp\n'), open(auto).read())
     again(); check('at the next start it says so', wait(lambda: where() == 'starting') and 'Starting Gfx demo' in screen()); shot('auto'); t = time.time(); check('and starts it', wait(lambda: running(), 4) and 1.5 < time.time() - t < 3, time.time() - t); ctl('stop', 1000); check('after it: home', wait(lambda: where() == 'home'))
     again(False); time.sleep(0.5); check('not when only the launcher starts again', where() == 'home')
     again(); wait(lambda: where() == 'starting'); pad('B'); check('any button keeps the launcher', where() == 'home'); time.sleep(2.7); check('for good', not running())

@@ -39,7 +39,7 @@ enum { AUTO_US = 2500000 };
 enum { EDGE = 48, MAX_NAME = 24, REPEAT_FIRST = 350, REPEAT = 130 };
 
 /* what a button does; carried as its user data */
-enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_OFF, A_OFF_YES, A_RESTART_YES,
+enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_OFF, A_OFF_YES, A_RESTART_YES,
 	A_CARD, A_RESUME, A_SHOT, A_QUIT, A_PK_OK, A_PK_RUN, A_PK_FAV, A_PK_FIND, A_PK_BACK, A_TO_FOLDER = 1000, A_SET_ZONE = 2000, A_TAB = 3000, A_ANSWER = 4000 };
 /* what a press means */
 enum { K_UP = 1, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_MENU, K_RUN, K_FAV, K_SEARCH, K_TABP, K_TABN, K_PGUP, K_PGDN, K_CANCEL };
@@ -86,6 +86,8 @@ static void menu_close(bool resume);
 static void settings_show(void);
 static void auto_read(void);
 static void auto_choose(const char *path);
+static void wifi_show(void);
+static void pw_done(void);
 static void open_answer(bool last);
 static bool over(void) { return s_menu_on || s_asking || s_hold; }        /* the plane over the app is in use */
 static lv_obj_t *scr_now(void) { return lv_display_get_screen_active(s_disp[over()]); }
@@ -378,7 +380,14 @@ static void go_home(void)
 {
 	s_auto_pick = false; focus(NULL); lv_screen_load(s_home); grid_fill(NULL);
 }
-static void go_back(void) { if (s_auto_pick) { settings_show(); focus(s_auto_btn); } else go_home(); }
+static lv_obj_t *s_wifi, *s_wifi_scr, *s_wifi_sw, *s_wifi_list, *s_wifi_note; static bool s_pw;      /* the screen for typing takes a password */
+static void go_back(void)
+{
+	lv_obj_t *s = lv_display_get_screen_active(s_disp[0]);
+	if (s == s_name && s_pw) { wifi_show(); return; }
+	if (s == s_wifi_scr) { settings_show(); focus(s_wifi); return; }
+	if (s_auto_pick) { settings_show(); focus(s_auto_btn); } else go_home();
+}
 
 /* -- boxes with choices -- */
 static void modal_open(const char *title, const char *text)
@@ -499,11 +508,12 @@ static void folder_delete(void)
 }
 static void name_open(const char *title, const char *text, bool rename_it)
 {
-	s_renaming = rename_it; put(s_name_title, title); lv_textarea_set_text(s_name_text, text);
+	s_renaming = rename_it; s_pw = false; lv_textarea_set_max_length(s_name_text, MAX_NAME); put(s_name_title, title); lv_textarea_set_text(s_name_text, text);
 	focus(NULL); lv_screen_load(s_name); lv_obj_add_state(s_name_text, LV_STATE_FOCUSED); s_kb_wanted = s_by_pad;
 }
 static void name_done(void)
 {
+	if (s_pw) { pw_done(); return; }
 	char n[MAX_NAME * 4 + 1], p[520]; struct stat st; const char *t = lv_textarea_get_text(s_name_text);
 	while (*t == ' ') t++;
 	snprintf(n, sizeof n, "%s", t); size_t k = strlen(n); while (k && n[k - 1] == ' ') n[--k] = 0;
@@ -557,7 +567,7 @@ static void on_kb(lv_event_t *e)
 {
 	bool ok = lv_event_get_code(e) == LV_EVENT_READY;
 	if (scr_now() == s_under) press(ok ? K_RUN : K_CANCEL);      /* the picker: closes its keyboard */
-	else if (lv_event_get_target_obj(e) == s_find_kb) { if (ok) find_go(); else go_back(); } else if (ok) name_done(); else go_home();
+	else if (lv_event_get_target_obj(e) == s_find_kb) { if (ok) find_go(); else go_back(); } else if (ok) name_done(); else go_back();
 }
 static void on_field(lv_event_t *e) { (void)e; s_kb_wanted = true; }
 static lv_obj_t *field(lv_obj_t *scr, int y, const char *hint, int max, lv_obj_t **kb, int kb_h)
@@ -627,15 +637,69 @@ static void volume_told(void) { int64_t due = s_save_at; volume(s_volume); s_sav
 static void on_volume(lv_event_t *e) { volume(lv_slider_get_value(lv_event_get_target_obj(e))); }
 static void on_dev(lv_event_t *e) { (void)e; s_show_dev = lv_obj_has_state(s_dev, LV_STATE_CHECKED); save_soon(); grid_fill(NULL); }
 static void pads_told(void);
+static void wifi_told(void);
 static void settings_show(void)
 {
 	char t[60]; focus(NULL); volume_told();
 	if (s_show_dev) lv_obj_add_state(s_dev, LV_STATE_CHECKED); else lv_obj_remove_state(s_dev, LV_STATE_CHECKED);
-	snprintf(t, sizeof t, "%s", s_zone_i < 0 ? "Not set (UTC)" : k_zone[s_zone_i].name); put(lv_obj_get_child(s_zone, 0), t); pads_told(); auto_told(); s_auto_pick = false;
+	snprintf(t, sizeof t, "%s", s_zone_i < 0 ? "Not set (UTC)" : k_zone[s_zone_i].name); put(lv_obj_get_child(s_zone, 0), t); pads_told(); auto_told(); wifi_told(); s_auto_pick = false;
 	lv_screen_load(s_set); focus(s_vol); s_status_at = 0;
 }
 
 /* -- Settings -> Controller: every button is asked for once, on a drawing of the controller. The file is the P4 Launcher's -- */
+/* Wi-Fi: the list is made again whenever something changed; the ring stays on its network */
+static wifi_net_t s_nets[WIFI_NETS], s_net; static int s_nnets; static unsigned s_wifi_gen;
+static void wifi_told(void) { const wifi_t *w = wifi_state(); put(lv_obj_get_child(s_wifi, 0), !w->there ? "Not available" : w->on ? w->ssid : w->off ? "Off" : "Not connected"); }
+static void on_net(lv_event_t *e)
+{
+	const wifi_t *w = wifi_state(); char t[160]; s_net = s_nets[(int)(intptr_t)lv_obj_get_user_data(lv_event_get_target_obj(e))];
+	if (s_net.known) {
+		if (s_net.on) snprintf(t, sizeof t, "Connected.\nAddress: %s", *w->ip ? w->ip : "none yet"); else snprintf(t, sizeof t, "This network and its password are known.");
+		modal_open(s_net.ssid, t); if (s_net.on) modal_add("OK", A_CLOSE, false); else modal_add("Connect", A_WIFI_JOIN, false);
+		modal_add("Forget", A_WIFI_FORGET, true); if (!s_net.on) modal_add("Cancel", A_CLOSE, false);
+	} else if (s_net.other) message(s_net.ssid, "It cannot be used: it needs more than a password, or a kind of protection this board does not have.");
+	else if (!s_net.lock) { snprintf(t, sizeof t, "This network has no password: others can read what is sent."); modal_open(s_net.ssid, t); modal_add("Connect", A_WIFI_JOIN, false); modal_add("Cancel", A_CLOSE, false); }
+	else { snprintf(t, sizeof t, "Password of %s", s_net.ssid); name_open(t, "", false); s_pw = true; lv_textarea_set_max_length(s_name_text, 64); }
+}
+static void pw_done(void)
+{
+	char p[80]; snprintf(p, sizeof p, "%s", lv_textarea_get_text(s_name_text)); size_t k = strlen(p);
+	if (k < 8 || (k == 64 && strspn(p, "0123456789abcdefABCDEF") < 64)) { message("Wi-Fi", "The password has at least 8 and at most 63 characters."); return; }
+	lv_textarea_set_text(s_name_text, ""); wifi_join(s_net.ssid, p); explicit_bzero(p, sizeof p); wifi_show();
+}
+static void on_wifi_sw(lv_event_t *e) { (void)e; wifi_off(!lv_obj_has_state(s_wifi_sw, LV_STATE_CHECKED)); }
+static void wifi_draw(void)
+{
+	const wifi_t *w = wifi_state(); char t[200], at[33] = ""; int y = lv_obj_get_scroll_y(s_wifi_list); bool in = s_focus && lv_obj_get_parent(s_focus) == s_wifi_list;
+	if (in) snprintf(at, sizeof at, "%s", s_nets[(int)(intptr_t)lv_obj_get_user_data(s_focus)].ssid);
+	s_wifi_gen = w->gen; hide(s_wifi_sw, !w->there || !w->nknown);
+	if (w->off) lv_obj_remove_state(s_wifi_sw, LV_STATE_CHECKED); else lv_obj_add_state(s_wifi_sw, LV_STATE_CHECKED);
+	if (!w->there) snprintf(t, sizeof t, "Wi-Fi is not available"); else if (*w->note) snprintf(t, sizeof t, "%s", w->note);
+	else if (w->on) snprintf(t, sizeof t, "Connected to %s%s%s", w->ssid, *w->ip ? ", address " : ", waiting for an address", w->ip);
+	else snprintf(t, sizeof t, w->off ? "Wi-Fi is off" : !w->scanned ? "Looking for networks" : w->n ? "Choose a network" : "No network found");
+	put(s_wifi_note, t);
+	if (in) focus(NULL);
+	lv_obj_clean(s_wifi_list); s_nnets = w->there && !w->off ? w->n : 0; memcpy(s_nets, w->net, sizeof s_nets);
+	for (int i = 0; i < s_nnets; i++) {
+		const wifi_net_t *n = &s_nets[i]; int bars = n->signal > -55 ? 4 : n->signal > -65 ? 3 : n->signal > -75 ? 2 : 1;
+		lv_obj_t *r = box(s_wifi_list, 0, 0, UI_W - 2 * EDGE, 56); fill(r, C_PANEL, 12, 1); goal(r, 12); lv_obj_set_style_bg_color(r, C_FOCUS, LV_STATE_PRESSED);
+		lv_obj_set_user_data(r, (void *)(intptr_t)i); lv_obj_add_event_cb(r, on_net, LV_EVENT_CLICKED, NULL);
+		lv_obj_t *l = label(r, F(24), n->on ? C_ACCENT : C_TEXT, n->ssid); lv_obj_set_width(l, 760); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT); lv_obj_align(l, LV_ALIGN_LEFT_MID, 84, 0);
+		lv_obj_align(label(r, F(20), C_DIM, n->on ? "Connected" : n->known ? "Known" : n->lock ? "" : "No password"), LV_ALIGN_RIGHT_MID, -22, 0);
+		for (int k = 0; k < 4; k++) fill(box(r, 24 + k * 10, 32 - k * 7, 7, 10 + k * 7), k < bars ? C_ACCENT : C_FIELD, 2, 0);
+		if (in && !strcmp(at, n->ssid)) focus(r);
+	}
+	lv_obj_update_layout(s_wifi_list); lv_obj_scroll_to_y(s_wifi_list, y, LV_ANIM_OFF); if (s_focus && lv_obj_get_parent(s_focus) == s_wifi_list) lv_obj_scroll_to_view(s_focus, LV_ANIM_OFF);
+	if (!s_focus && !s_modal && s_nnets) focus(lv_obj_get_child(s_wifi_list, 0));
+}
+static void wifi_show(void) { focus(NULL); s_pw = false; lv_textarea_set_text(s_name_text, ""); lv_screen_load(s_wifi_scr); wifi_use(true, true); wifi_draw(); }
+static void wifi_look(void)                            /* asks only while its screen or the settings are shown */
+{
+	lv_obj_t *s = lv_display_get_screen_active(s_disp[0]); bool idle = !app_running(), l = idle && s == s_wifi_scr;
+	wifi_use(l || (idle && (s == s_set || (s == s_name && s_pw))), l);
+	if (wifi_state()->gen != s_wifi_gen) { if (l) wifi_draw(); else if (s == s_set) { s_wifi_gen = wifi_state()->gen; wifi_told(); } }
+}
+
 enum { STEPS = 16, STEP_US = 6000000, STOP_US = 2000000 };
 static const struct { const char *name, *sony, *text; uint8_t bit; struct { int16_t x, y, rx, ry; } at[2]; } k_step[STEPS] = {      /* where it is, in 400 x 220: Xbox style, PlayStation */
 	{ "D-pad up", NULL, "", 16, { { 150, 137, 11, 11 }, { 104, 87, 11, 11 } } },   { "D-pad down", NULL, "", 17, { { 150, 163, 11, 11 }, { 104, 113, 11, 11 } } },
@@ -916,6 +980,9 @@ static void act(int a)
 	case A_MAP: map_begin(); break;
 	case A_UNMAP: if (!s_map_pid) { s_unmap = true; s_map_pid = input_pad_map(s_map_player, NULL); } break;
 	case A_MAP_STOP: map_end(NULL); break;
+	case A_WIFI: wifi_show(); break;
+	case A_WIFI_JOIN: wifi_join(s_net.ssid, NULL); break;
+	case A_WIFI_FORGET: wifi_forget(s_net.ssid); break;
 	case A_OFF: modal_open("Shut down?", "Wait for the picture to go before you unplug the power."); modal_add("Cancel", A_CLOSE, false); modal_add(LV_SYMBOL_REFRESH " Restart", A_RESTART_YES, false); modal_add(LV_SYMBOL_POWER " Shut down", A_OFF_YES, true); break;
 	case A_OFF_YES: case A_RESTART_YES:
 		if (s_save_at) conf_save();
@@ -1026,7 +1093,7 @@ static void on_mouse(int dx, int dy, int wheel, uint32_t b)
 	if (!mine()) return;
 	s_by_pad = false;
 	if (s_auto_until && s_mb) { auto_stop(); return; }
-	int k = over(); lv_obj_t *c = s_cursor[k], *g = lv_display_get_screen_active(s_disp[0]) == s_find ? s_find_grid : s_modal ? lv_obj_get_child(s_modal, 0) : s_grid;
+	int k = over(); lv_obj_t *c = s_cursor[k], *g = lv_display_get_screen_active(s_disp[0]) == s_find ? s_find_grid : s_modal ? lv_obj_get_child(s_modal, 0) : lv_display_get_screen_active(s_disp[0]) == s_wifi_scr ? s_wifi_list : s_grid;
 	s_mx += dx * UI_W / g_disp_w; s_my += dy * UI_H / g_disp_h;
 	if (dx && !(dx * UI_W / g_disp_w)) s_mx += dx < 0 ? -1 : 1;
 	if (dy && !(dy * UI_H / g_disp_h)) s_my += dy < 0 ? -1 : 1;
@@ -1083,6 +1150,7 @@ int ui_tick(void)
 	if (s_step >= 0) { map_feed(); int64_t e = s_step_at + STEP_US; if (s_down_at && s_down_at + STOP_US < e) e = s_down_at + STOP_US; if (s_step >= 0 && e < next) next = e; }
 	if (s_mouse_at && now >= s_mouse_at) { s_mouse_at = 0; for (int k = 0; k < 2; k++) lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); }
 	if (s_mb & 1 && mine()) lv_indev_read(s_mouse);             /* a held button may become a long press */
+	wifi_look();
 	if (idle || over()) {
 		kb_now();
 		uint32_t t = lv_timer_handler(); int k = over() ? UI_MENU : UI_HOME;
@@ -1111,14 +1179,16 @@ static void tell(lv_obj_t *o, char *b, size_t n)
 	if (o == s_focus || sel) { strcat(b, "> "); k += 2; }
 	for (int i = 0; i < ROWS; i++) if (o == s_pk_row[i]) { snprintf(b + k, n - k, "%s%s%.70s\n", lv_obj_has_flag(s_pk_fav[i], LV_OBJ_FLAG_HIDDEN) ? "" : "(favorite) ", lv_obj_has_flag(s_pk_save[i], LV_OBJ_FLAG_HIDDEN) ? "" : "(save) ", lv_label_get_text(s_pk_name[i])); return; }
 	if (lv_obj_has_flag(o, GOAL) && (lv_obj_get_parent(o) == s_grid || lv_obj_get_parent(o) == s_find_grid)) { snprintf(b + k, n - k, "%s%s\n", s_app[(int)(intptr_t)lv_obj_get_user_data(o)].folder ? "folder " : "", s_app[(int)(intptr_t)lv_obj_get_user_data(o)].name); return; }
+	if (lv_obj_check_type(o, &lv_switch_class)) { strcat(b, lv_obj_has_state(o, LV_STATE_CHECKED) ? "(on)\n" : "(off)\n"); return; }
 	if (lv_obj_check_type(o, &lv_label_class) && *lv_label_get_text(o)) snprintf(b + k, n - k, "%.70s\n", lv_label_get_text(o));
+	else if (lv_obj_check_type(o, &lv_textarea_class) && o == s_name_text && s_pw) { snprintf(b + k, n - k, "[%zu characters]\n", strlen(lv_textarea_get_text(o))); return; }      /* not for a log */
 	else if (lv_obj_check_type(o, &lv_textarea_class)) { snprintf(b + k, n - k, "[%.70s]\n", lv_textarea_get_text(o)); return; }
 	for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) tell(lv_obj_get_child(o, i), b, n);
 }
 void ui_status(char *b, size_t n)
 {
 	lv_obj_t *s = scr_now();
-	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_pk ? "pick" : s == s_volscr ? "volume" : over() ? "loading" : s == s_home ? "home" : s == s_set ? "settings" : s == s_map_scr ? "map" : s == s_auto_scr ? "starting" : s == s_find ? "search" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
+	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_pk ? "pick" : s == s_volscr ? "volume" : over() ? "loading" : s == s_home ? "home" : s == s_set ? "settings" : s == s_map_scr ? "map" : s == s_auto_scr ? "starting" : s == s_find ? "search" : s == s_wifi_scr ? "wifi" : s_pw ? "password" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
 	s_draw_max = 0; tell(root(), b, n);
 }
 
@@ -1171,10 +1241,19 @@ static void build_settings(void)
 	enum { HALF = (UI_W - 2 * EDGE - 12) / 2 };
 	r = row(188, LV_SYMBOL_PLAY, "At boot"); lv_obj_set_width(r, HALF); s_auto_btn = button(r, 210, 8, HALF - 232, 50, C_BLUE, "", A_AUTO);
 	r = row(188, LV_SYMBOL_LIST, "Developer apps"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_dev = lv_switch_create(r); lv_obj_set_size(s_dev, 72, 38); lv_obj_align(s_dev, LV_ALIGN_RIGHT_MID, -22, 0); goal(s_dev, 19); lv_obj_add_event_cb(s_dev, on_dev, LV_EVENT_VALUE_CHANGED, NULL);
-	r = row(266, LV_SYMBOL_BELL, "Time zone"); s_zone = button(r, UI_W - 2 * EDGE - 382, 8, 360, 50, C_BLUE, "", A_ZONE);
+	r = row(266, LV_SYMBOL_WIFI, "Wi-Fi"); lv_obj_set_width(r, HALF); s_wifi = button(r, 210, 8, HALF - 232, 50, C_BLUE, "", A_WIFI);
+	r = row(266, LV_SYMBOL_BELL, "Time zone"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_zone = button(r, 230, 8, HALF - 252, 50, C_BLUE, "", A_ZONE);
 	r = row(344, LV_SYMBOL_KEYBOARD, "Controller"); s_pads = button(r, UI_W - 2 * EDGE - 382, 8, 360, 50, C_BLUE, "", A_PADS);
 	r = box(s_set, EDGE, 422, UI_W - 2 * EDGE, 266); fill(r, C_PANEL, 14, 1); lv_obj_t *k = label(r, F(20), C_DIM, "Board\nScreen\nMemory\nCard\nNetwork\nInput\nRunning"); lv_obj_set_pos(k, 24, 18); lv_obj_set_style_text_line_space(k, 11, 0);
 	s_info = label(r, F(20), C_TEXT, ""); lv_obj_set_pos(s_info, 170, 18); lv_obj_set_width(s_info, UI_W - 2 * EDGE - 194); lv_obj_set_style_text_line_space(s_info, 11, 0); lv_label_set_long_mode(s_info, LV_LABEL_LONG_CLIP);
+}
+static void build_wifi(void)
+{
+	s_wifi_scr = screen(); button(s_wifi_scr, EDGE, 24, 64, 64, C_FIELD, LV_SYMBOL_LEFT, A_BACK); lv_obj_set_pos(label(s_wifi_scr, F(28), C_TEXT, "Wi-Fi"), EDGE + 88, 26);
+	s_wifi_note = label(s_wifi_scr, F(20), C_DIM, ""); lv_obj_set_pos(s_wifi_note, EDGE + 88, 62); lv_obj_set_width(s_wifi_note, 900); lv_label_set_long_mode(s_wifi_note, LV_LABEL_LONG_DOT);
+	s_wifi_sw = lv_switch_create(s_wifi_scr); lv_obj_set_size(s_wifi_sw, 72, 38); lv_obj_set_pos(s_wifi_sw, UI_W - EDGE - 94, 37); goal(s_wifi_sw, 19); lv_obj_add_event_cb(s_wifi_sw, on_wifi_sw, LV_EVENT_VALUE_CHANGED, NULL);
+	s_wifi_list = box(s_wifi_scr, EDGE - 8, 104, UI_W - 2 * EDGE + 16, UI_H - 112); lv_obj_add_flag(s_wifi_list, LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_scroll_dir(s_wifi_list, LV_DIR_VER);
+	lv_obj_set_flex_flow(s_wifi_list, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_all(s_wifi_list, 8, 0); lv_obj_set_style_pad_row(s_wifi_list, 10, 0);
 }
 static void build_map(void)
 {
@@ -1258,7 +1337,7 @@ int ui_init(const ui_paths_t *p)
 		s_cursor[k] = label(lv_display_get_layer_sys(s_disp[k]), F(28), C_TEXT, LV_SYMBOL_GPS); lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(s_cursor[k], LV_OBJ_FLAG_CLICKABLE);
 	}
 	s_mouse = lv_indev_create(); lv_indev_set_type(s_mouse, LV_INDEV_TYPE_POINTER); lv_indev_set_mode(s_mouse, LV_INDEV_MODE_EVENT); lv_indev_set_read_cb(s_mouse, mouse_read); lv_indev_set_display(s_mouse, s_disp[0]);
-	build_home(); build_settings(); build_map(); build_typing();
+	build_home(); build_settings(); build_wifi(); build_map(); build_typing();
 	conf_load(); grid_fill(NULL); lv_screen_load(s_home); grid_fill(NULL); scan();
 	return 0;
 }

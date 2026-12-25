@@ -57,8 +57,8 @@ if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
     for t in nes gb sms; do (PAPP_CC=gcc PAPP_OUT=$PWD/$B/emu python3 sdk/tools/papp_build.py "$P4/apps/$t/build.py" > $B/emu-$t.log 2>&1 || { tail -5 $B/emu-$t.log; touch $B/emu-$t.failed; }) & done; wait; EMU="nes gb sms"
   else echo "SKIP console emulators: unshare is not allowed here"; fi
   # each part has a launcher of its own, so they can run side by side
-  for t in apps screen sound input life ui picker others ${SD:+doom devlink} $EMU; do o=; A=apps; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; case $t in ui) T=tests/ui.py; X=;; picker|others) T=tests/ui_ask.py; X="--part $t";; nes|gb|sms) T=tests/emulators.py; X="--part $t"; A=emu;; esac; [ $t != doom ] || o="--sd $SD"; (python3 $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/$A" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
-  for t in apps screen sound input life ui picker others ${SD:+doom devlink} $EMU; do cat $B/$t.log; done
+  for t in apps screen sound input life ui wifi picker others ${SD:+doom devlink} $EMU; do o=; A=apps; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; case $t in ui) T=tests/ui.py; X=;; wifi) T=tests/ui_wifi.py; X=;; picker|others) T=tests/ui_ask.py; X="--part $t";; nes|gb|sms) T=tests/emulators.py; X="--part $t"; A=emu;; esac; [ $t != doom ] || o="--sd $SD"; (python3 $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/$A" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
+  for t in apps screen sound input life ui wifi picker others ${SD:+doom devlink} $EMU; do cat $B/$t.log; done
   if ls $B/*.failed >/dev/null 2>&1; then echo "FAIL launcher"; exit 1; fi
   echo "PASS launcher and DevLink: P4 apps under lx-core, headless"
 else echo "SKIP launcher: cmake or the P4 repository missing"; fi
