@@ -10,8 +10,8 @@ A Buildroot `BR2_EXTERNAL` tree. `buildroot/` is a submodule at release 2026.11 
 Build on Linux. On Windows use WSL2, with the checkout inside the Linux file system. The first build takes
 about an hour, most of it downloads, the compiler and the kernel.
 
-**Boots on a ROCK 2F through `diag/` (below); the plain start-up has not worked there yet.** The emulator uses other kernel options and has no
-U-Boot, HDMI, GPU or Wi-Fi, so those four are untested.
+**Boots on a ROCK 2F** (`docs/FACTS_ROCK2F.md`). The emulator uses other kernel options and has no U-Boot, HDMI, GPU
+or Wi-Fi, so only the board tests those.
 
 ## Dev image
 
@@ -35,6 +35,8 @@ It also has gdbserver, strace, modetest, kmscube, glmark2 and evtest. Boot logs 
 - `package/aic8800-usb`: Wi-Fi and Bluetooth driver from Radxa.
 
 ## When a board does not start
+
+Try another card of a known brand first: a bad one looked just like a system that does not start.
 
 `diag/build.sh` makes `output/diag/boot.scr` and `diag.gz`. Copy both to partition 1. The board then starts from
 memory, writes `diag1.txt` (hardware, kernel log), starts the normal system and records it in `go.txt`.

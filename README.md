@@ -14,7 +14,7 @@ First board: **Radxa ROCK 2F** (RK3528A, Mali-450). It keeps the app API of the
 | `abi/`, `sdk/` | ABI 3.0-preview headers and SDK runtime. Compile for arm64 and 32-bit ARM |
 | `prototypes/loader` | App loading, crash and hang handling. Works in an arm64 emulator |
 | `prototypes/cpu_rank` | Fast and slow core detection. Works on simulated layouts |
-| `os/` | Buildroot dev image. Builds, and boots in an emulator; not yet on a board |
+| `os/` | Buildroot dev image. Boots on the ROCK 2F with HDMI and SSH |
 | `core/`, `run/` | Not started: Phase 1 |
 
 To continue with Claude Code, see [docs/START_HERE.md](docs/START_HERE.md).

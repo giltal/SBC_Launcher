@@ -3,7 +3,7 @@
 Generated from the architecture document. A phase is done when its gate passes, not when its code
 exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
 
-**Current phase: 0. Started: yes.** S0: the dev image is built and boots in an emulator; next is the first boot on the board.
+**Current phase: 0. Started: yes.** S0 passed on 2026-12-25. Next: S1.
 
 ## Phase 0: prove the board
 
@@ -13,7 +13,7 @@ Small throwaway programs. No product code.
 
 ### Build
 
-- [ ] **S0** boot: our Buildroot `dev` image reaches a shell with HDMI on. A ready-made Armbian card serves only as the reference when something fails
+- [x] **S0** boot: our Buildroot `dev` image reaches a shell with HDMI on. A ready-made Armbian card serves only as the reference when something fails
 - [ ] **S1** GPU: lima loads, `glmark2-es2-drm` runs, planes listed
 - [ ] **S2** frame path: one process draws on GBM without display rights, another shows it
 - [ ] **S3** planes: 640x480 scaled, alpha menu on top, app frozen beneath
