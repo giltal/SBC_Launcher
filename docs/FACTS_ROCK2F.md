@@ -292,4 +292,16 @@ start (three free buffers) puts it slightly above 60. Core pinning: threads aske
     lx-core: input: it is player 1, driver xpad
 
 Checked with devices made by uinput: Xbox pad with rumble, DualShock with motion sensors, keyboard, mouse, unplugging.
+The owner listened on the TV and pressed every button of the 8BitDo pad: clean sound, all 14 in the right place.
+
+### Doom
+
+2026-12-25, same image, P4 source, `doom1.wad`. `ONLY=doom tests/board/run.sh ...`:
+
+    PASS Doom (P4): music plays in the level (level 0.051), sound lost 0 times
+    PASS Doom (P4): a new game starts, 34.7 pictures a second
+    PASS Doom (P4): save, walk away (7% alike), load (100% alike)
+    PASS Doom (P4): takes 12% of a core
+
+35 is the game's own speed. Without `v1_doom_time` it took a whole core.
 The kernel log of the first slice, searched for errors from boot on: only the memory-limit kill.

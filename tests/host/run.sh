@@ -45,9 +45,13 @@ P4=${P4:-$PWD/../ESP32_P4_Launcher}; export P4
 if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
   cmake -S . -B $B/pc > $B/cmake.log && make -C $B/pc >> $B/cmake.log 2>&1 || { tail -30 $B/cmake.log; exit 1; }
   sh tests/build-apps.sh $B/apps gcc
+  SD=
+  if [ -f $B/apps/doom.wad ] && unshare -rm true 2>/dev/null; then
+    SD=$PWD/$B/sd; mkdir -p $SD/roms/doom $SD/saves/doom; cp $B/apps/doom.wad $SD/roms/doom/
+  else echo "SKIP Doom: no doom1.wad in the P4 repository, or unshare is not allowed here"; fi
   # each part has a launcher of its own, so they can run side by side
-  for t in apps screen sound input life; do (python3 tests/launcher.py --headless --only $t --bin "$PWD/$B/pc" --apps "$PWD/$B/apps" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
-  for t in apps screen sound input life; do cat $B/$t.log; done
+  for t in apps screen sound input life ${SD:+doom}; do o=; [ $t != doom ] || o="--sd $SD"; (python3 tests/launcher.py --headless --only $t $o --bin "$PWD/$B/pc" --apps "$PWD/$B/apps" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
+  for t in apps screen sound input life ${SD:+doom}; do cat $B/$t.log; done
   if ls $B/*.failed >/dev/null 2>&1; then echo "FAIL launcher"; exit 1; fi
   echo "PASS launcher: P4 apps under lx-core, headless"
 else echo "SKIP launcher: cmake or the P4 repository missing"; fi

@@ -6,7 +6,8 @@ import argparse, math, os, re, shlex, struct, subprocess, sys, tempfile, time, z
 ap = argparse.ArgumentParser()
 ap.add_argument('--bin'); ap.add_argument('--apps'); ap.add_argument('--headless', action='store_true')
 ap.add_argument('--remote', help='runs a shell command on the board, e.g. "ssh root@board"'); ap.add_argument('--launches', type=int, default=200)
-ap.add_argument('--only', help='parts: apps,screen,sound,input,life (default: all)')
+ap.add_argument('--only', help='parts: apps,screen,sound,input,life,doom (default: all)')
+ap.add_argument('--sd', help='with --headless: folder that the apps see as /sd')
 ap.add_argument('--keep', help='folder for the screenshots')
 a = ap.parse_args()
 tmp = tempfile.mkdtemp(); keep = a.keep or tmp; failed = []; core = None
@@ -31,16 +32,17 @@ def check(name, ok, detail=''):
     print(('PASS ' if ok else 'FAIL ') + name + ('' if ok else '\n' + str(detail)), flush=True)
     if not ok: failed.append(name)
 def status(): return dict(re.findall(r'(\w+) (\S+)', ctl('status')))
-def shot(name):
-    f = keep + '/' + name + '.png'; r = '/tmp/lx-shot.png' if a.remote else f
-    if not ctl('shot', r).startswith('1'): return None
+def shot(name, then=None):      # then: what to do at once, before the picture is fetched
+    f = keep + '/' + name + '.png'; r = '/tmp/lx-shot.png' if a.remote else f; ok = ctl('shot', r).startswith('1')
+    if then: then()
+    if not ok: return None
     if a.remote: open(f, 'wb').write(subprocess.run(shlex.split(a.remote) + ['cat ' + r], stdout=subprocess.PIPE).stdout)
     d = open(f, 'rb').read(); w, h = struct.unpack('>II', d[16:24]); n = struct.unpack('>I', d[33:37])[0]
     px = zlib.decompress(d[41:41 + n]); return w, h, lambda x, y: tuple(px[y * (1 + w * 3) + 1 + x * 3 + i] for i in range(3))
 def near(c, want): return all(abs(p - q) <= 8 for p, q in zip(c, want))
 
 if a.headless:
-    core = subprocess.Popen([a.bin + '/lx-core', '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', sock, '--maps', os.path.dirname(os.path.abspath(__file__)) + '/../core', '--profile', os.path.dirname(os.path.abspath(__file__)) + '/../boards/rock2f.toml'], stderr=open(tmp + '/core.log', 'w'))
+    core = subprocess.Popen((['unshare', '-rm', 'sh', os.path.dirname(os.path.abspath(__file__)) + '/with-sd.sh', a.sd] if a.sd else []) + [a.bin + '/lx-core', '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', sock, '--maps', os.path.dirname(os.path.abspath(__file__)) + '/../core', '--profile', os.path.dirname(os.path.abspath(__file__)) + '/../boards/rock2f.toml'], stderr=open(tmp + '/core.log', 'w'))
     for _ in range(100):
         if os.path.exists(sock): break
         time.sleep(0.02)
@@ -167,6 +169,32 @@ try:
         if core:
             p = ctl('run', A + '/thread_test.papp', 'spin', background=True); time.sleep(0.4); pid = int(status()['pid']); core.kill(); core.wait(); time.sleep(0.2)
             check('the app dies with the launcher', not os.path.exists(f'/proc/{pid}') or open(f'/proc/{pid}/stat').read().split()[2] == 'Z')
+
+    if part('doom') and (a.remote or a.sd):
+        # -- Doom from the P4 source, played with the pad: menu, new game, save, walk, load --
+        files = lambda c: subprocess.run(shlex.split(a.remote) + [c.replace('SD', '/tmp/lx/sd')] if a.remote else ['sh', '-c', c.replace('SD', shlex.quote(a.sd))], stdout=subprocess.PIPE, text=True).stdout
+        files('rm -f SD/saves/doom/sav*'); U, D, OK, MENU = '10000', '20000', '1', '4'; N = 1
+        def press(*bs):
+            L = f'{a.bin}/lx-ctl -s {sock} input pad {N}'; c = ''.join(f'{L} {b}; sleep 0.1; {L} 0; sleep 0.2; ' for b in bs)
+            subprocess.run(shlex.split(a.remote) + [c] if a.remote else ['sh', '-c', c], stdout=subprocess.DEVNULL)      # one SSH call: in time before the demo starts
+        def grid(s): return [s[2](x, y) for x in range(160, 1760, 80) for y in range(120, 860, 40) if not 700 < x < 1220]     # the view, without the gun
+        def same(p, q): return sum(near(x, y) for x, y in zip(p, q)) / len(p)
+        p = ctl('run', A + '/doom.papp', background=True); time.sleep(1.5); title = shot('doom-title', lambda: press(MENU, OK, OK, OK)); r = '/tmp/doom.wav' if a.remote else keep + '/doom.wav'
+        ctl('record', r, 2); d = subprocess.run(shlex.split(a.remote) + ['cat ' + r], stdout=subprocess.PIPE).stdout if a.remote else open(r, 'rb').read()
+        w = struct.unpack(f'<{(len(d) - 44) // 2}h', d[44:]); rms = math.sqrt(sum(v * v for v in w) / max(len(w), 1)) / 32768
+        game = shot('doom-game')
+        f0, t0 = int(status().get('frames', 0)), time.time(); time.sleep(3); fps = (int(status().get('frames', 0)) - f0) / (time.time() - t0)
+        press(MENU, D, D, D, OK, OK, OK); time.sleep(0.6); saved = shot('doom-saved'); ctl('input', 'pad', N, U); time.sleep(1.2); ctl('input', 'pad', N, '0'); walked = shot('doom-walked')
+        press(MENU, U, OK, OK); time.sleep(1.2); loaded = shot('doom-loaded'); size = files('cat SD/saves/doom/sav0-0.dsg | wc -c').strip()
+        st = status(); cpu = files(f"cat /proc/{st.get('pid')}/stat").rsplit(')')[-1].split(); ctl('stop', 3000); o = p.communicate(timeout=20)[0]; e = end(o); ctl('input', 'pad', N, 'off')
+        g = [grid(x) for x in (title, game, saved, walked, loaded)] if all((title, game, saved, walked, loaded)) else None
+        check(f'Doom (P4): music plays in the level (level {rms:.3f}), sound lost {st.get("lost")} times', rms > 0.01, o)
+        check(f'Doom (P4): a new game starts, {fps:.1f} pictures a second', bool(g) and same(g[0], g[1]) < 0.3 and fps > 33 and 'skill=2 ep=1 map=1' in o, o)
+        q = [same(g[2], g[3]), same(g[2], g[4])] if g else [1, 0]
+        check(f'Doom (P4): save, walk away ({q[0]:.0%} alike), load ({q[1]:.0%} alike)', q[0] < 0.6 and q[1] > 0.85 and int(size or 0) > 10000, (size, o))
+        load = (int(cpu[11]) + int(cpu[12])) * 1000 / max(e.get('ms', 1), 1) if len(cpu) > 12 else 100
+        check(f'Doom (P4): takes {load:.0f}% of a core', load < 60, cpu)
+        check(f'Doom (P4): ends when asked; launcher {st.get("rss_kb")} KB', e.get('code') == 0 and not e['forced'], o)
 finally:
     if core: core.poll() is None and (ctl('quit'), core.wait(5))
 if core: print(open(tmp + '/core.log').read()[-3000:])
