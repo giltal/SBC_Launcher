@@ -140,6 +140,7 @@ int app_start(int argc, char **argv)
 	s_start = now_us(); s_frames0 = g_frames;
 	s_res = (app_result_t){ .running = true };
 	if (argv[0] != s_path) { free(s_path); s_path = strdup(argv[0]); }
+	ctl_app_started(s_path);
 	return 0;
 fail:	err = errno;
 	for (int i = 0; i < 2; i++) { if (sv[i] >= 0) close(sv[i]); if (lp[i] >= 0) close(lp[i]); }
@@ -270,7 +271,7 @@ static void finish(void)
 	app_result_t r = s_res;
 	if (r.exited && !r.signal && !r.forced && r.code == EXIT_RELAUNCH && s_path && app_start(1, &s_path) == 0) { logf_("app starts again, as it asked"); display_home(); return; }
 	display_home();
-	ctl_app_ended(&r);
+	ctl_app_ended(s_path, &r);
 }
 
 void app_reap(void)

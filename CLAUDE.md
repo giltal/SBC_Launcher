@@ -28,4 +28,6 @@ Read first: `docs/architecture.html` (the design), then `docs/WORKPLAN.md` (wher
 - `boards/` board profiles; `os/` Buildroot external tree, with Buildroot as a submodule
 - `prototypes/` throwaway proofs, not product code: replace them, do not grow them
 - `spikes/` Phase 0 experiments; `tests/` tests
+- `sdk/tools/` `papp_build.py`, `papp_check.py`, `papp_dev.py`: how to use them is in `docs/APPS.md`
+- `devlink/` lx-devlink, the network side of `papp_dev.py`
 - `core/` lx-core and lx-ctl (its command line); `run/` lx-run, one file per interface; `CMakeLists.txt` builds them

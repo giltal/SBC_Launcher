@@ -39,9 +39,9 @@ Everything a P4 app needs except 3D. Works even if the GPU spike fails.
 
 - [x] lx-core with `kms` and `headless` backends, protocol, control groups
 - [x] lx-run with SYS, MEM, FS, THRD, DISP, AUDI, INPT (the owner listened and tried an 8BitDo pad on 2026-12-25: all works)
-- [ ] SDK target, `papp_check.py`, `strlcpy` and friends
-- [ ] DevLink and `papp_dev.py`
-- [ ] Image: lx-core starts first; `/sd` is mounted so that apps (user 65534) can write to it
+- [x] SDK target, `papp_check.py`, `strlcpy` and friends (41 of the 57 P4 apps build unchanged: `docs/APPS.md`)
+- [x] DevLink and `papp_dev.py`
+- [ ] Image: lx-core starts first, `lx-devlink` after it; `/sd` is mounted so that apps (user 65534) can write to it
 
 ### Gate
 

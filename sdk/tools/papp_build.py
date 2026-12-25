@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Builds an app for the SBC Launcher. Same command line and build() as the P4's papp_build.py.
+
+  python sdk/tools/papp_build.py --name hello --src apps/hello/main.c
+  python sdk/tools/papp_build.py ../ESP32_P4_Launcher/apps/clock/build.py      an app's own build script, unchanged
+
+Output: build/apps/<name>/<name>.papp, the same with debug information as <name>.elf (for papp_dev.py crash --elf),
+and the icon.png beside the first source. The version comes from a version.txt ("1.2.0") beside the first source or
+the build script.
+
+The compiler is zig (python -m pip install ziglang): one download, also on Windows, no WSL. It is pinned to glibc 2.36.
+PAPP_CC=gcc builds for this computer instead, for tests; PAPP_OUT=<folder> puts everything there instead of build/apps.
+"""
+import argparse
+import importlib.util
+import os
+import re
+import runpy
+import shlex
+import shutil
+import struct
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SDK = os.path.dirname(HERE)
+ROOT = os.path.dirname(SDK)
+sys.path.insert(0, HERE)
+import papp_check  # noqa: E402
+
+TARGET = ["-target", "aarch64-linux-gnu.2.36", "-mcpu=cortex_a53"]
+CFLAGS = ["-O2", "-g", "-fPIC", "-fvisibility=hidden", "-ffunction-sections", "-fdata-sections", "-fno-common",
+          "-fno-strict-aliasing", "-Wall", "-Wno-date-time", "-Dmain=papp_main", "-include", os.path.join(SDK, "include", "libc", "main.h"),
+          "-I" + os.path.join(ROOT, "abi"), "-I" + os.path.join(SDK, "include"), "-I" + os.path.join(SDK, "include", "libc")]
+# flags in P4 build scripts that mean nothing here
+DROP = re.compile(r"-march=.*|-mabi=.*|-mcmodel=.*|-mtune=.*|-msave-restore|-lstdc\+\+|-lsupc\+\+|-lgcc|-fno-tree-.*|-g0|-Wl,--allow-multiple-definition")
+CXX = (".cpp", ".cc", ".cxx", ".C")
+SCRIPTED = False     # running an app's own build.py
+ICON_SIZE = 88       # what the home screen shows; other sizes are scaled to it
+
+
+def compiler(cxx=False):
+    own = shlex.split(os.environ.get("PAPP_CC", ""))
+    if own:
+        return [own[0].replace("gcc", "g++").replace("clang", "clang++") if cxx else own[0]] + own[1:]
+    if importlib.util.find_spec("ziglang") is None:
+        sys.exit("papp_build: the compiler is missing. Install it with:  python -m pip install ziglang")
+    return [sys.executable, "-m", "ziglang", "c++" if cxx else "cc"] + TARGET
+
+
+def copy_icon(src_dir, out_dir):
+    icon = os.path.join(src_dir, "icon.png")
+    if not os.path.isfile(icon):
+        return
+    with open(icon, "rb") as f:
+        head = f.read(24)
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
+        print(f"papp_build: warning: {icon} is not a PNG, skipped", file=sys.stderr)
+        return
+    w, h = struct.unpack(">II", head[16:24])
+    if w != h or max(w, h) > 4 * ICON_SIZE:
+        print(f"papp_build: warning: {icon} is {w}x{h}; {ICON_SIZE}x{ICON_SIZE} is best", file=sys.stderr)
+    shutil.copyfile(icon, os.path.join(out_dir, "icon.png"))
+
+
+def app_version(sources, version_dir=None):
+    dirs = [version_dir] if version_dir else [os.path.dirname(os.path.abspath(sources[0])),
+                                              os.path.dirname(os.path.abspath(sys.argv[0]))]
+    for d in dirs:
+        path = os.path.join(d, "version.txt")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                v = f.read().strip()
+            if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", v):
+                sys.exit(f"papp_build: {path}: expected a version like 1.2.0, got {v!r}")
+            return v
+    return None
+
+
+def v1_game(name, sources):
+    """A P4 game brings its own C library glue: ours takes its place. -> sources, {file name: flags}"""
+    sources = [s for s in sources if os.path.basename(s) != "cxx_papp.c"]      # pthreads for C++: glibc has them
+    if not any(os.path.basename(s) == "papp_syscalls.c" for s in sources):
+        return list(sources), {}
+    v1 = os.path.join(SDK, "v1compat")
+    extra, flags = runpy.run_path(os.path.join(v1, "games.py"))["GAMES"].get(name, ([], {}))
+    return [s for s in sources if os.path.basename(s) != "papp_syscalls.c"] + \
+        [os.path.join(v1, f) for f in ["v1_linux.c"] + extra], flags
+
+
+def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, extra_cflags=(), fast_link_base=0, libc_glue=True,
+          app_cflags=(), per_file_cflags=None, extra_ldflags=(), icon_dir=None, jobs=None, extra_libs=(), version_dir=None, module=False):
+    """The P4's build(). libc, libc_glue and the link bases have no meaning here: every app has the whole C library.
+    extra_cflags: every file; app_cflags: the app's sources only; per_file_cflags: {source: [flags]}, last."""
+    if module:
+        sys.exit(f"papp_build: {name}: codec modules do not exist on this launcher")
+    theirs = out_dir if SCRIPTED else None
+    if SCRIPTED or not out_dir:
+        out_dir = os.path.join(os.environ.get("PAPP_OUT") or os.path.join(ROOT, "build", "apps"), name)
+    obj_dir = os.path.join(out_dir, "obj")
+    os.makedirs(obj_dir, exist_ok=True)
+    if theirs and os.path.abspath(theirs) != os.path.abspath(out_dir):
+        borrow(theirs, out_dir)
+    runtime = [os.path.join(SDK, "runtime", f) for f in ("sdk_module.c", "libc_extra.c")]
+    sources, quirks = v1_game(name, sources)
+    version = app_version(sources, version_dir)
+    own = [f'-DPAPP_APP_VERSION="{version}"'] if version else []
+    per_file_cflags = per_file_cflags or {}
+
+    def clean(flags):
+        return ["-Dmain=papp_main" if f == "-Umain" else f for f in flags if not DROP.fullmatch(f)]
+
+    todo = []
+    for i, src in enumerate(runtime + sources):      # numbered: engines reuse file names in different folders
+        obj = os.path.join(obj_dir, f"{i:04d}_" + os.path.splitext(os.path.basename(src))[0] + ".o")
+        flags = CFLAGS + ["-I" + d for d in includes] + clean(extra_cflags)
+        if src not in runtime:
+            flags += clean(app_cflags) + own + quirks.get(os.path.basename(src), []) + clean(per_file_cflags.get(src, []))
+        # the last -Dmain wins, without a warning about the others
+        last = max(k for k, f in enumerate(flags) if f.startswith("-Dmain="))
+        flags = [f for k, f in enumerate(flags) if not f.startswith("-Dmain=") or k == last]
+        todo.append((compiler(src.endswith(CXX)) + flags + ["-c", src, "-o", obj], src, obj))
+    with ThreadPoolExecutor(max_workers=jobs or os.cpu_count() or 4) as pool:
+        codes = list(pool.map(lambda t: subprocess.run(t[0]).returncode, todo))
+    failed = [t[1] for t, c in zip(todo, codes) if c]
+    if failed:
+        sys.exit(f"papp_build: {name}: {len(failed)} file(s) failed to compile, e.g. {failed[0]}")
+
+    rsp = os.path.join(out_dir, "objs.rsp")          # hundreds of objects pass Windows' command line limit
+    with open(rsp, "w", encoding="utf-8") as f:
+        f.write("\n".join('"' + t[2].replace("\\", "/") + '"' for t in todo) + "\n")
+    papp, elf = (os.path.join(out_dir, name + x) for x in (".papp", ".elf"))
+    link = compiler(any(s.endswith(CXX) for s in sources)) + ["-shared", "-fPIC", "-Wl,--gc-sections", "-Wl,-soname," + name + ".papp",
+                                                             "@" + rsp] + clean(extra_ldflags) + clean(extra_libs) + ["-lm"]
+    for out, strip in ((elf, []), (papp, ["-s"])):
+        if subprocess.run(link + strip + ["-o", out]).returncode:
+            sys.exit(f"papp_build: {name}: the link failed")
+    copy_icon(icon_dir or os.path.dirname(os.path.abspath(sources[0])), out_dir)
+    if not papp_check.report(papp, "any" if os.environ.get("PAPP_CC") else "arm64"):
+        os.remove(papp)
+        sys.exit(1)
+    # the P4's build_all.py looks for this line
+    print(f"{name}: {papp} (v{version or ' none: no version.txt'}, {os.path.getsize(papp):,} B)")
+    return elf, papp
+
+
+borrowed = []        # (a folder made for a script, where its content goes, the first parent that was not there before)
+
+
+def borrow(theirs, ours):
+    """Some P4 scripts name a folder in the P4 repository and copy an icon there after the build. Our output does not
+    go there; the folder exists only while the script runs."""
+    theirs = top = os.path.abspath(theirs)
+    if os.path.exists(theirs):
+        return
+    while not os.path.exists(os.path.dirname(top)):
+        top = os.path.dirname(top)
+    os.makedirs(theirs)
+    borrowed.append((theirs, ours, top))
+
+
+def give_back():
+    for theirs, ours, top in reversed(borrowed):
+        for f in os.listdir(theirs):
+            if os.path.isfile(os.path.join(theirs, f)):
+                shutil.move(os.path.join(theirs, f), os.path.join(ours, f))
+        d = theirs
+        while len(d) >= len(top):
+            try:
+                os.rmdir(d)                          # only if it is empty
+            except OSError:
+                break
+            d = os.path.dirname(d)
+
+
+def run_script(path, args):
+    """An app's own build.py: its "import papp_build" gets this file, whatever its sys.path says."""
+    global SCRIPTED
+    SCRIPTED = True
+    sys.dont_write_bytecode = True
+    me = sys.modules[__name__]
+    sys.modules["papp_build"] = me
+    path = os.path.abspath(path)
+    sys.argv = [path] + args
+    sys.path.insert(0, os.path.dirname(path))
+    try:
+        runpy.run_path(path, run_name="__main__")
+    finally:
+        give_back()
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1].endswith(".py"):
+        return run_script(sys.argv[1], sys.argv[2:])
+    ap = argparse.ArgumentParser(description="Build an app for the SBC Launcher, or run an app's own build.py")
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--src", nargs="+", required=True)
+    ap.add_argument("--inc", nargs="*", default=[])
+    ap.add_argument("--libc", action="store_true", help="for the P4's sake: the C library is always there")
+    ap.add_argument("--out")
+    ap.add_argument("--target", default="sbc", choices=["sbc"])
+    a = ap.parse_args()
+    build(a.name, a.src, a.inc, a.libc, a.out)
+
+
+if __name__ == "__main__":
+    main()

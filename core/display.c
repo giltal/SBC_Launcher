@@ -10,9 +10,10 @@ enum { XR24 = FOURCC('X','R','2','4'), RG16 = FOURCC('R','G','1','6') };
 
 int g_disp_w, g_disp_h, g_disp_hz;
 unsigned long g_frames, g_replaced;
+uint64_t g_present_us;
 static const backend_t *be;
 static fb_t *all, home;
-typedef struct { fb_t *b; rect_t to; int fence; } show_t;
+typedef struct { fb_t *b; rect_t to; int fence; int64_t asked_us; } show_t;
 static show_t wait_[LX_MAX_BUFFERS + 1], pend, cur; static int waiting;
 
 rect_t scale_rect(int w, int h, int scale, int max_up)
@@ -95,7 +96,7 @@ void display_flipped(int64_t t)
 	fb_t *old = cur.b;
 	cur = pend; pend = (show_t){0};
 	if (cur.b) cur.b->shown_us = t;
-	if (cur.b && cur.b->from_app) g_frames++;
+	if (cur.b && cur.b->from_app) { g_frames++; if (t > cur.asked_us) g_present_us += t - cur.asked_us; }
 	if (old != cur.b) let_go(old);
 	kick(); sweep();
 }
@@ -112,7 +113,7 @@ static void queue(fb_t *b, rect_t to, int fence)
 {
 	for (int i = waiting; i-- > 0;) if (wait_[i].b->dropped) unqueue(i);      /* of a surface that is gone: only shown if nothing newer comes */
 	if (waiting > LX_MAX_BUFFERS) unqueue(waiting - 1);       /* only an app that ignores RELEASED gets here */
-	wait_[waiting++] = (show_t){ b, to, fence };
+	wait_[waiting++] = (show_t){ b, to, fence, now_us() };
 	kick();
 }
 

@@ -304,4 +304,14 @@ The owner listened on the TV and pressed every button of the 8BitDo pad: clean s
     PASS Doom (P4): takes 12% of a core
 
 35 is the game's own speed. Without `v1_doom_time` it took a whole core.
+### Tools over the network
+
+2026-12-25, same image, USB Ethernet, from a Windows PC. `tests/devlink.py`, then Doom while 4 MB files are uploaded:
+
+    3 MB: 7.3 MB/s to it, 5.5 MB/s back
+    gfx_demo: 59.9 frames/s on the screen, 0.0 replaced before they were shown, 32.9 ms from present to screen
+    doom alone       35.2 fps, 8.5 ms, sound lost 0
+    while uploading  35.2 fps, 8.2 ms, sound lost 0
+
+gfx_demo keeps two pictures waiting, hence 33 ms.
 The kernel log of the first slice, searched for errors from boot on: only the memory-limit kill.

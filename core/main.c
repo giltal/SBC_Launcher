@@ -1,5 +1,6 @@
 /* lx-core: owns the display, starts apps, always gets the screen back.
  *   lx-core [--headless] [--no-cgroup] [--profile file] [--run lx-run] [--socket path] [--maps folder with gamepads.txt]
+ *           [--crashes folder for crash reports]
  * Commands come as one packet each on a local socket (lx-ctl): words separated by NUL. */
 #include "core.h"
 #include <fcntl.h>
@@ -44,7 +45,8 @@ static int load_profile(const char *path)
 
 /* -- control clients: at most a few, one of them may follow the app -- */
 enum { MAX_CLIENTS = 8 };
-static int s_listen = -1, s_client[MAX_CLIENTS], s_follow = -1;
+static int s_listen = -1, s_client[MAX_CLIENTS], s_follow = -1;     /* s_follow: who started the app and waits for its end */
+static bool s_sub[MAX_CLIENTS];                              /* "log": these hear from every app */
 static bool s_quit;
 static struct { pid_t pid; int client; } s_job[2] = { { 0, -1 }, { 0, -1 } };     /* a screenshot, a recording: written by a child */
 
@@ -52,23 +54,55 @@ static void drop(int i)
 {
 	for (int k = 0; k < 2; k++) if (s_job[k].client == s_client[i]) s_job[k].client = -1;
 	if (s_follow == s_client[i]) s_follow = -1;
-	close(s_client[i]); s_client[i] = -1;
+	close(s_client[i]); s_client[i] = -1; s_sub[i] = false;
 }
 static void reply(int fd, const char *fmt, ...)
 {
-	char b[1024]; va_list ap; va_start(ap, fmt); int n = vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+	char b[4096]; va_list ap; va_start(ap, fmt); int n = vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
 	if (n >= (int)sizeof b) n = sizeof b - 1;
 	send(fd, b, n, MSG_NOSIGNAL | MSG_DONTWAIT);
 }
+static void tell(const char *fmt, const char *a, int n, const char *b)
+{
+	for (int i = 0; i < MAX_CLIENTS; i++) if (s_sub[i]) reply(s_client[i], fmt, n, a, b);
+}
+
+/* The last thing an app said, and how it ended badly: kept for "crash", and written beside the apps for the PC to read */
+static char s_tail[2048], s_crash[3584]; static size_t s_tail_n; static const char *s_crash_dir = "/sd/crash_reports";
+static void remember(const char *l, size_t n)
+{
+	if (n > sizeof s_tail / 2) n = sizeof s_tail / 2;
+	while (s_tail_n + n + 1 >= sizeof s_tail) {                 /* the oldest line goes */
+		char *e = memchr(s_tail, '\n', s_tail_n); size_t k = e ? (size_t)(e + 1 - s_tail) : s_tail_n;
+		memmove(s_tail, s_tail + k, s_tail_n -= k);
+	}
+	memcpy(s_tail + s_tail_n, l, n); s_tail_n += n; s_tail[s_tail_n++] = '\n'; s_tail[s_tail_n] = 0;
+}
+static void crashed(const char *path, const char *how)
+{
+	const char *n = strrchr(path, '/'); n = n ? n + 1 : path;
+	int len = snprintf(s_crash, sizeof s_crash, "%.900s\n%.400s\nboard %s\n--- last lines\n%s", path, how, g_profile.board, s_tail);
+	if (len >= (int)sizeof s_crash) len = sizeof s_crash - 1;
+	if (fork()) return;                                            /* a slow card must not hold up the screen */
+	char f[256]; mkdir(s_crash_dir, 0755); snprintf(f, sizeof f, "%.200s.txt", n);
+	int dir = open(s_crash_dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);      /* an app may have put a link there */
+	int fd = openat(dir, f, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_NONBLOCK, 0644);
+	_exit(fd < 0 || write(fd, s_crash, len) != len);
+}
+
+void ctl_app_started(const char *path) { s_tail_n = 0; *s_tail = 0; tell("B%.*s%s", path, 1000, ""); }
 void ctl_app_log(const char *l, size_t n)
 {
+	remember(l, n); tell("L%.*s%s", l, n, "");
 	if (s_follow >= 0) reply(s_follow, "L%.*s", (int)n, l); else fprintf(stderr, "app: %.*s\n", (int)n, l);
 }
-void ctl_app_ended(const app_result_t *r)
+void ctl_app_ended(const char *path, const app_result_t *r)
 {
 	char b[400];
 	snprintf(b, sizeof b, "exit %d signal %d forced %d oom %d frames %ld ms %d%s%s", r->code, r->signal, r->forced, r->oom, r->frames, r->run_ms,
 		*r->why ? " why " : "", r->why);
+	if (r->signal || r->forced || r->oom) crashed(path, b);
+	tell("E%.*s%s", b, 400, "");
 	if (s_follow >= 0) { reply(s_follow, "E%s", b); s_follow = -1; } else logf_("app ended: %s", b);
 }
 
@@ -95,7 +129,7 @@ static void command(int fd, char *b, size_t n)
 	if (!c) { reply(fd, "Xempty command"); return; }
 	if (!strcmp(a[0], "run") && c > 1) {
 		int r = app_start(c - 1, a + 1);
-		if (r) reply(fd, "X%s", strerror(-r)); else s_follow = fd;       /* its log lines, then its end */
+		if (r) reply(fd, "X%s", strerror(-r)); else { s_follow = fd; reply(fd, "S"); }       /* then its log lines, then its end */
 	} else if (!strcmp(a[0], "stop")) { app_stop(c > 1 ? atoi(a[1]) : 2000); reply(fd, "O"); }
 	else if (!strcmp(a[0], "freeze") || !strcmp(a[0], "thaw")) { int r = app_freeze(a[0][0] == 'f'); if (r) reply(fd, "X%s", strerror(-r)); else reply(fd, "O"); }
 	else if (!strcmp(a[0], "shot") && c > 1) {
@@ -106,9 +140,12 @@ static void command(int fd, char *b, size_t n)
 	else if (!strcmp(a[0], "volume") && c > 1) { audio_volume(atoi(a[1])); reply(fd, "O"); }
 	else if (!strcmp(a[0], "input") && c > 1) { int r = input_inject(c - 1, a + 1); if (r) reply(fd, "X%s", strerror(-r)); else reply(fd, "O"); }
 	else if (!strcmp(a[0], "inputs")) { char s[600]; input_status(s, sizeof s); reply(fd, "O%s", s); }
+	else if (!strcmp(a[0], "log")) { for (int i = 0; i < MAX_CLIENTS; i++) if (s_client[i] == fd) s_sub[i] = true; reply(fd, "S"); }
+	else if (!strcmp(a[0], "crash")) { if (c > 1 && !strcmp(a[1], "clear")) *s_crash = 0; reply(fd, "O%s", s_crash); }
+	else if (!strcmp(a[0], "info")) reply(fd, "Oboard %s width %d height %d hz %d", g_profile.board, g_disp_w, g_disp_h, g_disp_hz);
 	else if (!strcmp(a[0], "status")) {
-		char s[300], u[100]; app_status(s, sizeof s); audio_status(u, sizeof u);
-		reply(fd, "O%s %s visible %s buffers %d total_frames %lu replaced %lu rss_kb %ld fds %d", s, u, display_app_visible() ? "app" : "home", display_app_buffers(), g_frames, g_replaced, rss_kb(), open_fds());
+		char s[1200], u[100]; app_status(s, sizeof s); audio_status(u, sizeof u);
+		reply(fd, "O%s %s visible %s buffers %d total_frames %lu replaced %lu present_us %llu rss_kb %ld fds %d", s, u, display_app_visible() ? "app" : "home", display_app_buffers(), g_frames, g_replaced, (unsigned long long)g_present_us, rss_kb(), open_fds());
 	} else if (!strcmp(a[0], "quit")) { s_quit = true; reply(fd, "O"); }
 	else reply(fd, "Xunknown command");
 }
@@ -136,6 +173,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--run") && v) { run = v; i++; }
 		else if (!strcmp(argv[i], "--socket") && v) { sock = v; i++; }
 		else if (!strcmp(argv[i], "--maps") && v) { maps = v; i++; }
+		else if (!strcmp(argv[i], "--crashes") && v) { s_crash_dir = v; i++; }
 		else { fprintf(stderr, "lx-core: unknown option %s\n", argv[i]); return 2; }
 	}
 	setvbuf(stderr, NULL, _IOLBF, 0);

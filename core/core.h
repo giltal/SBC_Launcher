@@ -59,6 +59,7 @@ pid_t display_shot(const char *path);        /* PNG of what is on the screen now
 int   display_app_fd(void);
 rect_t scale_rect(int w, int h, int scale, int max_up);
 extern unsigned long g_frames, g_replaced;
+extern uint64_t g_present_us;                /* of all app pictures: from the app's present to the screen */
 
 /* -- app.c: the running app -- */
 typedef struct {
@@ -116,7 +117,8 @@ void input_status(char *b, size_t n);
 
 /* -- main.c: whoever is listening on the control socket -- */
 void ctl_app_log(const char *line, size_t n);
-void ctl_app_ended(const app_result_t *r);
+void ctl_app_started(const char *path);
+void ctl_app_ended(const char *path, const app_result_t *r);
 void ctl_child_ended(pid_t p, int status);
 
 int  png_write(const char *path, const uint32_t *xrgb, int w, int h);

@@ -24,8 +24,13 @@ extern "C" {
 #ifndef PAPP_APP_VERSION
 #define PAPP_APP_VERSION "1.0.0"
 #endif
+#ifdef __cplusplus
+#define PAPP_MANIFEST_LINKAGE extern "C"      /* in C++ a const is not visible to other files by itself */
+#else
+#define PAPP_MANIFEST_LINKAGE
+#endif
 #define PAPP_MANIFEST(...)                                                       \
-    __attribute__((section(".papp_manifest"), used))                             \
+    PAPP_MANIFEST_LINKAGE __attribute__((section(".papp_manifest"), used))                             \
     const papp_manifest_t __papp_manifest = {                                    \
         .magic = PAPP_MANIFEST_MAGIC, .sdk_version = PAPP_SDK_VERSION, __VA_ARGS__ }
 
