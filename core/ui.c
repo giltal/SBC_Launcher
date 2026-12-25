@@ -35,10 +35,11 @@
 #define C_RED C(0xD9453B)
 #define GOAL LV_OBJ_FLAG_USER_1
 #define F(n) (&lv_font_montserrat_##n)
+enum { AUTO_US = 2500000 };
 enum { EDGE = 48, MAX_NAME = 24, REPEAT_FIRST = 350, REPEAT = 130 };
 
 /* what a button does; carried as its user data */
-enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_OFF, A_OFF_YES, A_RESTART_YES,
+enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_OFF, A_OFF_YES, A_RESTART_YES,
 	A_CARD, A_RESUME, A_SHOT, A_QUIT, A_PK_OK, A_PK_RUN, A_PK_FAV, A_PK_FIND, A_PK_BACK, A_TO_FOLDER = 1000, A_SET_ZONE = 2000, A_TAB = 3000, A_ANSWER = 4000 };
 /* what a press means */
 enum { K_UP = 1, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_MENU, K_RUN, K_FAV, K_SEARCH, K_TABP, K_TABN, K_PGUP, K_PGDN, K_CANCEL };
@@ -48,7 +49,7 @@ static lv_display_t *s_disp[2]; static uint32_t *s_px[2]; static lv_timer_t *s_r
 static lv_obj_t *s_home, *s_set, *s_find, *s_name, *s_menu_scr;                  /* the screens; the last is the HOME menu */
 static lv_obj_t *s_grid, *s_title, *s_new, *s_clock, *s_date, *s_free, *s_napps, *s_state, *s_sys[5], *s_find_btn;
 static lv_obj_t *s_modal, *s_focus, *s_modal_back;                                /* s_focus: has the ring */
-static lv_obj_t *s_vol, *s_vol_val, *s_dev, *s_zone, *s_info;
+static lv_obj_t *s_vol, *s_vol_val, *s_dev, *s_auto_btn, *s_auto_scr, *s_auto_text, *s_auto_bar, *s_zone, *s_pads, *s_info;
 static lv_obj_t *s_find_text, *s_find_grid, *s_find_note, *s_find_kb, *s_name_text, *s_name_title, *s_name_kb;
 static lv_obj_t *s_menu_box, *s_menu_title, *s_menu_vol, *s_menu_vol_val, *s_menu_note;
 static bool s_menu_on, s_by_pad, s_kb_wanted,        /* the last press came from a pad; show the keyboard on the screen also when there is a real one */
@@ -63,6 +64,7 @@ static lv_image_dsc_t *s_img;
 static char s_folder[40], s_last[224], s_running[224], s_now[224], s_target[224], s_target_name[40]; static bool s_target_move, s_renaming;
 static int s_volume = 100, s_zone_i = -1; static bool s_show_dev;
 static pid_t s_scan_pid, s_rm_pid, s_shot_pid; static int s_scan_fd = -1, s_watch = -1; static bool s_again, s_scanned; static char s_shot[300];
+static char s_auto[224], s_again_path[224]; static bool s_auto_pick, s_auto_read; static int64_t s_auto_until;      /* the app that starts at boot */
 static int64_t s_start, s_save_at, s_scan_at, s_status_at, s_note_at;
 static uint32_t s_prev[PAPP_MAX_PLAYERS]; static uint32_t s_held; static int64_t s_repeat_at; static int s_stick[PAPP_MAX_PLAYERS];
 static lv_indev_t *s_mouse; static lv_obj_t *s_cursor[2]; static int s_mx = UI_W / 2, s_my = UI_H / 2; static uint32_t s_mb; static int64_t s_mouse_at;
@@ -81,6 +83,9 @@ static void modal_close(void);
 static void tile_menu(int i);
 static void find_open(const char *text);
 static void menu_close(bool resume);
+static void settings_show(void);
+static void auto_read(void);
+static void auto_choose(const char *path);
 static void open_answer(bool last);
 static bool over(void) { return s_menu_on || s_asking || s_hold; }        /* the plane over the app is in use */
 static lv_obj_t *scr_now(void) { return lv_display_get_screen_active(s_disp[over()]); }
@@ -104,6 +109,7 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *f, lv_color_t c, const
 	lv_obj_set_style_text_font(l, f, 0); lv_obj_set_style_text_color(l, c, 0); lv_label_set_text(l, t);
 	return l;
 }
+static void hide(lv_obj_t *o, bool on) { if (on != lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) { if (on) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); } }
 static void put(lv_obj_t *l, const char *t) { if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t); }      /* the same text again would draw it again */
 static void goal(lv_obj_t *o, int radius)              /* can have the ring */
 {
@@ -209,7 +215,7 @@ static void conf_save(void)                            /* by a child: the card m
 static void save_soon(void) { s_save_at = now_us() + 1000000; }
 
 /* -- reading the card: lx-scan, a program without rights, writes what it finds into a file in memory -- */
-static void no_rights(void) { if (geteuid() == 0 && (setgroups(0, NULL) || setresgid(65534, 65534, 65534) || setresuid(65534, 65534, 65534))) _exit(126); }
+void no_rights(void) { if (geteuid() == 0 && (setgroups(0, NULL) || setresgid(65534, 65534, 65534) || setresuid(65534, 65534, 65534))) _exit(126); }
 static bool watch(bool again)                                /* tells us when something changes there: DevLink, an app, a file manager */
 {
 	char d[300]; const uint32_t w = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_CLOSE_WRITE | IN_ONLYDIR;
@@ -280,6 +286,7 @@ static void scanned(int status)
 	home_show(*keep ? keep : NULL);
 	if (s_again) { s_again = false; scan(); }
 	if (s_open) open_answer(true);
+	if (s_n && !s_auto_read) auto_read();
 }
 int ui_pollfd(struct pollfd *p) { *p = (struct pollfd){ s_watch, POLLIN, 0 }; return 1; }
 void ui_dispatch(void)
@@ -289,6 +296,14 @@ void ui_dispatch(void)
 }
 
 /* -- tiles -- */
+static void app_open_from_here(int i)
+{
+	const scan_app_t *a = &s_app[i]; char *v[1] = { (char *)a->path }, t[80]; int r = app_start(1, v);
+	if (r) { snprintf(t, sizeof t, LV_SYMBOL_WARNING " %s: %s", a->name, strerror(-r)); put(s_state, t); s_note_at = now_us() + 5000000; return; }
+	snprintf(s_running, sizeof s_running, "%s", a->path); snprintf(s_last, sizeof s_last, "%s", a->path); save_soon();
+	snprintf(t, sizeof t, LV_SYMBOL_PLAY " Starting %s", a->name); put(s_state, t); s_note_at = now_us() + 5000000;
+}
+static int app_at(const char *path) { for (int i = 0; i < s_n; i++) if (!strcmp(s_app[i].path, path)) return i; return -1; }
 static void on_tile(lv_event_t *e)
 {
 	int i = (int)(intptr_t)lv_event_get_user_data(e);
@@ -296,10 +311,7 @@ static void on_tile(lv_event_t *e)
 	if (s_hold_click) { s_hold_click = false; return; }        /* the end of a long press is no click */
 	const scan_app_t *a = &s_app[i];
 	if (a->folder) { snprintf(s_folder, sizeof s_folder, "%s", a->name); home_show(NULL); return; }
-	char *v[1] = { (char *)a->path }, t[80]; int r = app_start(1, v);
-	if (r) { snprintf(t, sizeof t, LV_SYMBOL_WARNING " %s: %s", a->name, strerror(-r)); put(s_state, t); s_note_at = now_us() + 5000000; return; }
-	snprintf(s_running, sizeof s_running, "%s", a->path); snprintf(s_last, sizeof s_last, "%s", a->path); save_soon();
-	snprintf(t, sizeof t, LV_SYMBOL_PLAY " Starting %s", a->name); put(s_state, t); s_note_at = now_us() + 5000000;
+	if (s_auto_pick) auto_choose(a->path); else app_open_from_here(i);
 }
 static lv_obj_t *tile(lv_obj_t *parent, int i)
 {
@@ -364,9 +376,9 @@ static void home_show(const char *path)
 }
 static void go_home(void)
 {
-	focus(NULL); lv_screen_load(s_home);
-	char l[224]; snprintf(l, sizeof l, "%s", s_last); grid_fill(NULL);
+	s_auto_pick = false; focus(NULL); lv_screen_load(s_home); grid_fill(NULL);
 }
+static void go_back(void) { if (s_auto_pick) { settings_show(); focus(s_auto_btn); } else go_home(); }
 
 /* -- boxes with choices -- */
 static void modal_open(const char *title, const char *text)
@@ -409,7 +421,51 @@ static void tile_menu(int i)
 	modal_add("Cancel", A_CLOSE, false);
 }
 
+/* -- Settings -> At boot: config/autostart.txt on the card holds the app's path, as on the P4 -- */
+static void auto_told(void) { int i = app_at(s_auto); put(lv_obj_get_child(s_auto_btn, 0), !*s_auto ? "None" : i >= 0 ? s_app[i].name : "Not on the card"); }
+static void auto_save(void)
+{
+	if (fork()) return;
+	char p[300]; no_rights(); umask(0);
+	snprintf(p, sizeof p, "%s/config", s_path.sd); mkdir(p, 0777); snprintf(p, sizeof p, "%s/config/autostart.txt", s_path.sd);
+	if (!*s_auto) _exit(unlink(p) != 0);
+	FILE *f = fopen(p, "we"); if (!f) _exit(1);
+	fprintf(f, "%s\n", s_auto); _exit(fclose(f) != 0);
+}
+static void auto_choose(const char *path) { snprintf(s_auto, sizeof s_auto, "%s", path); auto_save(); settings_show(); focus(s_auto_btn); }
+static void auto_stop(void) { s_auto_until = 0; go_home(); }
+static void auto_read(void)                            /* once the apps are known */
+{
+	char p[300], t[80]; input_pad_t d; bool held = false; int once = -1;
+	s_auto_read = true; *s_auto = 0;
+	snprintf(p, sizeof p, "%s/config/autostart.txt", s_path.sd); FILE *f = fopen(p, "re");
+	if (f) { if (fgets(s_auto, sizeof s_auto, f)) s_auto[strcspn(s_auto, "\r\n")] = 0; fclose(f); }
+	auto_told();
+	/* once for each start of the board: not again when lx-core itself had to be started again */
+	if (s_path.boot && (once = open(s_path.boot, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644)) >= 0) close(once);
+	int i = app_at(s_auto);
+	if (once < 0 || i < 0 || app_running() || s_modal || lv_display_get_screen_active(s_disp[0]) != s_home) return;
+	for (int k = 0; k < PAPP_MAX_PLAYERS; k++) held |= input_pad(k, &d) && d.raw;
+	if (held) return;
+	snprintf(t, sizeof t, "Starting %.60s", s_app[i].name); put(s_auto_text, t);
+	focus(NULL); lv_bar_set_value(s_auto_bar, 0, LV_ANIM_OFF); lv_screen_load(s_auto_scr); s_auto_until = now_us() + AUTO_US;
+}
+static void auto_tick(void)
+{
+	int64_t left = s_auto_until - now_us(); int i;
+	if (left > 0) { lv_bar_set_value(s_auto_bar, 100 - left * 100 / AUTO_US, LV_ANIM_OFF); return; }
+	auto_stop(); if ((i = app_at(s_auto)) >= 0) app_open_from_here(i);
+}
+
 /* -- files: folders are directories in <card>/apps -- */
+static void moved(const char *from, const char *to)    /* a folder is somewhere else now: what we remember goes with it */
+{
+	char *const k[2] = { s_last, s_auto }; size_t n = strlen(from);
+	for (int i = 0; i < 2; i++) if (!strncmp(k[i], from, n) && k[i][n] == '/') {
+		char t[520]; if (snprintf(t, sizeof t, "%s%s", to, k[i] + n) >= (int)sizeof s_last) continue;
+		strcpy(k[i], t); if (i) auto_save(); else save_soon();
+	}
+}
 static void move_app(const char *folder)
 {
 	char dir[224], to[520]; struct stat st; snprintf(dir, sizeof dir, "%s", s_target); *strrchr(dir, '/') = 0;
@@ -417,7 +473,7 @@ static void move_app(const char *folder)
 	snprintf(to, sizeof to, "%s/apps/%s%s%s", s_path.sd, folder, *folder ? "/" : "", base);
 	bool taken = !lstat(to, &st);
 	if (taken || rename(dir, to)) { message("Cannot move the app", taken ? "An app with the same directory name is already there." : strerror(errno)); return; }
-	if (!strcmp(s_last, s_target)) { snprintf(s_last, sizeof s_last, "%.150s/%.70s", to, strrchr(s_target, '/') + 1); save_soon(); }
+	moved(dir, to);
 	scan();
 }
 /* Only the empty folder goes: its apps return to the main page. Anything else in it is kept, and then the folder stays. */
@@ -434,6 +490,7 @@ static void folder_delete(void)
 		if (d) closedir(d);                            /* never rename while reading */
 		if (!*from) break;
 		if (!lstat(to, &st) || rename(from, to)) { scan(); message("Cannot delete the folder", "An app inside has the same directory name as one on the main page."); return; }
+		moved(from, to);
 	}
 	snprintf(from, sizeof from, "%s/icon.png", s_target); unlink(from);
 	bool ok = !rmdir(s_target);
@@ -457,7 +514,7 @@ static void name_done(void)
 	snprintf(p, sizeof p, "%s/apps/%s", s_path.sd, n);
 	if (!(s_renaming && !strcasecmp(n, s_target_name)) && !lstat(p, &st)) { message("Cannot use this name", "A folder or app directory already has this name."); return; }
 	if (s_renaming ? rename(s_target, p) : mkdir(p, 0777)) { message(s_renaming ? "Cannot rename the folder" : "Cannot create the folder", strerror(errno)); return; }
-	if (!s_renaming) chmod(p, 0777);
+	if (s_renaming) moved(s_target, p); else chmod(p, 0777);
 	if (!s_renaming && s_target_move) move_app(n); else scan();
 	s_target_move = false;
 }
@@ -490,6 +547,7 @@ static void find_update(void)
 }
 static void find_open(const char *text)
 {
+	lv_textarea_set_placeholder_text(s_find_text, s_auto_pick ? "App to start at boot" : "Search apps");
 	focus(NULL); s_kb_wanted = s_by_pad; lv_textarea_set_text(s_find_text, text); lv_obj_add_state(s_find_text, LV_STATE_FOCUSED);
 	lv_screen_load(s_find); find_update();
 }
@@ -499,7 +557,7 @@ static void on_kb(lv_event_t *e)
 {
 	bool ok = lv_event_get_code(e) == LV_EVENT_READY;
 	if (scr_now() == s_under) press(ok ? K_RUN : K_CANCEL);      /* the picker: closes its keyboard */
-	else if (lv_event_get_target_obj(e) == s_find_kb) { if (ok) find_go(); else go_home(); } else if (ok) name_done(); else go_home();
+	else if (lv_event_get_target_obj(e) == s_find_kb) { if (ok) find_go(); else go_back(); } else if (ok) name_done(); else go_home();
 }
 static void on_field(lv_event_t *e) { (void)e; s_kb_wanted = true; }
 static lv_obj_t *field(lv_obj_t *scr, int y, const char *hint, int max, lv_obj_t **kb, int kb_h)
@@ -565,14 +623,100 @@ static void status(void)
 
 /* -- settings -- */
 static void volume(int v) { char t[8]; s_volume = v; audio_volume(v); snprintf(t, sizeof t, "%d%%", v); put(s_vol_val, t); put(s_menu_vol_val, t); put(s_ask_vol_val, t); lv_slider_set_value(s_ask_vol, v, LV_ANIM_OFF); s_vol_until = now_us() + 3000000; lv_slider_set_value(s_vol, v, LV_ANIM_OFF); lv_slider_set_value(s_menu_vol, v, LV_ANIM_OFF); save_soon(); }
+static void volume_told(void) { int64_t due = s_save_at; volume(s_volume); s_save_at = due; }      /* only shown: nothing new to save, but what waits to be saved still is */
 static void on_volume(lv_event_t *e) { volume(lv_slider_get_value(lv_event_get_target_obj(e))); }
 static void on_dev(lv_event_t *e) { (void)e; s_show_dev = lv_obj_has_state(s_dev, LV_STATE_CHECKED); save_soon(); grid_fill(NULL); }
+static void pads_told(void);
 static void settings_show(void)
 {
-	char t[60]; focus(NULL); volume(s_volume); s_save_at = 0;
+	char t[60]; focus(NULL); volume_told();
 	if (s_show_dev) lv_obj_add_state(s_dev, LV_STATE_CHECKED); else lv_obj_remove_state(s_dev, LV_STATE_CHECKED);
-	snprintf(t, sizeof t, "%s", s_zone_i < 0 ? "Not set (UTC)" : k_zone[s_zone_i].name); put(lv_obj_get_child(s_zone, 0), t);
+	snprintf(t, sizeof t, "%s", s_zone_i < 0 ? "Not set (UTC)" : k_zone[s_zone_i].name); put(lv_obj_get_child(s_zone, 0), t); pads_told(); auto_told(); s_auto_pick = false;
 	lv_screen_load(s_set); focus(s_vol); s_status_at = 0;
+}
+
+/* -- Settings -> Controller: every button is asked for once, on a drawing of the controller. The file is the P4 Launcher's -- */
+enum { STEPS = 16, STEP_US = 6000000, STOP_US = 2000000 };
+static const struct { const char *name, *sony, *text; uint8_t bit; struct { int16_t x, y, rx, ry; } at[2]; } k_step[STEPS] = {      /* where it is, in 400 x 220: Xbox style, PlayStation */
+	{ "D-pad up", NULL, "", 16, { { 150, 137, 11, 11 }, { 104, 87, 11, 11 } } },   { "D-pad down", NULL, "", 17, { { 150, 163, 11, 11 }, { 104, 113, 11, 11 } } },
+	{ "D-pad left", NULL, "", 18, { { 137, 150, 11, 11 }, { 91, 100, 11, 11 } } }, { "D-pad right", NULL, "", 19, { { 163, 150, 11, 11 }, { 117, 100, 11, 11 } } },
+	{ "A", "A (cross)", "A", 0, { { 296, 119, 13, 13 }, { 296, 119, 13, 13 } } },  { "B", "B (circle)", "B", 1, { { 315, 100, 13, 13 }, { 315, 100, 13, 13 } } },
+	{ "X", "X (square)", "X", 2, { { 277, 100, 13, 13 }, { 277, 100, 13, 13 } } }, { "Y", "Y (triangle)", "Y", 3, { { 296, 81, 13, 13 }, { 296, 81, 13, 13 } } },
+	{ "L1", NULL, "L1", 4, { { 102, 47, 36, 11 }, { 102, 47, 36, 11 } } }, { "R1", NULL, "R1", 5, { { 298, 47, 36, 11 }, { 298, 47, 36, 11 } } },
+	{ "L2", NULL, "L2", 6, { { 100, 22, 26, 12 }, { 100, 22, 26, 12 } } }, { "R2", NULL, "R2", 7, { { 300, 22, 26, 12 }, { 300, 22, 26, 12 } } },
+	{ "SELECT", "SELECT (Share)", "", 8, { { 176, 100, 14, 8 }, { 146, 72, 8, 12 } } }, { "START", "START (Options)", "", 9, { { 224, 100, 14, 8 }, { 254, 72, 8, 12 } } },
+	{ "L3: push the left stick in", NULL, "L3", 10, { { 110, 100, 21, 21 }, { 154, 150, 21, 21 } } }, { "R3: push the right stick in", NULL, "R3", 11, { { 250, 150, 21, 21 }, { 246, 150, 21, 21 } } },
+};
+static lv_obj_t *s_map_scr, *s_map_title, *s_map_pic, *s_map_key[STEPS], *s_map_text, *s_map_note, *s_map_bar;
+static int s_step = -1, s_map_player, s_last_pad, s_mapped_n; static uint8_t s_map[20]; static bool s_armed, s_unmap; static int64_t s_step_at, s_down_at; static pid_t s_map_pid;
+
+static int pad_chosen(input_pad_t *o)                  /* the one that was used last, else the first; -1 = none */
+{
+	if (input_pad(s_last_pad, o)) return s_last_pad;
+	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (input_pad(i, o)) return i;
+	return -1;
+}
+static void pads_told(void) { input_pad_t d; char t[100]; if (pad_chosen(&d) < 0) snprintf(t, sizeof t, "None connected"); else snprintf(t, sizeof t, "%.60s", d.name); put(lv_obj_get_child(s_pads, 0), t); }
+static void pads_menu(void)
+{
+	input_pad_t d; char t[120]; s_map_player = pad_chosen(&d);
+	if (s_map_player < 0) { message("Controller", "Connect a controller first."); return; }
+	snprintf(t, sizeof t, "Player %d: %s", s_map_player + 1, d.name);
+	modal_open(t, d.own ? "Its buttons are as you have set them." : "If its buttons do the wrong things, press them one by one here. This is kept for all controllers of this model.");
+	modal_add("Set its buttons", A_MAP, false); if (d.own) modal_add("Remove my settings", A_UNMAP, false);
+	modal_add("Cancel", A_CLOSE, false);
+}
+static void step_show(void)
+{
+	input_pad_t d; char t[80]; bool sony = input_pad(s_map_player, &d) && d.vid == 0x054C && k_step[s_step].sony;
+	snprintf(t, sizeof t, "Press %s", sony ? k_step[s_step].sony : k_step[s_step].name); put(s_map_text, t);
+	snprintf(t, sizeof t, "Button %d of %d. No such button? Wait a moment.", s_step + 1, STEPS); put(s_map_note, t);
+	for (int i = 0; i < STEPS; i++) {
+		bool done = false; for (int k = 0; k < 20; k++) done |= s_map[k] == k_step[i].bit;
+		lv_obj_set_style_bg_color(s_map_key[i], i == s_step ? C_ACCENT : done ? C_GREEN : C_FIELD, 0);
+		lv_obj_set_style_text_color(s_map_key[i], i == s_step || done ? C(0) : C_TEXT, 0);
+	}
+	lv_bar_set_value(s_map_bar, s_step, LV_ANIM_OFF); s_step_at = now_us();
+}
+static void map_begin(void)
+{
+	input_pad_t d;
+	if (!input_pad(s_map_player, &d)) { pads_menu(); return; }
+	bool drawn = d.kind == PAPP_PAD_GAMEPAD; int ps = d.vid == 0x054C;
+	memset(s_map, 0xFF, sizeof s_map); s_mapped_n = 0; s_armed = false; s_down_at = 0; s_step = 0; s_held = 0; focus(NULL);
+	hide(s_map_pic, !drawn);
+	for (int i = 0; i < STEPS; i++) { lv_obj_set_pos(s_map_key[i], 2 * (k_step[i].at[ps].x - k_step[i].at[ps].rx), 2 * (k_step[i].at[ps].y - k_step[i].at[ps].ry)); lv_obj_set_size(s_map_key[i], 4 * k_step[i].at[ps].rx, 4 * k_step[i].at[ps].ry); }
+	lv_obj_align(s_map_text, LV_ALIGN_TOP_MID, 0, drawn ? 520 : 270); lv_obj_align(s_map_note, LV_ALIGN_TOP_MID, 0, drawn ? 588 : 340); lv_obj_align(s_map_bar, LV_ALIGN_TOP_MID, 0, drawn ? 628 : 380);
+	put(s_map_title, d.name); step_show(); lv_screen_load(s_map_scr);
+}
+static void map_end(const char *text) { s_step = -1; settings_show(); focus(s_pads); if (text) message("Controller", text); }
+static void map_feed(void)                             /* a button went down or up, or time passed */
+{
+	input_pad_t d; int64_t now = now_us(); bool next;
+	if (s_step < 0) return;
+	if (!input_pad(s_map_player, &d)) { map_end("The controller is gone. Nothing was changed."); return; }
+	if (!d.raw) { s_armed = true; s_down_at = 0; }
+	else if (s_down_at && now - s_down_at >= STOP_US) { map_end(NULL); return; }
+	next = s_step < STEPS && now - s_step_at >= STEP_US;
+	if (s_armed && d.raw) {
+		int b = __builtin_ctz(d.raw); s_armed = false; s_down_at = now;
+		if (s_step < STEPS && b < 20 && s_map[b] == 0xFF) { s_map[b] = k_step[s_step].bit; s_mapped_n++; next = true; }
+	}
+	if (next && ++s_step < STEPS) step_show();
+	if (s_step < STEPS || d.raw) return;                 /* done once the last one is let go: it must not be a press in the settings */
+	if (s_mapped_n < 4) { map_end("Fewer than 4 buttons were pressed. Nothing was changed."); return; }
+	for (int i = 0; i < 20; i++) if (s_map[i] == 0xFF) {   /* not asked for or not pressed: as it was, unless another button does that now */
+		bool taken = false; for (int k = 0; k < 20; k++) taken |= s_map[k] == i;
+		if (!taken) s_map[i] = i;
+	}
+	map_end(NULL); s_unmap = false; s_map_pid = input_pad_map(s_map_player, s_map);
+}
+static void map_saved(int st)
+{
+	int r = WIFEXITED(st) ? WEXITSTATUS(st) : 1; s_map_pid = 0;
+	if (!r) input_reload();
+	if (app_running()) return;
+	message("Controller", r == 2 ? "Without a card this lasts until the controller is disconnected." : r ? "The settings could not be written to the card." : s_unmap ? "Your settings for it are removed." : "The buttons are set. They are kept on the card, in config/gamepads_mine.txt.");
 }
 
 /* -- what an app asks for: the file picker, menus, messages, volume. Drawn on the menu's plane, over its picture -- */
@@ -587,7 +731,6 @@ static int chosen(void) { return s_nview ? s_view[s_sel] : -1; }
 static bool picking(void) { return s_asking && !s_menu_on && !s_modal && s_under == s_pk; }
 static int list_top(void) { return s_typing || *lv_textarea_get_text(s_pk_text) ? 146 : 84; }
 static int list_rows(void) { int n = ((s_typing ? 424 : LIST_END) - list_top()) / ROW; return n > ROWS ? ROWS : n; }
-static void hide(lv_obj_t *o, bool on) { if (on != lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) { if (on) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); } }
 static void pick_draw(void)                            /* only the rows on the screen exist */
 {
 	char t[60]; int y = list_top(), n = list_rows(); const char *q = lv_textarea_get_text(s_pk_text);
@@ -678,7 +821,7 @@ bool ui_ask(int fd)
 		s_list = q; s_under = s_pk; put(s_pk_title, q->title);
 		for (int i = 0; i < 3; i++) lv_obj_set_style_bg_color(s_pk_tab[i], (int)q->tab == i ? C_BLUE : C_FIELD, 0);
 		pick_filter(q->sel);
-	} else if (q->kind == LX_ASK_VOLUME) { s_under = s_volscr; volume(s_volume); s_save_at = 0; free(q); }
+	} else if (q->kind == LX_ASK_VOLUME) { s_under = s_volscr; volume_told(); free(q); }
 	else {
 		s_ask_modal = true; modal_open(q->title, q->kind == LX_ASK_MESSAGE ? q->text : NULL);
 		if (q->kind == LX_ASK_MESSAGE) { modal_add("OK", A_ANSWER, false); lv_obj_scroll_to_y(lv_obj_get_child(s_modal, 0), 0, LV_ANIM_OFF); }
@@ -707,7 +850,7 @@ static void menu_open(void)
 	if (app_freeze(true)) { app_stop(2000); return; }
 	s_menu_on = true; focus(NULL); if (s_ask_modal) lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
 	lv_screen_load(s_menu_scr);
-	snprintf(t, sizeof t, "%.45s is paused", n); put(s_menu_title, t); menu_note(""); volume(s_volume); s_save_at = 0;
+	snprintf(t, sizeof t, "%.45s is paused", n); put(s_menu_title, t); menu_note(""); volume_told();
 	focus(first_goal(s_menu_scr)); lv_obj_invalidate(s_menu_scr);
 }
 static void menu_close(bool resume)
@@ -728,6 +871,8 @@ static void screenshot(void)
 }
 static void on_home(void)
 {
+	if (s_auto_until) { auto_stop(); return; }
+	if (s_step >= 0) return;                             /* it is one of the buttons to press */
 	if (s_menu_on) menu_close(true);
 	else if (app_running()) { if (!app_stopping()) { if (display_has_menu()) menu_open(); else { logf_("HOME: ending the app"); app_stop(2000); } } }
 	else { if (s_modal) modal_close(); if (lv_display_get_screen_active(s_disp[0]) != s_home || *s_folder) { *s_folder = 0; go_home(); } }
@@ -756,10 +901,21 @@ static void act(int a)
 	case A_NEW_MOVE: s_target_move = true; name_open("Name of the new folder", "New folder", false); break;
 	case A_NEW: if (*s_folder) { snprintf(t, sizeof t, "%s/apps/%s", s_path.sd, s_folder); *s_folder = 0; focus(NULL); home_show(t); } else { s_target_move = false; name_open("Name of the new folder", "New folder", false); } break;
 	case A_SETTINGS: settings_show(); break;
-	case A_BACK: go_home(); break;
+	case A_BACK: go_back(); break;
 	case A_FIND: find_open(""); break;
 	case A_CARD: snprintf(t, sizeof t, "%s, %s.\nThe card can be read in a PC: apps are in \"apps\", games in \"roms\".", lv_label_get_text(s_free), lv_label_get_text(s_napps)); message("SD card", t); break;
 	case A_ZONE: modal_open("Time zone", NULL); for (int i = 0; i < ZONES; i++) modal_add(k_zone[i].name, A_SET_ZONE + i, false); break;
+	case A_AUTO:
+		if (*s_auto) { modal_open("At boot", "This app starts by itself when the board is switched on."); modal_add("Choose another app", A_AUTO_PICK, false); modal_add("None", A_AUTO_NONE, false); modal_add("Cancel", A_CLOSE, false); break; }
+		/* fall through */
+	case A_AUTO_PICK: s_auto_pick = true; find_open(""); break;
+	case A_AUTO_NONE: auto_choose(""); break;
+	case A_AGAIN: { int i = app_at(s_again_path); if (i >= 0) app_open_from_here(i); break; }
+	case A_DETAILS: modal_open("Report", ctl_crash()); modal_add("OK", A_CLOSE, false); lv_obj_scroll_to_y(lv_obj_get_child(s_modal, 0), 0, LV_ANIM_OFF); break;
+	case A_PADS: pads_menu(); break;
+	case A_MAP: map_begin(); break;
+	case A_UNMAP: if (!s_map_pid) { s_unmap = true; s_map_pid = input_pad_map(s_map_player, NULL); } break;
+	case A_MAP_STOP: map_end(NULL); break;
 	case A_OFF: modal_open("Shut down?", "Wait for the picture to go before you unplug the power."); modal_add("Cancel", A_CLOSE, false); modal_add(LV_SYMBOL_REFRESH " Restart", A_RESTART_YES, false); modal_add(LV_SYMBOL_POWER " Shut down", A_OFF_YES, true); break;
 	case A_OFF_YES: case A_RESTART_YES:
 		if (s_save_at) conf_save();
@@ -783,6 +939,7 @@ static void press(int k)
 		if (k > K_RIGHT) ask_vol_done(); else { int v = s_volume + (k == K_RIGHT || k == K_UP ? 5 : -5); volume(v < 0 ? 0 : v > 100 ? 100 : v); }
 		return;
 	}
+	if (s_step >= 0) { if (k == K_BACK) map_end(NULL); return; }
 	int dx = (k == K_RIGHT) - (k == K_LEFT), dy = (k == K_DOWN) - (k == K_UP);
 	if (kb && k <= K_OK) {
 		static const uint32_t key[] = { 0, LV_KEY_UP, LV_KEY_DOWN, LV_KEY_LEFT, LV_KEY_RIGHT };
@@ -792,7 +949,7 @@ static void press(int k)
 		return;
 	}
 	if (picking()) { pick_press(k); return; }
-	if (s_ask_modal && !s_menu_on && dy) {                 /* a long message moves; in a menu, the ring does */
+	if (s_modal && !s_menu_on && dy) {                 /* a long message moves; in a menu, the ring does */
 		lv_obj_t *b = lv_obj_get_child(s_modal, 0), *f = s_focus; focus_move(0, dy);
 		if (f == s_focus) lv_obj_scroll_by_bounded(b, 0, -dy * 80, LV_ANIM_OFF);
 		return;
@@ -805,7 +962,7 @@ static void press(int k)
 		else lv_obj_send_event(s_focus, LV_EVENT_CLICKED, NULL);
 	}
 	else if (k == K_BACK) {
-		if (s_menu_on) menu_close(true); else if (s_ask_modal) act(A_ANSWER - 1); else if (s_modal) modal_close(); else if (scr != s_home) { if (scr == s_name) s_target_move = false; go_home(); } else if (*s_folder) act(A_NEW);
+		if (s_menu_on) menu_close(true); else if (s_ask_modal) act(A_ANSWER - 1); else if (s_modal) modal_close(); else if (scr != s_home) { if (scr == s_name) s_target_move = false; go_back(); } else if (*s_folder) act(A_NEW);
 	}
 	else if (k == K_MENU && !s_menu_on && !s_modal && scr == s_home && s_focus && lv_obj_get_parent(s_focus) == s_grid) tile_menu((int)(intptr_t)lv_obj_get_user_data(s_focus));
 }
@@ -818,7 +975,9 @@ static void on_pad(int p, uint32_t b, int lx, int ly)
 	if (!(b & dpad)) { if (abs(lx) > abs(ly)) { if (abs(lx) > dead) b |= lx < 0 ? PAPP_BTN_LEFT : PAPP_BTN_RIGHT; } else if (abs(ly) > dead) b |= ly < 0 ? PAPP_BTN_UP : PAPP_BTN_DOWN; s_stick[p] = !!(b & dpad); }
 	s_prev[p] = b; now = b & ~was;
 	if (!mine()) { s_held = 0; return; }
-	if (now) s_by_pad = true;
+	if (s_auto_until) { if (now) auto_stop(); return; }
+	if (s_step >= 0 && p == s_map_player) { map_feed(); return; }
+	if (now) { s_by_pad = true; s_last_pad = p; }
 	int k = now & PAPP_BTN_UP ? K_UP : now & PAPP_BTN_DOWN ? K_DOWN : now & PAPP_BTN_LEFT ? K_LEFT : now & PAPP_BTN_RIGHT ? K_RIGHT : 0;
 	if (k) { s_held = k; s_repeat_at = now_us() + REPEAT_FIRST * 1000; press(k); }
 	else if (!(b & dpad)) s_held = 0;
@@ -837,6 +996,7 @@ static void on_key(uint8_t u, bool down, int text)
 	if (!down) { if (k == (int)s_held) s_held = 0; return; }
 	if (!mine()) return;
 	s_by_pad = s_kb_wanted = false;
+	if (s_auto_until) { auto_stop(); return; }
 	if (picking()) {
 		if (s_typing) { s_typing = false; pick_draw(); }    /* here the letters always go to the search */
 		if (arrow) { s_held = k; s_repeat_at = now_us() + REPEAT_FIRST * 1000; }
@@ -849,7 +1009,7 @@ static void on_key(uint8_t u, bool down, int text)
 		if (k == K_LEFT) lv_textarea_cursor_left(t); else if (k == K_RIGHT) lv_textarea_cursor_right(t);
 		else if (u == 0x28 || u == 0x58) { if (t == s_find_text) find_go(); else name_done(); }
 		else if (u == 0x2A) lv_textarea_delete_char(t); else if (u == 0x4C) lv_textarea_delete_char_forward(t);
-		else if (u == 0x29) { s_target_move = false; go_home(); }
+		else if (u == 0x29) { s_target_move = false; go_back(); }
 		else if (text >= 32 && text != 127) lv_textarea_add_char(t, text);
 		return;
 	}
@@ -865,6 +1025,7 @@ static void on_mouse(int dx, int dy, int wheel, uint32_t b)
 	uint32_t was = s_mb; if (b != ~0u) s_mb = b;
 	if (!mine()) return;
 	s_by_pad = false;
+	if (s_auto_until && s_mb) { auto_stop(); return; }
 	int k = over(); lv_obj_t *c = s_cursor[k], *g = lv_display_get_screen_active(s_disp[0]) == s_find ? s_find_grid : s_modal ? lv_obj_get_child(s_modal, 0) : s_grid;
 	s_mx += dx * UI_W / g_disp_w; s_my += dy * UI_H / g_disp_h;
 	if (dx && !(dx * UI_W / g_disp_w)) s_mx += dx < 0 ? -1 : 1;
@@ -880,9 +1041,10 @@ static void on_mouse(int dx, int dy, int wheel, uint32_t b)
 const input_ui_t ui_input = { on_home, on_pad, on_key, on_mouse };
 
 /* -- the rest of lx-core -- */
-void ui_card(void) { conf_load(); if (!app_running()) scan(); else s_scan_at = 1; }
+void ui_card(void) { s_auto_read = false; conf_load(); if (!app_running()) scan(); else s_scan_at = 1; }
+void ui_quit(void) { if (s_save_at) { s_save_at = 0; conf_save(); } }
 void ui_text_changed(void) { s_status_at = 0; }
-void ui_app_started(const char *path) { snprintf(s_now, sizeof s_now, "%s", path); s_held = 0; if (*s_running) snprintf(s_running, sizeof s_running, "%s", path); ask_reset(); menu_close(false); }     /* the next of a chain that began here */
+void ui_app_started(const char *path) { if (s_auto_until) auto_stop(); if (s_step >= 0) map_end(NULL); snprintf(s_now, sizeof s_now, "%s", path); s_held = 0; if (*s_running) snprintf(s_running, sizeof s_running, "%s", path); ask_reset(); menu_close(false); }     /* the next of a chain that began here */
 void ui_app_ended(const char *path, const app_result_t *r)
 {
 	bool from_here = *s_running && !strcmp(path, s_running); const char *n = strrchr(path, '/') ? strrchr(path, '/') + 1 : path; char t[80], x[500];
@@ -892,12 +1054,13 @@ void ui_app_ended(const char *path, const app_result_t *r)
 	if (s_order) qsort(s_order, s_n, sizeof *s_order, by_name);
 	if (lv_display_get_screen_active(s_disp[0]) == s_home) { focus(NULL); grid_fill(s_last); }
 	if (r->oom) { snprintf(t, sizeof t, "%.40s needed too much memory", n); snprintf(x, sizeof x, "It was ended at %d MB, the most one app may use.", g_profile.app_mem_mb); message(t, x); }
-	else if (r->signal && !r->forced) { snprintf(t, sizeof t, "%.40s stopped working", n); snprintf(x, sizeof x, "%s%sA report is on the card, in crash_reports.", *r->why ? r->why : "It crashed.", "\n"); message(t, x); }
+	else if (r->signal && !r->forced) { snprintf(t, sizeof t, "%.40s stopped working", n); snprintf(x, sizeof x, "%s\nA report is on the card, in crash_reports.", *r->why ? r->why : "It crashed."); modal_open(t, x); modal_add("OK", A_CLOSE, false); snprintf(s_again_path, sizeof s_again_path, "%s", path); modal_add("Start it again", A_AGAIN, false); modal_add("Details", A_DETAILS, false); }
 	else if (r->failed || (*r->why && !r->forced)) { snprintf(t, sizeof t, "%.40s cannot start", n); message(t, r->why); }
 }
 bool ui_child_ended(pid_t p, int st)
 {
 	if (p == s_scan_pid) scanned(st);
+	else if (p == s_map_pid) map_saved(st);
 	else if (p == s_rm_pid) { s_rm_pid = 0; scan(); if (st && !app_running()) message("Some files are left", "Not all files of the app could be removed."); }
 	else if (p == s_shot_pid) { char t[330]; s_shot_pid = 0; if (st) snprintf(t, sizeof t, "The picture could not be saved"); else snprintf(t, sizeof t, "Saved: screenshots/%s", strrchr(s_shot, '/') + 1); menu_note(t); }
 	else return false;
@@ -916,6 +1079,8 @@ int ui_tick(void)
 	if (s_hold && display_app_visible()) { s_hold = false; if (!s_menu_on) display_menu_off(); }
 	if (s_asking && s_due && !s_menu_on && s_under == s_volscr) { if (now >= s_vol_until) ask_vol_done(); else if (s_vol_until < next) next = s_vol_until; }
 	if (s_held && mine() && now >= s_repeat_at) { s_repeat_at = now + (picking() ? 60 : REPEAT) * 1000; press(s_held); }
+	if (s_auto_until) { auto_tick(); if (s_auto_until) next = now + 40000; idle = !app_running(); }
+	if (s_step >= 0) { map_feed(); int64_t e = s_step_at + STEP_US; if (s_down_at && s_down_at + STOP_US < e) e = s_down_at + STOP_US; if (s_step >= 0 && e < next) next = e; }
 	if (s_mouse_at && now >= s_mouse_at) { s_mouse_at = 0; for (int k = 0; k < 2; k++) lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); }
 	if (s_mb & 1 && mine()) lv_indev_read(s_mouse);             /* a held button may become a long press */
 	if (idle || over()) {
@@ -953,7 +1118,7 @@ static void tell(lv_obj_t *o, char *b, size_t n)
 void ui_status(char *b, size_t n)
 {
 	lv_obj_t *s = scr_now();
-	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_pk ? "pick" : s == s_volscr ? "volume" : over() ? "loading" : s == s_home ? "home" : s == s_set ? "settings" : s == s_find ? "search" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
+	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_pk ? "pick" : s == s_volscr ? "volume" : over() ? "loading" : s == s_home ? "home" : s == s_set ? "settings" : s == s_map_scr ? "map" : s == s_auto_scr ? "starting" : s == s_find ? "search" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
 	s_draw_max = 0; tell(root(), b, n);
 }
 
@@ -1003,13 +1168,35 @@ static void build_settings(void)
 	button(s_set, EDGE, 24, 64, 64, C_FIELD, LV_SYMBOL_LEFT, A_BACK); lv_obj_set_pos(label(s_set, F(28), C_TEXT, "Settings"), EDGE + 88, 38);
 	button(s_set, UI_W - EDGE - 220, 28, 220, 56, C_RED, LV_SYMBOL_POWER " Shut down", A_OFF);
 	r = row(110, LV_SYMBOL_VOLUME_MAX, "Volume"); s_vol = slider(r, 330, 27, UI_W - 2 * EDGE - 330 - 36); lv_obj_add_event_cb(s_vol, on_volume, LV_EVENT_VALUE_CHANGED, NULL); s_vol_val = label(r, F(24), C_DIM, ""); lv_obj_align(s_vol_val, LV_ALIGN_LEFT_MID, 226, 0);
-	r = row(188, LV_SYMBOL_LIST, "Developer apps"); s_dev = lv_switch_create(r); lv_obj_set_size(s_dev, 72, 38); lv_obj_align(s_dev, LV_ALIGN_RIGHT_MID, -22, 0); goal(s_dev, 19); lv_obj_add_event_cb(s_dev, on_dev, LV_EVENT_VALUE_CHANGED, NULL);
+	enum { HALF = (UI_W - 2 * EDGE - 12) / 2 };
+	r = row(188, LV_SYMBOL_PLAY, "At boot"); lv_obj_set_width(r, HALF); s_auto_btn = button(r, 210, 8, HALF - 232, 50, C_BLUE, "", A_AUTO);
+	r = row(188, LV_SYMBOL_LIST, "Developer apps"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_dev = lv_switch_create(r); lv_obj_set_size(s_dev, 72, 38); lv_obj_align(s_dev, LV_ALIGN_RIGHT_MID, -22, 0); goal(s_dev, 19); lv_obj_add_event_cb(s_dev, on_dev, LV_EVENT_VALUE_CHANGED, NULL);
 	r = row(266, LV_SYMBOL_BELL, "Time zone"); s_zone = button(r, UI_W - 2 * EDGE - 382, 8, 360, 50, C_BLUE, "", A_ZONE);
-	r = box(s_set, EDGE, 344, UI_W - 2 * EDGE, 344); fill(r, C_PANEL, 14, 1); lv_obj_t *k = label(r, F(20), C_DIM, "Board\nScreen\nMemory\nCard\nNetwork\nInput\nRunning"); lv_obj_set_pos(k, 24, 20); lv_obj_set_style_text_line_space(k, 16, 0);
-	s_info = label(r, F(20), C_TEXT, ""); lv_obj_set_pos(s_info, 170, 20); lv_obj_set_width(s_info, UI_W - 2 * EDGE - 194); lv_obj_set_style_text_line_space(s_info, 16, 0); lv_label_set_long_mode(s_info, LV_LABEL_LONG_CLIP);
+	r = row(344, LV_SYMBOL_KEYBOARD, "Controller"); s_pads = button(r, UI_W - 2 * EDGE - 382, 8, 360, 50, C_BLUE, "", A_PADS);
+	r = box(s_set, EDGE, 422, UI_W - 2 * EDGE, 266); fill(r, C_PANEL, 14, 1); lv_obj_t *k = label(r, F(20), C_DIM, "Board\nScreen\nMemory\nCard\nNetwork\nInput\nRunning"); lv_obj_set_pos(k, 24, 18); lv_obj_set_style_text_line_space(k, 11, 0);
+	s_info = label(r, F(20), C_TEXT, ""); lv_obj_set_pos(s_info, 170, 18); lv_obj_set_width(s_info, UI_W - 2 * EDGE - 194); lv_obj_set_style_text_line_space(s_info, 11, 0); lv_label_set_long_mode(s_info, LV_LABEL_LONG_CLIP);
+}
+static void build_map(void)
+{
+	lv_obj_t *o; s_map_scr = screen();
+	s_map_title = label(s_map_scr, F(24), C_DIM, ""); lv_obj_align(s_map_title, LV_ALIGN_TOP_MID, 0, 26);
+	o = s_map_pic = box(s_map_scr, 240, 70, 800, 440);
+	static const int16_t body[][5] = { { 60, 60, 280, 122, 50 }, { 54, 84, 82, 128, 41 }, { 264, 84, 82, 128, 41 } };
+	for (int i = 0; i < 3; i++) fill(box(o, 2 * body[i][0], 2 * body[i][1], 2 * body[i][2], 2 * body[i][3]), C(0x24344F), 2 * body[i][4], 0);
+	for (int i = 0; i < STEPS; i++) {
+		lv_obj_t *k = s_map_key[i] = box(o, 0, 0, 10, 10); fill(k, C_FIELD, i < 4 ? 8 : LV_RADIUS_CIRCLE, 2);
+		lv_obj_t *l = lv_label_create(k); lv_obj_set_style_text_font(l, F(16), 0); lv_label_set_text(l, k_step[i].text); lv_obj_center(l);
+	}
+	s_map_text = label(s_map_scr, F(48), C_TEXT, ""); s_map_note = label(s_map_scr, F(20), C_DIM, "");
+	s_map_bar = lv_bar_create(s_map_scr); lv_obj_set_size(s_map_bar, 520, 8); lv_bar_set_range(s_map_bar, 0, STEPS); lv_obj_set_style_bg_color(s_map_bar, C_FIELD, 0); lv_obj_set_style_bg_color(s_map_bar, C_ACCENT, LV_PART_INDICATOR);
+	lv_obj_align(label(s_map_scr, F(20), C_DIM, "To stop, hold any button for 2 seconds"), LV_ALIGN_BOTTOM_MID, 0, -32);
+	button(s_map_scr, UI_W - EDGE - 140, 24, 140, 50, C_FIELD, "Cancel", A_MAP_STOP);
 }
 static void build_typing(void)
 {
+	s_auto_scr = screen(); s_auto_text = label(s_auto_scr, F(48), C_TEXT, ""); lv_obj_align(s_auto_text, LV_ALIGN_CENTER, 0, -50);
+	s_auto_bar = lv_bar_create(s_auto_scr); lv_obj_set_size(s_auto_bar, 520, 8); lv_obj_align(s_auto_bar, LV_ALIGN_CENTER, 0, 20); lv_obj_set_style_bg_color(s_auto_bar, C_FIELD, 0); lv_obj_set_style_bg_color(s_auto_bar, C_ACCENT, LV_PART_INDICATOR);
+	lv_obj_align(label(s_auto_scr, F(20), C_DIM, "Press any button to stay in the launcher"), LV_ALIGN_CENTER, 0, 64);
 	s_find = screen(); button(s_find, EDGE, 20, 60, 56, C_FIELD, LV_SYMBOL_LEFT, A_BACK);
 	s_find_text = field(s_find, 20, "Search apps", 31, &s_find_kb, 260); s_find_note = label(s_find, F(20), C_DIM, ""); lv_obj_set_pos(s_find_note, 920, 36);
 	s_find_grid = grid(s_find, 86, 340); lv_obj_add_event_cb(s_find_text, on_text, LV_EVENT_VALUE_CHANGED, NULL);
@@ -1071,7 +1258,7 @@ int ui_init(const ui_paths_t *p)
 		s_cursor[k] = label(lv_display_get_layer_sys(s_disp[k]), F(28), C_TEXT, LV_SYMBOL_GPS); lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(s_cursor[k], LV_OBJ_FLAG_CLICKABLE);
 	}
 	s_mouse = lv_indev_create(); lv_indev_set_type(s_mouse, LV_INDEV_TYPE_POINTER); lv_indev_set_mode(s_mouse, LV_INDEV_MODE_EVENT); lv_indev_set_read_cb(s_mouse, mouse_read); lv_indev_set_display(s_mouse, s_disp[0]);
-	build_home(); build_settings(); build_typing();
+	build_home(); build_settings(); build_map(); build_typing();
 	conf_load(); grid_fill(NULL); lv_screen_load(s_home); grid_fill(NULL); scan();
 	return 0;
 }

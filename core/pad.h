@@ -32,6 +32,10 @@ void pad_setup(pad_t *p);
 void pad_event(pad_t *p, int type, int code, int value);
 void pad_view(const pad_t *p, papp_gamepad_t *g, papp_joystick_t *j);    /* buttons of g not mapped yet */
 uint32_t pad_mapped(const pad_t *p, uint32_t buttons);
+void padmap_clear(padmap_t *m);
+/* The text of gamepads_mine.txt with this model's line set to btn, or taken out (NULL). old: what it is now; shared: gamepads.txt, whose
+ * other settings for the model (kind, axes, picture) come along. Returns the length, 0 = out is too small */
+size_t padmap_save(const char *old, const char *shared, uint16_t vid, uint16_t pid, const char *name, const uint8_t *btn, char *out, size_t cap);
 bool padmap_line(const char *line, uint16_t vid, uint16_t pid, padmap_t *m);
 static inline bool bit_get(const uint8_t *b, int i) { return b[i >> 3] >> (i & 7) & 1; }
 

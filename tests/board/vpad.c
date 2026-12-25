@@ -1,6 +1,7 @@
 /* vpad <seconds>: an Xbox pad with motors, a DualShock with its motion sensors, a keyboard and a mouse that exist only in
  * the kernel (uinput). Holds something down on each, lets go a second before the end, then unplugs them all.
- * Prints the rumble it is asked for. */
+ * Prints the rumble it is asked for.
+ * vpad press <what>...: the Xbox pad alone, pressing one thing after another: an event code, u d l r (d-pad), 2 or 5 (left or right trigger), . (half a second) */
 #include <fcntl.h>
 #include <linux/uinput.h>
 #include <poll.h>
@@ -33,6 +34,17 @@ int main(int c, char **v)
 	static const int xa[][4] = { { ABS_X, -32768, 32767, 0 }, { ABS_Y, -32768, 32767, 0 }, { ABS_RX, -32768, 32767, 0 }, { ABS_RY, -32768, 32767, 0 }, { ABS_Z, 0, 255, 0 }, { ABS_RZ, 0, 255, 0 }, { ABS_HAT0X, -1, 1, 0 }, { ABS_HAT0Y, -1, 1, 0 }, { -1 } },
 		ma[][4] = { { ABS_X, -32768, 32767, 8192 }, { ABS_Y, -32768, 32767, 8192 }, { ABS_Z, -32768, 32767, 8192 }, { ABS_RX, -2097152, 2097152, 1024 }, { ABS_RY, -2097152, 2097152, 1024 }, { ABS_RZ, -2097152, 2097152, 1024 }, { -1 } };
 	int kb[128]; for (int i = 1; i < 120; i++) kb[i - 1] = i; kb[119] = 0;
+	if (c > 2 && !strcmp(v[1], "press")) {
+		int x = make("Microsoft X-Box 360 pad", 0x045e, 0x028e, btn, xa, NULL, 0, 0); usleep(800000);
+		for (int i = 2; i < c; i++) {
+			static const struct { char c; int code, v; } a[] = { { 'u', ABS_HAT0Y, -1 }, { 'd', ABS_HAT0Y, 1 }, { 'l', ABS_HAT0X, -1 }, { 'r', ABS_HAT0X, 1 }, { '2', ABS_Z, 255 }, { '5', ABS_RZ, 255 } };
+			int t = EV_KEY, code = atoi(v[i]), val = 1;
+			if (*v[i] == '.') { usleep(500000); continue; }
+			for (int k = 0; k < 6 && !v[i][1]; k++) if (a[k].c == *v[i]) { t = EV_ABS; code = a[k].code; val = a[k].v; }
+			put(x, t, code, val); put(x, EV_SYN, SYN_REPORT, 0); usleep(70000); put(x, t, code, 0); put(x, EV_SYN, SYN_REPORT, 0); usleep(70000);
+		}
+		return 0;
+	}
 	double T = c > 1 ? atof(v[1]) : 5, t0 = now(); int step = 0;
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	int k = make("Virtual keyboard", 0x1209, 1, kb, NULL, NULL, 0, 0), m = make("Virtual mouse", 0x1209, 2, mb, NULL, rel, 0, 0);

@@ -127,6 +127,9 @@ typedef struct {                             /* what happens while no app has th
 int  input_init(bool devices, const char *own_maps, const char *shipped_maps, const input_ui_t *ui);
 bool input_keyboard(void);
 int  input_pads(void);
+typedef struct { char name[80]; uint16_t vid, pid; int kind; bool own; uint32_t raw; } input_pad_t;     /* own: the user mapped it; raw: buttons before the mapping */
+bool input_pad(int player, input_pad_t *o);
+pid_t input_pad_map(int player, const uint8_t *btn);     /* a mapping of 20 buttons, NULL = the user's goes. input_reload() when the child is done */
 int  input_shm(void);                        /* for the app: cannot be written through it */
 int  input_pollfds(struct pollfd *p);        /* up to INPUT_MAX_FDS */
 void input_dispatch(const struct pollfd *p, int n);
@@ -138,7 +141,8 @@ int  input_inject(int argc, char **argv);
 void input_status(char *b, size_t n);
 
 /* -- ui.c: home, settings and the HOME menu, with LVGL -- */
-typedef struct { const char *sd, *data, *scan, *text; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address */
+typedef struct { const char *sd, *data, *scan, *text, *boot; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address, file that says the app for the start was seen to */
+void no_rights(void);                        /* for a child that works on the card */
 extern const input_ui_t ui_input;
 extern const char *g_sd;                     /* the card */
 bool ui_ask(int fd);                         /* the app wants a list, menu, message or volume shown: lx_ask_t. false = nonsense */
@@ -150,6 +154,7 @@ int  ui_pollfd(struct pollfd *p);
 void ui_dispatch(void);                      /* the apps on the card have changed */
 void ui_card(void);                          /* the card or the settings folder has come */
 void ui_text_changed(void);
+void ui_quit(void);                          /* writes what waits to be saved */
 void ui_app_started(const char *path);
 void ui_app_ended(const char *path, const app_result_t *r);
 bool ui_child_ended(pid_t p, int status);
@@ -160,5 +165,6 @@ void ctl_app_log(const char *line, size_t n);
 void ctl_app_started(const char *path);
 void ctl_app_ended(const char *path, const app_result_t *r);
 void ctl_child_ended(pid_t p, int status);
+const char *ctl_crash(void);                 /* the report of the last app that ended badly */
 
 int  png_write(const char *path, const uint32_t *xrgb, int w, int h);

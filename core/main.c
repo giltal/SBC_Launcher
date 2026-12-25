@@ -93,7 +93,7 @@ static void tell(const char *fmt, const char *a, int n, const char *b)
 }
 
 /* The last thing an app said, and how it ended badly: kept for "crash", and written beside the apps for the PC to read */
-static char s_tail[2048], s_crash[3584]; static size_t s_tail_n; static const char *s_crash_dir = "/sd/crash_reports";
+static char s_tail[2048], s_crash[3584]; static size_t s_tail_n; static const char *s_crash_dir;
 static void remember(const char *l, size_t n)
 {
 	if (n > sizeof s_tail / 2) n = sizeof s_tail / 2;
@@ -115,6 +115,7 @@ static void crashed(const char *path, const char *how)
 	_exit(fd < 0 || write(fd, s_crash, len) != len);
 }
 
+const char *ctl_crash(void) { return s_crash; }
 void ctl_app_started(const char *path) { s_tail_n = 0; *s_tail = 0; ui_app_started(path); tell("B%.*s%s", path, 1000, ""); }
 void ctl_app_log(const char *l, size_t n)
 {
@@ -190,7 +191,7 @@ static int listen_on(const char *path)
 const char *g_sd = "/sd";
 int main(int argc, char **argv)
 {
-	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL };
+	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL, NULL };
 	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx";
 	for (int i = 1; i < argc; i++) {
 		const char *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -206,9 +207,11 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--scan") && v) { up.scan = v; i++; }
 		else if (!strcmp(argv[i], "--log") && v) { s_log = v; i++; }
 		else if (!strcmp(argv[i], "--ready") && v) { s_ready = v; i++; }
+		else if (!strcmp(argv[i], "--once") && v) { up.boot = v; i++; }        /* made when the app of "At boot" was seen to; without it none starts */
 		else if (!strcmp(argv[i], "--crashes") && v) { s_crash_dir = v; i++; }
 		else { fprintf(stderr, "lx-core: unknown option %s\n", argv[i]); return 2; }
 	}
+	static char cr[120]; if (!s_crash_dir) { snprintf(cr, sizeof cr, "%s/crash_reports", g_sd); s_crash_dir = cr; }
 	if (s_log) log_open();
 	setvbuf(stderr, NULL, _IOLBF, 0);
 	mallopt(M_MMAP_THRESHOLD, 1 << 20);                           /* a freed screenshot goes back to the system, always */
@@ -228,7 +231,8 @@ int main(int argc, char **argv)
 	int d = display_init(be);
 	if (d) { logf_(d == -2 ? "no monitor (%s)" : "no display (%s)", be->name); return d == -2 ? 3 : 1; }
 	if (ui_init(&up)) return 1;
-	if (input_init(!headless, "/sd/config", maps, &ui_input)) { logf_("no input: %s", strerror(errno)); return 1; }
+	static char own[120]; snprintf(own, sizeof own, "%s/config", g_sd);
+	if (input_init(!headless, own, maps, &ui_input)) { logf_("no input: %s", strerror(errno)); return 1; }
 	if (app_init(run, cg ? "/sys/fs/cgroup/sbc-apps" : NULL)) return 1;
 	if ((s_listen = listen_on(sock)) < 0) { logf_("%s: %s", sock, strerror(errno)); return 1; }
 #ifdef LX_KMS
@@ -269,7 +273,7 @@ int main(int argc, char **argv)
 			if (fd >= 0) { if (i < MAX_CLIENTS) s_client[i] = fd; else close(fd); }
 		}
 	}
-	logf_("ending");
+	logf_("ending"); ui_quit();
 	app_shutdown(); audio_quit(); display_close(); unlink(sock);
 	return 0;
 }

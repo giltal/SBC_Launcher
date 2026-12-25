@@ -149,6 +149,11 @@ try:
             check('rumble: a buzz when it arrives, then what the app asks', 'rumble on strong 5000 weak 5000 for 120 ms' in ff and 'rumble on strong 8000 weak 8000 for 200 ms' in ff, ff)
             check('keyboard state and events', 'key A 1 mods 2' in o and re.search(r'event 2 device 255 code 4 ', o), o)
             check('unplugging is an event, and the players are gone', len(re.findall(r'event 6 device [0-3] ', o)) >= 2 and 'X-Box 360' not in st and 'DualShock' not in st, (st, o))
+            # Settings -> Controller with a real event device; its A and B are pressed the other way round
+            for k in [0x29] * 2 + [0x52] * 6 + [0x4F] * 8 + [0x28] + [0x51] * 3: ctl('input', 'key', k, 1); ctl('input', 'key', k, 0)
+            s0 = ctl('screen'); subprocess.run(shlex.split(a.remote) + ['/tmp/lx/bin/vpad press 304 . 304 . u d l r 305 304 307 308 310 311 2 5 314 315 317 318 . . 305 . 304 .'], stdout=subprocess.PIPE); s1 = ctl('screen')
+            f = subprocess.run(shlex.split(a.remote) + ['cat /tmp/lx/sd/config/gamepads_mine.txt; rm -f /tmp/lx/sd/config/gamepads_mine.txt'], stdout=subprocess.PIPE, text=True).stdout
+            check('a controller is mapped, and at once works that way', 'screen settings' in s0 and 'screen home' in s1 and '045E:028E  A=B B=A  # Microsoft X-Box 360 pad' in f, (s0, s1, f))
 
     if part('life'):
         p = ctl('run', A + '/gfx_demo.papp', 640, 480, 'fit', 8 if a.remote else 3, background=True); time.sleep(0.8); ctl('freeze'); time.sleep(0.15)

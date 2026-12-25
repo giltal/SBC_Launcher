@@ -85,8 +85,8 @@ From test rig to product.
 - [x] HOME overlay with freeze, volume, screenshot
 - [x] File picker, message, menu, volume, one app opening another (UI v6; on the board since 2026-12-25). Missing: the picker's
   switch to a USB drive, accented letters in the font, and UI's Wi-Fi and Store calls, which come with those parts
-- [ ] Map controller
-- [ ] Crash screen, start at boot (a crash is told in a box on the home screen; the report is on the card)
+- [x] Controller mapping in the settings, in the P4's file format (on the board since 2026-12-25). Missing: a wheel's rotation and force strength
+- [x] Crash screen with the report and "Start it again"; an app that starts at boot (tried on the board 2026-12-25, not yet from power-on)
 - [ ] Wi-Fi and Bluetooth in the settings
 
 ### Gate

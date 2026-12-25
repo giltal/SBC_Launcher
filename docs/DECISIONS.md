@@ -51,6 +51,10 @@
 | 2026-12-25 | The picker makes the folder for saves (`save_dir`) when a file is chosen | On the P4 it is on every card; the NES emulator ends with a crash if it is missing |
 | 2026-12-25 | An app opened by another returns to it if it ends with code 0 or cannot start, otherwise to the home screen | As on the P4 |
 | 2026-12-25 | The tests make their own small games for NES, Game Boy and Master System | No games may be in the repository, and none are needed to test |
+| 2026-12-25 | Settings -> Controller writes the P4's `gamepads_mine.txt`, one line per model; the controller is drawn from shapes, not from the P4's pictures | The same card works in both. Shapes stay sharp on a TV, and lx-core opens no picture files |
+| 2026-12-25 | While buttons are being set, holding any button for 2 s stops it, and HOME is a button like the others | With a pad alone there must be a way out, and which button is HOME or B is not known yet |
+| 2026-12-25 | Start at boot: the P4's `config/autostart.txt`, 2.5 s in which any button keeps the launcher | Same card on both. One press instead of the P4's extra menu: the app's tile is one more press away |
+| 2026-12-25 | The app for the start starts once per start of the board (`--once /run/lx-core.once`) | When lx-core itself has to be started again, the app may be the reason. A board that hangs with the app is left by pressing a button after the next power-on |
 
 ## Proposed changes to interfaces shared with the P4
 

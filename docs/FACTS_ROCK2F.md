@@ -377,3 +377,7 @@ the emulator, but was not on the board yet, so the start-up time from power is n
 
 - Start of lx-core with the new screens, disk cache emptied: 0.20, 0.19, 0.21 s to the first picture, 0.06 s more until the 24 apps of the card are shown
 - `tests/board/run.sh`: 89 PASS, 0 failed.
+- Settings -> Controller, with a virtual Xbox pad made in the kernel (`vpad press ...`): A and B pressed the other way round are written to
+  the card and work that way at once. Not tried yet with a real pad whose buttons are wrong.
+- Start at boot, tried by starting lx-core by hand: "Starting Calculator" shown, the app ran 2.68 s after lx-core was started; a second start of
+  lx-core stayed on the home screen.

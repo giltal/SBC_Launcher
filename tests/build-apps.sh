@@ -8,7 +8,7 @@ export PAPP_OUT="$O/out"
 app() { n=$1; shift; python3 "$R/sdk/tools/papp_build.py" "$@" > "$O/$n.log" 2>&1 && mv "$O/out/$n/$n.papp" "$O/out/$n/$n.elf" "$O/" || { cat "$O/$n.log"; touch "$O/failed"; }; }
 rm -f "$O/failed"
 for a in hello gfx_demo thread_test audio_test input_test libc_test browse_test; do app $a --name $a --src $P4/apps/$a/main.c & done
-for a in selftest padshow uitest; do app $a --name $a --src $R/tests/apps/$a.c & done; wait
+for a in selftest padshow uitest crasher; do app $a --name $a --src $R/tests/apps/$a.c & done; wait
 app doom "$P4/apps/doom/build.py"
 [ ! -e "$O/failed" ]; rm -rf "$O/out"
 if [ -f "$P4/SDcard/roms/doom/doom1.wad" ]; then cp "$P4/SDcard/roms/doom/doom1.wad" "$O/doom.wad"; fi      # the free first episode

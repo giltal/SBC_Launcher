@@ -6,6 +6,7 @@ install('hello', 'hello'); install('gfx_demo', 'gfx_demo'); install('input_test'
 os.makedirs(sd + '/apps/hello/sub'); open(sd + '/apps/hello/sub/file', 'w').write('x'); os.symlink('/etc', sd + '/apps/link'); open(sd + '/apps/broken/icon.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + b'\xff' * 200)
 open(data + '/launcher.conf', 'w').write('volume 100\nhidden 1\n')
 open(tmp + '/home.txt', 'w').write('SBC Launcher\n192.0.2.7\nDevLink PIN 123456\n')
+def settings(): go('Search apps'); go(''); pad('RIGHT', 'A')
 def apps_shown(): return re.findall(r'^(?:> ?)?(.+)$', screen(), re.M)
 try:
     start()
@@ -41,9 +42,25 @@ try:
 
     go('Search apps'); go(''); pad('RIGHT', 'A'); check('settings', where() == 'settings', ring())
     v = re.search(r'(\d+)%', screen()).group(1); pad('LEFT', 'LEFT'); check('left makes it quieter', v == '100' and '90%' in screen()); shot('settings')
-    pad('DOWN', 'A', 'DOWN', 'A'); check('time zones', where() == 'box' and 'Jerusalem' in screen()); go('Jerusalem', 'DOWN'); shot('zones'); pad('A'); check('one is chosen', 'Jerusalem' in screen() and where() == 'settings')
+    go('None', 'DOWN'); pad('RIGHT', 'A', 'DOWN'); go('Not set (UTC)', 'DOWN'); pad('A'); check('time zones', where() == 'box' and 'Jerusalem' in screen()); go('Jerusalem', 'DOWN'); shot('zones'); pad('A'); check('one is chosen', 'Jerusalem' in screen() and where() == 'settings')
     pad('B'); time.sleep(1.3); c = open(data + '/launcher.conf').read(); check('settings are kept', 'volume 90' in c and 'hidden 0' in c and 'zone Jerusalem' in c and 'Hello' not in screen(), c)
-    go(''); pad('RIGHT', 'A', 'DOWN', 'A', 'B'); check('developer apps can be shown', 'Hello' in screen())
+    go(''); pad('RIGHT', 'A'); go('None', 'DOWN'); pad('RIGHT', 'A', 'B'); check('developer apps can be shown', 'Hello' in screen())
+
+    # Settings -> Controller
+    mine = sd + '/config/gamepads_mine.txt'; order = 'UP DOWN LEFT RIGHT B A X Y L1 R1 L2 R2 SELECT START L3 R3'.split()      # A and B are the other way round on this one
+    def hold(b, t=0.03): ctl('input', 'pad', 1, hex(BTN[b] < 32 and 1 << BTN[b])); time.sleep(t); ctl('input', 'pad', 1, '0')
+    def controller(): go('Search apps'); go(''); pad('RIGHT', 'A'); go('DevLink', 'DOWN'); pad('A')
+    BTN.update(L3=10, R3=11)
+    controller(); check('the settings know the controller', where() == 'box' and 'Player 1: DevLink' in screen() and 'Remove' not in screen()); pad('A'); check('it asks for the first button', where() == 'map' and 'Press D-pad up' in screen()); shot('map')
+    for i, b in enumerate(order):
+        if i == 5: check('one button cannot be two', (hold('B'), 'Press B' in screen())[1])
+        if i == 6: shot('map-half')
+        hold(b)
+    check('all buttons are set and kept', wait(lambda: where() == 'box' and 'The buttons are set' in screen()) and '0000:0000  A=B B=A  # DevLink' in open(mine).read(), os.path.exists(mine) and open(mine).read()); shot('map-done'); pad('A')
+    check('back in the settings', where() == 'settings' and ring() == 'DevLink'); pad('A', 'A'); hold('UP'); hold('HOME', 0.1); check('HOME is a button like the others there', where() == 'map'); time.sleep(0.1); ctl('input', 'pad', 1, '1'); time.sleep(2.2); check('a held button stops it', where() == 'settings'); ctl('input', 'pad', 1, '0')
+    check('and changes nothing', 'A=B B=A' in open(mine).read()); pad('A', 'A'); key(0x29); check('so does Esc', where() == 'settings')
+    pad('A'); check('now they can be removed', 'as you have set them' in screen()); go('Remove my settings', 'DOWN'); pad('A'); check('removed', wait(lambda: where() == 'box' and 'are removed' in screen()) and '0000' not in open(mine).read(), open(mine).read()); pad('A', 'B')
+    check('home again', where() == 'home')
 
     # a game, and the HOME menu over it
     go('Gfx demo'); n = ring(); pad('A'); check('A starts the app', wait(lambda: running() and 'frames 0 ' not in ctl('status')), ctl('status')); time.sleep(0.6)
@@ -61,6 +78,23 @@ try:
     subprocess.Popen([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', a.apps + '/hello.papp', 'hang'], stdout=subprocess.DEVNULL); wait(running); time.sleep(0.3)
     pad('HOME'); check('the menu opens over a hung app', where() == 'menu'); go('Quit to home', 'DOWN'); pad('A'); check('and ends it', wait(lambda: not running(), 6))
     subprocess.Popen([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', a.apps + '/hello.papp', 'loop'], stdout=subprocess.DEVNULL); wait(running); pad('HOME'); ctl('stop', 1000); check('ended from a PC while paused: home', wait(lambda: not running() and where() == 'home'))
+
+    settings(); v = int(re.search(r'(\d+)%', screen()).group(1)); pad('LEFT'); pad('B'); settings(); pad('B'); time.sleep(1.3); check('opening the settings again at once loses nothing', f'volume {v - 5}\n' in open(data + '/launcher.conf').read(), open(data + '/launcher.conf').read())
+
+    # an app that crashes
+    install('crasher', 'crasher'); wait(lambda: 'Crasher' in screen()); go('Crasher'); pad('A'); check('a crash is told', wait(lambda: 'Crasher stopped working' in screen()) and ring() == 'OK' and wait(lambda: os.path.exists(sd + '/crash_reports/crasher.papp.txt'))); shot('crash')
+    go('Details', 'DOWN'); pad('A'); check('with the details', 'Report' in screen() and 'crasher.papp' in screen()); shot('crash-details'); d0 = shot('crash-details')[2](960, 400); pad('DOWN', 'DOWN', 'DOWN', 'DOWN'); shot('crash-details-end'); pad('B')
+    go('Crasher'); pad('A'); wait(lambda: 'stopped working' in screen()); go('Start it again', 'DOWN'); pad('A'); check('and it can be started again', wait(lambda: 'stopped working' in screen())); pad('B'); check('B closes it', where() == 'home'); shutil.rmtree(sd + '/apps/crasher')
+
+    # the app that starts at boot
+    auto = sd + '/config/autostart.txt'
+    def again(first=True): stop(); first and os.path.exists(tmp + '/once') and os.unlink(tmp + '/once'); start()
+    settings(); go('None', 'DOWN'); pad('A'); check('choosing the app for the start', where() == 'search'); shot('auto-pick'); typed('gfx'); key(0x28)
+    check('it is kept as on the P4', where() == 'settings' and ring() == 'Gfx demo' and wait(lambda: os.path.exists(auto) and open(auto).read() == sd + '/apps/gfx_demo/gfx_demo.papp\n' or 'zz' in open(auto).read()), open(auto).read())
+    again(); check('at the next start it says so', wait(lambda: where() == 'starting') and 'Starting Gfx demo' in screen()); shot('auto'); t = time.time(); check('and starts it', wait(lambda: running(), 4) and 1.5 < time.time() - t < 3, time.time() - t); ctl('stop', 1000); check('after it: home', wait(lambda: where() == 'home'))
+    again(False); time.sleep(0.5); check('not when only the launcher starts again', where() == 'home')
+    again(); wait(lambda: where() == 'starting'); pad('B'); check('any button keeps the launcher', where() == 'home'); time.sleep(2.7); check('for good', not running())
+    settings(); go('Gfx demo', 'DOWN'); pad('A'); go('None', 'DOWN'); pad('A'); check('and none again', where() == 'settings' and ring() == 'None' and wait(lambda: not os.path.exists(auto)), ring()); pad('B')
 
     d = lambda: int(re.search(r'draws (\d+)', screen()).group(1)); x = d(); time.sleep(3); y = d(); check('an idle home screen is hardly drawn', y - x <= 8, (x, y))
     ctl('input', 'mouse', -3000, -3000); ctl('input', 'mouse', 180, 420); shot('mouse')

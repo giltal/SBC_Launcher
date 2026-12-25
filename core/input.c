@@ -8,10 +8,11 @@
 #include <stdlib.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 
 enum { MAX_DEVS = INPUT_MAX_FDS - 1, KEYBOARD = 1, MOUSE = 2, PAD = 4, MOTION = 8, HOLD_US = 1000000, SETTLE_US = 300000 };
 typedef struct {
-	int fd, num, kinds, player, effect; bool used, side, lost;     /* side: half of a pad or a TV remote, counts once used */
+	int fd, num, kinds, player, effect; bool used, side, lost, own;     /* side: half of a pad or a TV remote, counts once used; own: the user has mapped it */
 	uint16_t vid, pid; char name[80], phys[64], uniq[64];
 	uint8_t keys[KEY_CNT / 8 + 1]; uint8_t mbtn;
 	pad_t *pad; struct input_absinfo mabs[6]; papp_motion_t m;
@@ -27,7 +28,7 @@ static lx_input_shm_t *s_sh; static lx_input_state_t s_st; static int s_shm_ro =
 static uint8_t s_count[256]; static bool s_focus, s_real;                          /* s_focus: an app has the input; else ui.c */
  static int64_t s_usb_check;
 static const input_ui_t *s_ui; static const char *s_maps[2];
-static uint32_t s_dirty;
+static uint32_t s_dirty; static dev_t_ s_remote;                                 /* s_remote: a pad that only DevLink presses */
 
 /* -- publishing -- */
 static void event(int type, int device, int code, int text)
@@ -133,6 +134,7 @@ void input_rumble(int i, uint16_t strong, uint16_t weak, uint32_t ms)
 /* -- devices -- */
 static void load_map(dev_t_ *d)
 {
+	pad_setup(d->pad); d->own = false;
 	char l[256], p[300]; static const char *const file[2] = { "gamepads_mine.txt", "gamepads.txt" };
 	for (int f = 0; f < 2; f++) for (int k = 0; k < 2; k++) {       /* the user's own line wins wherever it is */
 		if (!s_maps[k]) continue;
@@ -140,7 +142,10 @@ static void load_map(dev_t_ *d)
 		FILE *fp = fopen(p, "re"); bool ok = false;
 		while (fp && !ok && fgets(l, sizeof l, fp)) ok = padmap_line(l, d->vid, d->pid, &d->pad->map);
 		if (fp) fclose(fp);
-		if (ok) { logf_("input: %s: mapped by %s", d->name, p); return; }
+		if (!ok) continue;
+		logf_("input: %s: mapped by %s", d->name, p); d->own = !f;
+		if (d->pad->map.kind >= 0) d->pad->kind = d->pad->map.kind;
+		return;
 	}
 }
 static void read_state(dev_t_ *d)                                       /* at the start, and after the kernel had to drop events */
@@ -240,8 +245,7 @@ static void open_dev(int num)
 			FILE *f = fopen(path, "re"); if (f) { if (fgets(link, sizeof d->name, f) && *link != '\n') { link[strcspn(link, "\n")] = 0; strcpy(d->name, link); } fclose(f); }
 		}
 		memcpy(p->name, d->name, sizeof p->name);
-		pad_setup(p); load_map(d);
-		if (p->map.kind >= 0) p->kind = p->map.kind;
+		load_map(d);
 		if (bit_get(ff, FF_RUMBLE)) d->effect = -1;
 		pl->d = d; pl->last_vid = d->vid; pl->last_pid = d->pid; pl->has_motion = false; pl->raw = pl->mask = 0;
 		read_state(d);
@@ -350,7 +354,56 @@ int input_init(bool devices, const char *own, const char *shipped, const input_u
 }
 void input_reload(void)                      /* the card came after the pads */
 {
-	for (int i = 0; i < MAX_DEVS; i++) if (s_dev[i] && s_dev[i]->kinds & PAD) { load_map(s_dev[i]); if (s_dev[i]->pad->map.kind >= 0) s_dev[i]->pad->kind = s_dev[i]->pad->map.kind; }
+	for (int i = 0; i < MAX_DEVS; i++) if (s_dev[i] && s_dev[i]->kinds & PAD) load_map(s_dev[i]);
+	if (s_remote.pad) load_map(&s_remote);
+}
+
+/* -- Settings -> Controller -- */
+static dev_t_ *pad_of(int i)
+{
+	static pad_t p = { .by_name = true };
+	if (i < 0 || i >= PAPP_MAX_PLAYERS) return NULL;
+	if (s_pl[i].d) return s_pl[i].d;
+	if (!s_pl[i].inj_on) return NULL;
+	if (!s_remote.pad) { s_remote.pad = &p; strcpy(s_remote.name, "DevLink"); load_map(&s_remote); }
+	return &s_remote;
+}
+bool input_pad(int i, input_pad_t *o)
+{
+	dev_t_ *d = pad_of(i);
+	if (!d) return false;
+	*o = (input_pad_t){ .vid = d->vid, .pid = d->pid, .own = d->own, .kind = d->pad->kind, .raw = s_pl[i].d ? s_pl[i].g.buttons : s_pl[i].inj.buttons };
+	snprintf(o->name, sizeof o->name, "%s", d->name);
+	return true;
+}
+static size_t slurp(const char *dir, const char *name, char *b, size_t cap)
+{
+	char p[300]; snprintf(p, sizeof p, "%s/%s", dir, name);
+	FILE *f = dir ? fopen(p, "re") : NULL; size_t n = f ? fread(b, 1, cap - 1, f) : 0;
+	if (f) fclose(f);
+	b[n] = 0;
+	return n;
+}
+static bool known(const char *t, const dev_t_ *d) { padmap_t m; for (; *t; t = strchr(t, '\n') ? strchr(t, '\n') + 1 : "") if (padmap_line(t, d->vid, d->pid, &m)) return true; return false; }
+pid_t input_pad_map(int i, const uint8_t *btn)      /* the child that writes it: ends with 0, 1 = cannot be written, 2 = no card */
+{
+	enum { MOST = 65536 };
+	dev_t_ *d = pad_of(i);
+	if (!d) return -1;
+	if (btn) memcpy(d->pad->map.btn, btn, PAD_MAP_BITS);     /* at once, also if it cannot be kept */
+	pid_t c = fork();
+	if (c) return c;
+	no_rights(); umask(0);
+	static char old[MOST], db[MOST], out[MOST + 1024]; char p[300], t[310]; const char *dir = s_maps[0], *file = "gamepads_mine.txt";
+	mkdir(dir, 0777);
+	snprintf(p, sizeof p, "%s/%s", dir, file); snprintf(t, sizeof t, "%s.new", p);
+	if (slurp(dir, file, old, MOST) == MOST - 1) _exit(1);         /* longer than this is not ours: leave it alone */
+	if (!slurp(dir, "gamepads.txt", db, MOST) || !known(db, d)) slurp(s_maps[1], "gamepads.txt", db, MOST);
+	size_t n = padmap_save(old, db, d->vid, d->pid, d->name, btn, out, sizeof out);
+	FILE *f = fopen(t, "we");
+	if (!f) _exit(errno == EROFS || errno == ENOENT ? 2 : 1);
+	int bad = !n || fwrite(out, 1, n, f) != n || fflush(f) || fsync(fileno(f));
+	_exit(bad || rename(t, p) ? 1 : 0);
 }
 int input_shm(void) { return s_shm_ro; }
 int input_pollfds(struct pollfd *p)

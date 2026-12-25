@@ -55,8 +55,7 @@ void pad_setup(pad_t *p)
 	p->by_name = false;
 	for (size_t i = 0; i < sizeof by_name / sizeof *by_name; i++) if (!strcmp(p->driver, by_name[i])) p->by_name = true;
 	p->xbox_names = !strcmp(p->driver, "xpad") || !strcmp(p->driver, "microsoft") || !strcmp(p->driver, "xpadneo") || (!*p->driver && (strcasestr(p->name, "x-box") || strcasestr(p->name, "xbox")));
-	p->map.kind = -1; p->map.naxis = 0;
-	for (int i = 0; i < PAD_MAP_BITS; i++) p->map.btn[i] = i;
+	padmap_clear(&p->map);
 	p->nbuttons = 0;
 	for (int c = BTN_JOYSTICK; c < KEY_CNT; c++) if (bit_get(p->key, c) && number(c) >= p->nbuttons) p->nbuttons = number(c) + 1;
 
@@ -161,15 +160,15 @@ uint32_t pad_mapped(const pad_t *p, uint32_t b)
 
 /* -- gamepads.txt: VID:PID, then <button it reports>=<button it should be>, kind=, <axis>=[-]<stick>; # name -- */
 static int find(const char *const *t, int n, const char *s, size_t len) { for (int i = 0; i < n; i++) if (t[i] && strlen(t[i]) == len && !strncasecmp(t[i], s, len)) return i; return -1; }
+static const char *const btn[PAD_MAP_BITS] = { "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "L3", "R3", "HOME", "MISC", "BIT14", "BIT15", "UP", "DOWN", "LEFT", "RIGHT" };
+void padmap_clear(padmap_t *m) { m->kind = -1; m->naxis = 0; for (int i = 0; i < PAD_MAP_BITS; i++) m->btn[i] = i; }
 bool padmap_line(const char *l, uint16_t vid, uint16_t pid, padmap_t *m)
 {
-	static const char *const btn[PAD_MAP_BITS] = { "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "L3", "R3", "HOME", "MISC", "BIT14", "BIT15", "UP", "DOWN", "LEFT", "RIGHT" };
 	static const char *const axis[PAD_ROLES] = { "X", "Y", "Z", "RX", "RY", "RZ", "SLIDER", "DIAL", "WHEEL", "THROTTLE", "RUDDER", "STEERING", "ACCEL", "BRAKE", "SLIDER2" };
 	static const char *const stick[] = { "LX", "LY", "RX", "RY", "LT", "RT" }, *const kind[] = { "gamepad", "flightstick", "throttle", "wheel", NULL, NULL, "arcade" };
 	unsigned v, p; int used = 0;
 	if (sscanf(l, " %4x:%4x%n", &v, &p, &used) != 2 || v != vid || p != pid) return false;
-	m->kind = -1; m->naxis = 0;
-	for (int i = 0; i < PAD_MAP_BITS; i++) m->btn[i] = i;
+	padmap_clear(m);
 	for (const char *s = l + used;;) {
 		while (*s == ' ' || *s == '\t') s++;
 		if (!*s || *s == '#' || *s == '\r' || *s == '\n') return true;
@@ -189,6 +188,44 @@ bool padmap_line(const char *l, uint16_t vid, uint16_t pid, padmap_t *m)
 		}
 		s = e;
 	}
+}
+
+/* What a line says besides buttons, as text */
+static void others(const char *s, char *out, size_t cap)
+{
+	size_t n = 0; out[0] = 0;
+	while (*s == ' ' || *s == '\t') s++;
+	while (*s && !isspace((unsigned char)*s)) s++;                    /* VID:PID */
+	for (;;) {
+		while (*s == ' ' || *s == '\t') s++;
+		if (!*s || *s == '#' || *s == '\r' || *s == '\n') return;
+		const char *e = s; while (*e && !isspace((unsigned char)*e) && *e != '#') e++;
+		const char *eq = memchr(s, '=', e - s);
+		bool button = eq && find(btn, PAD_MAP_BITS, s, eq - s) >= 0 && ((e - eq == 2 && eq[1] == '-') || find(btn, PAD_MAP_BITS, eq + 1, e - eq - 1) >= 0);
+		if (eq && !button && n + (e - s) + 2 < cap) n += snprintf(out + n, cap - n, " %.*s", (int)(e - s), s);
+		s = e;
+	}
+}
+static const char *next_line(const char *l) { const char *e = strchr(l, '\n'); return e ? e + 1 : l + strlen(l); }
+size_t padmap_save(const char *old, const char *shared, uint16_t vid, uint16_t pid, const char *name, const uint8_t *map, char *out, size_t cap)
+{
+	padmap_t m; char mine[160] = "", db[160] = ""; bool had = false; size_t n = 0;
+	for (const char *l = shared; *l; l = next_line(l)) if (padmap_line(l, vid, pid, &m)) { others(l, db, sizeof db); break; }
+#define ADD(...) do { int put_ = snprintf(out + n, cap - n, __VA_ARGS__); if (put_ < 0 || (size_t)put_ >= cap - n) return 0; n += put_; } while (0)
+	if (!*old) ADD("# Your controller mappings (Settings -> Controller). They win over gamepads.txt.\n");
+	for (const char *l = old; *l; l = next_line(l)) {
+		if (!padmap_line(l, vid, pid, &m)) { size_t k = next_line(l) - l; ADD("%.*s", (int)k, l); if (l[k - 1] != '\n') ADD("\n"); }
+		else if (!had) { others(l, mine, sizeof mine); had = true; }
+	}
+	if (!had) strcpy(mine, db);
+	if (map || strcmp(mine, db)) {                                      /* without buttons and with nothing of its own, a line would only hide the shared one */
+		ADD("%04X:%04X ", vid, pid);
+		for (int i = 0; map && i < PAD_MAP_BITS; i++) if (map[i] != i) ADD(" %s=%s", btn[i], map[i] < PAD_MAP_BITS ? btn[map[i]] : "-");
+		ADD("%s  # ", mine);
+		for (const char *c = *name ? name : "unnamed controller"; *c; c++) ADD("%c", (unsigned char)*c < 32 ? ' ' : *c);
+		ADD("\n");
+	}
+	return n;
 }
 
 /* -- keys: HID usage -> evdev code, as the kernel's hid-input has it -- */

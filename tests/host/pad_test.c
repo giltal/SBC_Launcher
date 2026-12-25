@@ -55,6 +55,17 @@ int main(void)
 	CHECK(padmap_line("046D:C299  HOME=- MISC=-  kind=wheel Z=-RT RZ=-LT pic=wheel  # G25", 0x046d, 0xc299, &w.map) && w.map.kind == PAPP_PAD_WHEEL && w.map.naxis == 2 && w.map.btn[12] == 0xFF);
 	w.kind = w.map.kind; pad_event(&w, EV_ABS, ABS_Z, 0); pad_event(&w, EV_ABS, ABS_RZ, 255); view(&w); CHECK(g.rt == 65535 && g.lt == 0);
 
+	/* the file of the user's own mappings */
+	static char out[2000]; uint8_t b[PAD_MAP_BITS]; for (int i = 0; i < PAD_MAP_BITS; i++) b[i] = i;
+	b[0] = 1; b[1] = 0; b[13] = 0xFF;
+	const char *db = "# all\n046D:C299  HOME=- X=RX kind=wheel Z=-RT  # Logitech G25\n2DC8:310A A=B\n";
+	CHECK(padmap_save("", db, 0x046d, 0xc299, "G25\nracing", b, out, sizeof out) && strstr(out, "\n046D:C299  A=B B=A MISC=- X=RX kind=wheel Z=-RT  # G25 racing\n"));
+	CHECK(padmap_line(strstr(out, "046D"), 0x046d, 0xc299, &w.map) && w.map.btn[0] == 1 && w.map.btn[13] == 0xFF && w.map.btn[12] == 12 && w.map.naxis == 2 && w.map.kind == PAPP_PAD_WHEEL);
+	CHECK(padmap_save("# mine\n1111:2222 A=B  # other\n046D:C299 A=X range=500  # old\n3333:4444 X=Y", db, 0x046d, 0xc299, "G25", b, out, sizeof out) && !strcmp(out, "# mine\n1111:2222 A=B  # other\n3333:4444 X=Y\n046D:C299  A=B B=A MISC=- range=500  # G25\n"));
+	CHECK(padmap_save("# mine\n2DC8:310A X=Y  # 8BitDo\n1111:2222 A=B\n", db, 0x2dc8, 0x310a, "8BitDo", NULL, out, sizeof out) && !strcmp(out, "# mine\n1111:2222 A=B\n"));
+	CHECK(padmap_save("# mine\n2DC8:310A X=Y kind=arcade\n", db, 0x2dc8, 0x310a, "8BitDo", NULL, out, sizeof out) && !strcmp(out, "# mine\n2DC8:310A  kind=arcade  # 8BitDo\n"));
+	CHECK(!padmap_save("# mine\n1111:2222 A=B\n", db, 0x2dc8, 0x310a, "8BitDo", b, out, 30));
+
 	pad_t t = { .name = "Touchpad" }; set(t.key, BTN_TOUCH); set(t.key, BTN_SOUTH); set(t.abs, ABS_X); CHECK(!pad_is_pad(&t));
 	pad_t m = { .name = "Mouse" }; set(m.key, BTN_LEFT); CHECK(!pad_is_pad(&m));
 	CHECK(key_usage(KEY_A) == 4 && key_usage(KEY_Z) == 29 && key_usage(KEY_1) == 0x1E && key_usage(KEY_ENTER) == 0x28 && key_usage(KEY_F12) == 0x45 && key_usage(KEY_UP) == 0x52 && key_usage(KEY_LEFTSHIFT) == 0xE1 && key_usage(KEY_RIGHTMETA) == 0xE7 && key_usage(KEY_KPENTER) == 0x58 && key_usage(KEY_102ND) == 0x64 && !key_usage(KEY_PLAYPAUSE));
