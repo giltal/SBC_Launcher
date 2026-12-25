@@ -1,0 +1,18 @@
+#!/bin/sh
+# Keeps lx-core running. init starts this again whenever it ends.
+#   extraargs=sbc.shell in sbc.env    a login on HDMI in place of the launcher
+#   touch /run/sbc-launch.off         holds the launcher and lx-devlink back, for another copy (tests/board/run.sh)
+F=/run/sbc-launch.fails
+go_on() { : > /run/lx-core.ready; }                    # sbc-services waits for it
+login() { go_on; exec /sbin/getty 38400 tty1 linux; }
+grep -qw sbc.shell /proc/cmdline && login
+[ -e /run/sbc-launch.off ] && { go_on; sleep 1; exit 0; }
+n=0; [ -f $F ] && read -r n < $F
+[ "$n" -ge 5 ] && login                                # it does not work: leave a way in
+read -r t0 _ < /proc/uptime
+/usr/sbin/lx-core --profile /usr/share/lx/board.toml --log /run/lx-core.log --ready /run/lx-core.ready --home-text /run/home.txt
+r=$?
+read -r t1 _ < /proc/uptime
+if [ $r = 3 ]; then go_on; sleep 1                     # no monitor yet
+elif [ $r != 0 ] && [ $((${t1%.*} - ${t0%.*})) -lt 10 ]; then echo $((n + 1)) > $F; sleep 1
+else rm -f $F; fi

@@ -59,6 +59,14 @@ Another card (manfid 0x000011, oemid 0x1111, empty name) stopped answering on th
 - **5.5 s of 11.8 s go to the display driver**, with five `ddc read failed` one second apart in every start.
 - SSH answered 21 to 22 s after the restart command, shutdown included.
 
+**Where the 5 s go**, one start with `extraargs=ftrace=function ftrace_filter=dw_hdmi_i2c_xfer trace_options=func_stack_trace`
+(times count from the kernel's start): five reads begin at 1.369, 2.402, 3.436, 4.469 and 5.502 s, all from
+
+    drm_do_probe_ddc_edid <- drm_probe_ddc <- drm_get_edid <- handle_plugged_change <- dw_hdmi_bridge_atomic_enable
+
+So the driver reads the TV's data once more just after it switched the output on, and the TV does not answer then. The reads
+before (1.10 to 1.31 s) and after (7.06 s) all work, in 0.1 s. Fixed by `os/board/rock2f/linux-patches/0001-*`.
+
 **Idle memory with `extraargs=mem=1G`** in `sbc.env`, `free -m` over SSH 32 s after the kernel started:
 
                   total        used        free      shared  buff/cache   available

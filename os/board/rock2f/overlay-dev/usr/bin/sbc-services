@@ -1,0 +1,6 @@
+#!/bin/sh
+# Everything but the launcher, once the first picture is on the screen, or after 5 s without one
+i=0; while [ ! -e /run/lx-core.ready ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+mkdir -p /run/lock/subsys
+ln -sf /proc/self/fd /dev/fd; ln -sf /proc/self/fd/0 /dev/stdin; ln -sf /proc/self/fd/1 /dev/stdout; ln -sf /proc/self/fd/2 /dev/stderr
+exec /etc/init.d/rcS

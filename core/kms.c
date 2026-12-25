@@ -61,7 +61,7 @@ static int open_display(drmModeRes **res, drmModeConnector **con)
 static int init(int *w, int *h, int *hz)
 {
 	drmModeRes *res = NULL; drmModeConnector *c = NULL;
-	if (open_display(&res, &c)) { logf_("no monitor on any display device"); return -1; }
+	if (open_display(&res, &c)) { return -2; }
 	if (!drmIsMaster(fd) && drmSetMaster(fd)) { logf_("%s: another program has the display", node); return -1; }
 	if (drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1) || drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1)) { logf_("%s: no atomic commits", node); return -1; }
 	int mw = 0, mh = 0, mr = 0; drmModeModeInfo *m = NULL;

@@ -3,7 +3,10 @@
 # Copies them into the board's memory, starts lx-core on the real display and runs tests/launcher.py against it,
 # then tests/devlink.py over the network. HOST = the board's address, if it is not the end of the ssh command.
 set -eu
+# The image's own launcher and DevLink are held back meanwhile.
 SSH=$1; BIN=$2; APPS=$3; N=${4:-200}; R=$(cd "$(dirname "$0")/../.." && pwd); PY=${PYTHON:-python3}
+$SSH '[ ! -x /usr/bin/sbc-launch ] || { touch /run/sbc-launch.off; lx-ctl quit; kill $(pidof lx-devlink); sleep 1.5; }' > /dev/null 2>&1 || true
+trap "$SSH 'rm -f /run/sbc-launch.off'" EXIT
 $SSH 'mkdir -p /tmp/lx/bin /tmp/lx/apps; /tmp/lx/bin/lx-ctl quit 2>/dev/null; [ ! -f /tmp/lx/devlink.pid ] || kill $(cat /tmp/lx/devlink.pid) 2>/dev/null; sleep 0.5; dmesg -c > /dev/null' || true
 tar -C "$BIN" -cf - lx-core lx-run lx-ctl lx-devlink vpad | $SSH 'tar -C /tmp/lx/bin -xf -'
 tar -C "$APPS" -cf - . | $SSH 'tar -C /tmp/lx/apps -xf -'

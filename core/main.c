@@ -1,6 +1,8 @@
 /* lx-core: owns the display, starts apps, always gets the screen back.
  *   lx-core [--headless] [--no-cgroup] [--profile file] [--run lx-run] [--socket path] [--maps folder with gamepads.txt]
- *           [--crashes folder for crash reports]
+ *           [--crashes folder for crash reports] [--home-text file shown on the home picture]
+ *           [--log file, kept below 1 MB] [--ready file to make when the first picture is on the screen]
+ * Exit code 3: there is no monitor.
  * Commands come as one packet each on a local socket (lx-ctl): words separated by NUL. */
 #include "core.h"
 #include <fcntl.h>
@@ -62,6 +64,26 @@ static void reply(int fd, const char *fmt, ...)
 	if (n >= (int)sizeof b) n = sizeof b - 1;
 	send(fd, b, n, MSG_NOSIGNAL | MSG_DONTWAIT);
 }
+static const char *s_log, *s_ready;
+static void log_open(void)
+{
+	int fd = open(s_log, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+	if (fd >= 0) { dup2(fd, 2); close(fd); }
+}
+static void log_check(void)                                       /* it is in memory, and apps may say a lot */
+{
+	struct stat st; char old[300];
+	if (!s_log || fstat(2, &st) || st.st_size < 512 * 1024) return;
+	snprintf(old, sizeof old, "%s.old", s_log); rename(s_log, old); log_open();
+}
+void ctl_first_picture(void)
+{
+	if (!s_ready) return;
+	int fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);             /* the kernel log knows the time since power-on */
+	if (fd >= 0) { if (write(fd, "lx-core: first picture on the screen\n", 37) < 0) {} close(fd); }
+	if ((fd = open(s_ready, O_WRONLY | O_CREAT | O_CLOEXEC, 0644)) >= 0) close(fd);
+}
+
 static void tell(const char *fmt, const char *a, int n, const char *b)
 {
 	for (int i = 0; i < MAX_CLIENTS; i++) if (s_sub[i]) reply(s_client[i], fmt, n, a, b);
@@ -142,6 +164,8 @@ static void command(int fd, char *b, size_t n)
 	else if (!strcmp(a[0], "inputs")) { char s[600]; input_status(s, sizeof s); reply(fd, "O%s", s); }
 	else if (!strcmp(a[0], "log")) { for (int i = 0; i < MAX_CLIENTS; i++) if (s_client[i] == fd) s_sub[i] = true; reply(fd, "S"); }
 	else if (!strcmp(a[0], "crash")) { if (c > 1 && !strcmp(a[1], "clear")) *s_crash = 0; reply(fd, "O%s", s_crash); }
+	else if (!strcmp(a[0], "home")) { display_home_changed(); reply(fd, "O"); }
+	else if (!strcmp(a[0], "maps")) { input_reload(); reply(fd, "O"); }
 	else if (!strcmp(a[0], "info")) reply(fd, "Oboard %s width %d height %d hz %d", g_profile.board, g_disp_w, g_disp_h, g_disp_hz);
 	else if (!strcmp(a[0], "status")) {
 		char s[1200], u[100]; app_status(s, sizeof s); audio_status(u, sizeof u);
@@ -173,9 +197,13 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--run") && v) { run = v; i++; }
 		else if (!strcmp(argv[i], "--socket") && v) { sock = v; i++; }
 		else if (!strcmp(argv[i], "--maps") && v) { maps = v; i++; }
+		else if (!strcmp(argv[i], "--home-text") && v) { g_home_text = v; i++; }
+		else if (!strcmp(argv[i], "--log") && v) { s_log = v; i++; }
+		else if (!strcmp(argv[i], "--ready") && v) { s_ready = v; i++; }
 		else if (!strcmp(argv[i], "--crashes") && v) { s_crash_dir = v; i++; }
 		else { fprintf(stderr, "lx-core: unknown option %s\n", argv[i]); return 2; }
 	}
+	if (s_log) log_open();
 	setvbuf(stderr, NULL, _IOLBF, 0);
 	mallopt(M_MMAP_THRESHOLD, 1 << 20);                           /* a freed screenshot goes back to the system, always */
 	for (int i = 0; i < MAX_CLIENTS; i++) s_client[i] = -1;
@@ -191,7 +219,8 @@ int main(int argc, char **argv)
 #else
 	if (!headless) { logf_("built without a display: use --headless"); return 1; }
 #endif
-	if (display_init(be)) { logf_("no display (%s)", be->name); return 1; }
+	int d = display_init(be);
+	if (d) { logf_(d == -2 ? "no monitor (%s)" : "no display (%s)", be->name); return d == -2 ? 3 : 1; }
 	if (input_init(!headless, "/sd/config", maps, home)) { logf_("no input: %s", strerror(errno)); return 1; }
 	if (app_init(run, cg ? "/sys/fs/cgroup/sbc-apps" : NULL)) return 1;
 	if ((s_listen = listen_on(sock)) < 0) { logf_("%s: %s", sock, strerror(errno)); return 1; }
@@ -203,6 +232,7 @@ int main(int argc, char **argv)
 	logf_("ready: %s, board %s", be->name, g_profile.board);
 
 	while (!s_quit) {
+		log_check();
 		struct pollfd p[5 + 2 + MAX_CLIENTS + INPUT_MAX_FDS]; int n = 0;
 		n += display_pollfd(p + n);
 		p[n++] = (struct pollfd){ sfd, POLLIN, 0 }; p[n++] = (struct pollfd){ s_listen, POLLIN, 0 }; n += audio_pollfd(p + n);

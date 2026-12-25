@@ -30,7 +30,7 @@ typedef struct { int x, y, w, h; } rect_t;
 
 typedef struct {
 	const char *name;
-	int  (*init)(int *w, int *h, int *hz);
+	int  (*init)(int *w, int *h, int *hz);    /* 0, -1, or -2 = there is no monitor */
 	int  (*fd)(void);                    /* readable: call dispatch */
 	void (*dispatch)(void);              /* calls display_flipped() */
 	int  (*import)(fb_t *b, int fd);     /* b has size and format; does not take fd */
@@ -43,7 +43,10 @@ typedef struct {
 extern const backend_t backend_kms, backend_headless;
 
 extern int g_disp_w, g_disp_h, g_disp_hz;
-int   display_init(const backend_t *b);
+int   display_init(const backend_t *b);      /* 0, -1, or -2 = there is no monitor */
+extern const char *g_home_text;              /* file: its lines are shown on the home picture */
+void  display_home_changed(void);            /* that file has changed */
+void  ctl_first_picture(void);
 void  display_close(void);
 int   display_pollfd(struct pollfd *p);
 void  display_dispatch(void);
@@ -104,6 +107,7 @@ pid_t audio_recorded(void);                  /* after its fd: the child that wri
 
 /* -- input.c -- */
 enum { INPUT_MAX_FDS = 33 };
+void  input_reload(void);                    /* read the pad mappings again */
 int  input_init(bool devices, const char *own_maps, const char *shipped_maps, void (*home)(void));
 int  input_shm(void);                        /* for the app: cannot be written through it */
 int  input_pollfds(struct pollfd *p);        /* up to INPUT_MAX_FDS */

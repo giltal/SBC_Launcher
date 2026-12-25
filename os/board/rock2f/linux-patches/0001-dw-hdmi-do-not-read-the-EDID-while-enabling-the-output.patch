@@ -1,0 +1,28 @@
+drm/bridge: dw-hdmi: do not read the EDID while enabling the output
+
+handle_plugged_change() reads the EDID again to give CEC its address. It is
+also called right after the output was switched on. A Samsung TV (EDID SAM,
+MS306) does not answer on DDC at that moment, and the read tries 5 times for
+one second: 5 s of every start with a black screen.
+
+dw_hdmi_connector_get_modes() already gives CEC the address each time it reads
+the EDID, so the second read is not needed. Mainline does not have it either.
+
+--- a/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c	2026-12-25 11:53:03.135297014 +0200
++++ b/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c	2026-12-25 11:53:03.147296965 +0200
+@@ -364,15 +364,6 @@
+ {
+ 	if (hdmi->plugged_cb && hdmi->codec_dev)
+ 		hdmi->plugged_cb(hdmi->codec_dev, plugged);
+-	if (plugged && hdmi->ddc) {
+-               struct edid *edid = drm_get_edid(&hdmi->connector, hdmi->ddc);
+-               if (edid) {
+-                       if (hdmi->cec_notifier)
+-                               cec_notifier_set_phys_addr_from_edid(
+-                                       hdmi->cec_notifier, edid);
+-                       kfree(edid);
+-               }
+-       }
+ }
+ 
+ int dw_hdmi_set_plugged_cb(struct dw_hdmi *hdmi, hdmi_codec_plugged_cb fn,

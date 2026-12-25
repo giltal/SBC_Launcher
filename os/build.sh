@@ -25,5 +25,7 @@ if ! cmp -s "$O/combined_defconfig" "$O/.applied_defconfig" || [ ! -f "$O/.confi
 	[ $bad = 0 ] || exit 1
 	cp "$O/combined_defconfig" "$O/.applied_defconfig"
 fi
+# The launcher comes from this repository: always as it is now
+[ $# -gt 0 ] || $B sbc-launcher-dirclean
 # Five packages at a time, eight jobs each (BR2_JLEVEL): about 6 GB of memory
 exec $B -j5 "$@"

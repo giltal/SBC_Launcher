@@ -2,6 +2,7 @@
  * run <file> [args]: prints the app's log, then "END ..."; exit status 0 if the app ran at all.
  * stop [grace ms], freeze, thaw, shot <file.png>, record <file.wav> <seconds>, volume <percent>, status, quit
  * log: what every app says from now on; crash [clear]: how the last one crashed; info: board and screen
+ * home: the file with the text of the home picture has changed; maps: read the pad mappings again
  * inputs: what is connected; input ...: see input_inject() */
 #include "lx_proto.h"
 #include <limits.h>
@@ -12,7 +13,7 @@ int main(int c, char **v)
 {
 	const char *s = "/run/lx-core.sock"; int i = 1; char b[8192]; size_t n = 0;
 	if (c > 2 && !strcmp(v[1], "-s")) { s = v[2]; i = 3; }
-	if (i >= c) { fprintf(stderr, "usage: lx-ctl [-s socket] run|stop|freeze|thaw|shot|record|volume|status|info|log|crash|inputs|input|quit [words]\n"); return 2; }
+	if (i >= c) { fprintf(stderr, "usage: lx-ctl [-s socket] run|stop|freeze|thaw|shot|record|volume|status|info|log|crash|home|maps|inputs|input|quit [words]\n"); return 2; }
 	struct sockaddr_un a = { .sun_family = AF_UNIX }; snprintf(a.sun_path, sizeof a.sun_path, "%s", s);
 	int fd = socket(AF_UNIX, SOCK_SEQPACKET, 0), run = !strcmp(v[i], "run"), log = !strcmp(v[i], "log");
 	if (fd < 0 || connect(fd, (void *)&a, sizeof a)) { perror(s); return 2; }

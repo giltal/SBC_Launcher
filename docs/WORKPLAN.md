@@ -42,6 +42,7 @@ Everything a P4 app needs except 3D. Works even if the GPU spike fails.
 - [x] SDK target, `papp_check.py`, `strlcpy` and friends (41 of the 57 P4 apps build unchanged: `docs/APPS.md`)
 - [x] DevLink and `papp_dev.py`
 - [ ] Image: lx-core starts first, `lx-devlink` after it; `/sd` is mounted so that apps (user 65534) can write to it
+      (built, and passes in the emulator on 2026-12-25; not on the board yet)
 
 ### Gate
 

@@ -1,0 +1,12 @@
+config BR2_PACKAGE_SBC_LAUNCHER
+	bool "sbc-launcher"
+	select BR2_PACKAGE_LIBDRM
+	select BR2_PACKAGE_ALSA_LIB
+	help
+	  lx-core, lx-run, lx-ctl and lx-devlink, from this repository.
+
+config BR2_PACKAGE_SBC_LAUNCHER_BOARD
+	string "board profile"
+	depends on BR2_PACKAGE_SBC_LAUNCHER
+	help
+	  Name of the file in boards/, without .toml

@@ -3,7 +3,8 @@
 
     boot-qemu.py <qemu-system-aarch64> <Image for QEMU> <sdcard.img> [host tools dir]
 
-Not a test of the board: other kernel options, no U-Boot, no GPU, no HDMI, no Wi-Fi."""
+First start: a new 8 GB card and an emulated screen. Second: the same card flashed again, no screen.
+Not a test of the board: other kernel options, no U-Boot, no GPU, another display driver, no Wi-Fi."""
 import os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
 qemu, kernel, card = sys.argv[1:4]
@@ -12,32 +13,53 @@ env = dict(os.environ, PATH=tools + ":" + os.environ["PATH"], MTOOLS_SKIP_CHECK=
 tmp = tempfile.mkdtemp()
 img = os.path.join(tmp, "card.img")
 shutil.copyfile(card, img)
-size = 1 << (os.path.getsize(img) - 1).bit_length()          # QEMU wants a power of two
-os.truncate(img, size)
+os.truncate(img, 8 << 30)                                    # QEMU wants a power of two; the file is mostly holes
 
 # What a user would put on the boot partition (Windows line ends on purpose)
 ident = os.path.join(tmp, "id")                              # a throwaway key pair
 subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", ident], check=True)
 key = os.path.join(tmp, "authorized_keys")
 open(key, "wb").write(open(ident + ".pub", "rb").read().strip() + b"\r\n")
-subprocess.run(["mcopy", "-i", img + "@@16M", key, "::authorized_keys"], check=True, env=env)
+def add_key(): subprocess.run(["mcopy", "-i", img + "@@16M", key, "::authorized_keys"], check=True, env=env)
+add_key()
 
 with socket.socket() as s:                                    # a free port, led to the board's SSH
     s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
 
 # virtualization=on: QEMU then answers the firmware calls of the Rockchip drivers with "not supported"
-q = subprocess.Popen(
+def start(*screen):
+  global q, out
+  out = bytearray()
+  q = subprocess.Popen(
     [qemu, "-M", "virt,virtualization=on", "-cpu", "cortex-a53", "-smp", "4", "-m", "1024", "-nographic", "-monitor", f"unix:{tmp}/mon,server,nowait", "-serial", "stdio", "-no-reboot",
      "-kernel", kernel, "-append",
      "root=/dev/mmcblk0p2 rootfstype=squashfs ro rootwait console=ttyAMA0 loglevel=6 cgroup_enable=memory",
      "-device", "sdhci-pci", "-device", "sd-card,drive=sd", "-drive", f"if=none,id=sd,format=raw,file={img}",
-     "-device", "qemu-xhci", "-netdev", f"user,id=net,hostfwd=tcp:127.0.0.1:{port}-:22"],
+     "-device", "qemu-xhci", "-netdev", f"user,id=net,hostfwd=tcp:127.0.0.1:{port}-:22", *screen],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-out = bytearray()
-def pump():
+  def pump(q, out):
     while (b := q.stdout.read1(4096)):
         out.extend(b)
-threading.Thread(target=pump, daemon=True).start()
+  threading.Thread(target=pump, args=(q, out), daemon=True).start()
+def monitor(cmd):
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(f"{tmp}/mon"); time.sleep(0.5); s.sendall(cmd.encode() + b"\n"); time.sleep(1)
+def screen():                                                 # what the emulated screen shows: size, pixels
+    monitor(f"screendump {tmp}/s.ppm")
+    d = open(f"{tmp}/s.ppm", "rb").read(); m = re.match(rb"P6\s+(\d+) (\d+)\s+255\s", d)
+    return int(m[1]), int(m[2]), d[m.end():]
+def colours(p): return {p[i:i + 3] for i in range(0, len(p), 3)}
+def off():
+    q.stdin.write(b"poweroff\n"); q.stdin.flush()
+    try: q.wait(30)
+    except subprocess.TimeoutExpired: pass
+    return q.poll() is not None
+def until(cmd, pattern, secs):
+    end = time.time() + secs
+    while True:
+        r = sh(cmd)
+        if re.search(pattern, r) or time.time() > end: return r
+        time.sleep(0.5)
 
 def wait(pattern, secs, start=0):
     end = time.time() + secs
@@ -53,9 +75,9 @@ def sh(cmd, secs=30):
     global n
     n += 1
     at = len(out)
-    q.stdin.write(f"{cmd}; echo E''ND{n}\n".encode()); q.stdin.flush()
-    m = wait(rf"(?s)(.*)END{n}", secs, at)
-    return m.group(1) if m else "(no answer)"
+    q.stdin.write(f"echo S''TART{n}; {cmd}; echo E''ND{n}\n".encode()); q.stdin.flush()
+    m = wait(rf"(?s)START{n}\r?\n(.*)END{n}", secs, at)          # not the command itself, which the console repeats
+    return m.group(1).replace("\r", "") if m else "(no answer)"
 
 bad = 0
 def check(name, good, text=""):
@@ -66,13 +88,31 @@ def check(name, good, text=""):
         print("  | " + text.strip()[-1500:].replace("\n", "\n  | "))
 
 try:
+    start("-device", "virtio-gpu-pci,xres=1920,yres=1080")
     up = wait(r"sbc-launcher login:", 120)
     check("reaches a login", bool(up), out.decode(errors="replace"))
     if up:
         q.stdin.write(b"root\n"); q.stdin.flush()
         check("root logs in on the console", bool(wait(r"# ", 15, up.end())), out[-500:].decode(errors="replace"))
-        r = sh("mount");                     check("boot, data and read-only root are mounted",
+        r = until("mount", "on /data", 20);  check("boot, data and read-only root are mounted",
             all(re.search(p, r) for p in (r"on / type squashfs \(ro", r"p1 on /boot type vfat \(ro", r"p3 on /data type ext4 \(rw")), r)
+        r = until("cat /run/sd.log; mount", r"/sd is ready", 60)
+        check("a new card gets /sd: exFAT, the rest of the card", "making exFAT" in r and re.search(r"p4 on /sd type exfat \(rw", r), r)
+        r = sh("sfdisk -l /dev/mmcblk0; cat /sys/block/mmcblk0/mmcblk0p4/start /sys/block/mmcblk0/mmcblk0p4/size; df -m /sd")
+        check("the partition table is sound and full", "4194304" in r and re.search(r"\n125[78]\d{4}\n", r) and "corrupt" not in r and "mismatch" not in r, r)
+        r = sh("ls -ld /sd/apps /sd/saves; su -s /bin/sh nobody -c 'id -u; echo kept > /sd/saves/a.txt && mkdir /sd/saves/d && echo written'; cat /sd/saves/a.txt")
+        check("apps (user 65534) can write to /sd", "65534" in r and "written" in r and "kept" in r, r)
+        r = sh("dmesg | grep -e 'first picture' -e 'Run /sbin/init'; cat /run/lx-core.log; lx-ctl status")
+        check("the launcher shows its picture", "first picture on the screen" in r and "app" in r, r)
+        w, h, p = screen(); mid = p[((h // 2 - h // 24) * w + w // 4) * 3:][:w // 2 * 3]
+        check("the picture is on the screen", (w, h) == (1920, 1080) and bytes.fromhex("2f80ed") in colours(mid) and bytes.fromhex("eb5757") in colours(mid), f"{w}x{h} {len(colours(p))} colours")
+        r = sh("ps | grep -v grep | grep -e getty -e 'lx-'"); check("no login or cursor on the launcher's screen", "tty1" not in r and "lx-core" in r and "lx-devlink" in r, r)
+        r = sh("P=$(pidof lx-core); kill -9 $P; sleep 3; N=$(pidof lx-core); echo was $P now $N; [ -n \"$N\" ] && [ $P != $N ] && echo restarted; lx-ctl status")
+        check("the launcher comes back if it dies", "restarted" in r, r)
+        r = sh("touch /run/sbc-launch.off; lx-ctl quit; sleep 2; pidof lx-core || echo gone; rm /run/sbc-launch.off; sleep 3; pidof lx-core && echo back")
+        check("sbc-launch.off holds it back", "gone" in r and "back" in r, r)
+        r = sh("cat /data/devlink/pin; ls -l /data/devlink/pin; cat /run/home.txt; cat /run/devlink.log")
+        check("DevLink has a PIN, and the home picture shows it", re.search(r"DevLink PIN \d{6}", r) and "-rw-------" in r, r)
         r = sh("cat /data/ssh/authorized_keys | od -c | tail -n 3; ls -ld /data/ssh /data/ssh/authorized_keys")
         check("SSH key is installed without \\r", "\\r" not in r and "-rw-------" in r and "drwx------" in r, r)
         r = sh("ps | grep -v grep");         check("dropbear runs", "dropbear" in r, r)
@@ -81,10 +121,12 @@ try:
         r = sh("ip addr; cat /run/udhcpd-usb.conf; ls -l /dev/ttyGS0; ps | grep udhcpd")
         check("USB gadget: network address, DHCP and console", "10.55.0.1/24" in r and "ttyGS0" in r and "No such" not in r and "udhcpd /run" in r, r)
         # Plugged in only now, after the start-up scripts have run
-        with socket.socket(socket.AF_UNIX) as s:
-            s.connect(f"{tmp}/mon"); time.sleep(0.5); s.sendall(b"device_add usb-net,netdev=net,id=nic\n"); time.sleep(1)
+        _, _, before = screen()
+        monitor("device_add usb-net,netdev=net,id=nic")
         check("USB Ethernet: address after plugging in, and shown", bool(wait(r"sbc: \w+ has address 10\.0\.2\.15", 30)),
               sh("ip addr; dmesg | tail -n 20; ps | grep -e udhcpc -e sbc-"))
+        r = until("cat /run/home.txt", r"10\.0\.2\.15", 10); time.sleep(0.5)
+        check("the address is on the home picture", "10.0.2.15" in r and screen()[2] != before, r)
         def ssh(*opt):
             return subprocess.run(["ssh", "-F", "none", "-p", str(port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                 "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "IdentitiesOnly=yes", *opt, "root@127.0.0.1", "hostname"],
@@ -97,10 +139,20 @@ try:
         check("control groups v2: memory, freeze, kill", all(w in r for w in ("memory", "cgroup.freeze", "cgroup.kill")), r)
         r = sh("sleep 27; ls /data/log; grep -c . /data/log/boot-1.txt; grep userspace /data/log/boot-1.txt", 60)
         check("boot log is kept", "boot-1.txt" in r and "userspace ready" in r, r)
-        q.stdin.write(b"poweroff\n"); q.stdin.flush()
-        try: q.wait(30)
-        except subprocess.TimeoutExpired: pass
-        check("powers off cleanly", q.poll() is not None, out[-800:].decode(errors="replace"))
+        check("powers off cleanly", off(), out[-800:].decode(errors="replace"))
+        first = bytes(out)
+        with open(card, "rb") as s, open(img, "r+b") as d: shutil.copyfileobj(s, d, 1 << 20)
+        add_key(); start(); up = wait(r"sbc-launcher login:", 120)
+        check("flashed again, without a screen: reaches a login", bool(up), out.decode(errors="replace"))
+        q.stdin.write(b"root\n"); q.stdin.flush(); wait(r"# ", 15, up.end() if up else 0)
+        r = until("cat /run/sd.log; cat /sd/saves/a.txt; mount", r"/sd is ready", 60)
+        check("flashed again: the files on /sd are kept", "keeping the files" in r and "kept\n" in r and "making" not in r, r)
+        r = sh("sleep 5; ps | grep -v grep | grep -e devlink -e dropbear -e sbc-launch; grep -c 'no monitor' /run/lx-core.log; cat /run/lx-core.log; cat /proc/uptime")
+        check("without a screen: DevLink and SSH run, the launcher keeps looking", "lx-devlink" in r and "dropbear" in r and "no monitor" in r and "tty1" not in r, r)
+        r = until("lx-ctl quit; pidof sbc-services || echo services done", "services done", 40)
+        check("the start-up scripts end", "services done" in r, r)
+        check("powers off cleanly again", off(), out[-800:].decode(errors="replace"))
+        out[:0] = first + b"\n==== second start ====\n"
 finally:
     if q.poll() is None: q.kill()
     open("qemu-boot.log", "wb").write(out)

@@ -337,6 +337,10 @@ int input_init(bool devices, const char *own, const char *shipped, void (*home)(
 	if (d) closedir(d);
 	return 0;
 }
+void input_reload(void)                      /* the card came after the pads */
+{
+	for (int i = 0; i < MAX_DEVS; i++) if (s_dev[i] && s_dev[i]->kinds & PAD) { load_map(s_dev[i]); if (s_dev[i]->pad->map.kind >= 0) s_dev[i]->pad->kind = s_dev[i]->pad->map.kind; }
+}
 int input_shm(void) { return s_shm_ro; }
 int input_pollfds(struct pollfd *p)
 {

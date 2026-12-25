@@ -1,0 +1,11 @@
+#!/bin/sh
+# Writes how to reach this board on the home picture (dev image)
+ip=$(ip -4 -o addr show scope global | awk '$2 !~ /^usb/ { sub("/.*", "", $4); printf "%s%s", s, $4; s = "  or  " }')
+pin=$(cat /data/devlink/pin 2>/dev/null)
+{
+	echo "SBC Launcher"
+	if [ -n "$ip" ]; then echo "$ip"; else echo "no network yet"; fi
+	[ -z "$pin" ] || echo "DevLink PIN $pin"
+} > /run/home.new
+mv /run/home.new /run/home.txt
+/usr/sbin/lx-ctl home > /dev/null

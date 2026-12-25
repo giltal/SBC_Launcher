@@ -42,7 +42,7 @@ def shot(name, then=None):      # then: what to do at once, before the picture i
 def near(c, want): return all(abs(p - q) <= 8 for p, q in zip(c, want))
 
 if a.headless:
-    core = subprocess.Popen((['unshare', '-rm', 'sh', os.path.dirname(os.path.abspath(__file__)) + '/with-sd.sh', a.sd] if a.sd else []) + [a.bin + '/lx-core', '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', sock, '--maps', os.path.dirname(os.path.abspath(__file__)) + '/../core', '--profile', os.path.dirname(os.path.abspath(__file__)) + '/../boards/rock2f.toml'], stderr=open(tmp + '/core.log', 'w'))
+    core = subprocess.Popen((['unshare', '-rm', 'sh', os.path.dirname(os.path.abspath(__file__)) + '/with-sd.sh', a.sd] if a.sd else []) + [a.bin + '/lx-core', '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', sock, '--maps', os.path.dirname(os.path.abspath(__file__)) + '/../core', '--profile', os.path.dirname(os.path.abspath(__file__)) + '/../boards/rock2f.toml', '--home-text', tmp + '/home.txt', '--log', tmp + '/core.log', '--ready', tmp + '/ready'], stderr=open(tmp + '/core.log', 'w'))
     for _ in range(100):
         if os.path.exists(sock): break
         time.sleep(0.02)
@@ -68,6 +68,12 @@ try:
             o, e = run(A + '/' + f); check(f'{f} is refused by name', e.get('code') in (124, 125, 126) and e['why'] and why in e['why'], o)
 
     if part('screen'):
+        if a.headless:
+            check('the first picture is announced', os.path.exists(tmp + '/ready'))
+            before = shot('home-0'); open(tmp + '/home.txt', 'w').write('SBC Launcher\n192.0.2.7\nDevLink PIN 123456\n' + 'x' * 300 + '\n'); o = ctl('home'); time.sleep(0.1); s = shot('home-1')
+            white = lambda g: sum(g(x, y) == (255, 255, 255) for y in range(720, 780, 2) for x in range(700, 1220, 2))
+            check('the home picture shows the text given to it', before and s and white(before[2]) == 0 and white(s[2]) > 300, (o, s and white(s[2])))
+            o = ctl('maps'); check('pad mappings can be read again', status().get('app') and 'nknown' not in o, o)
         for w, h, mode, box, corner in ((320, 240, 'fit', (240, 0, 1440, 1080), 4.5), (320, 240, 'integer', (320, 60, 1280, 960), 4), (320, 240, 'stretch', (0, 0, 1920, 1080), 6),
                                         (320, 240, 'none', (800, 420, 320, 240), 1), (160, 102, 'fit', (113, 0, 1694, 1080), 10.59)):
             p = ctl('run', A + '/gfx_demo.papp', w, h, mode, 3, background=True); time.sleep(1.2)

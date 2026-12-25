@@ -1,0 +1,4 @@
+#!/bin/sh
+# In the background: a new card is prepared here, which takes a moment
+[ "$1" = start ] || exit 0
+/usr/bin/sbc-sd > /run/sd.log 2>&1 &

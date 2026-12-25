@@ -2,7 +2,7 @@
 # Runs before the root file system is packed. $1 = target directory.
 set -eu
 T=$1
-mkdir -p "$T/boot" "$T/data"
+mkdir -p "$T/boot" "$T/data" "$T/sd" "$T/usb"
 [ -d "$T/etc/dropbear" ] && [ ! -L "$T/etc/dropbear" ] && rmdir "$T/etc/dropbear"
 ln -sfn /data/dropbear "$T/etc/dropbear"
 ln -sfn /data/ssh "$T/root/.ssh"

@@ -2,14 +2,10 @@
 ::sysinit:/bin/mkdir -p /dev/pts /dev/shm
 ::sysinit:/bin/mount -a
 ::sysinit:/bin/mount -t cgroup2 none /sys/fs/cgroup
-::sysinit:/bin/mkdir -p /run/lock/subsys
-null::sysinit:/bin/ln -sf /proc/self/fd /dev/fd
-null::sysinit:/bin/ln -sf /proc/self/fd/0 /dev/stdin
-null::sysinit:/bin/ln -sf /proc/self/fd/1 /dev/stdout
-null::sysinit:/bin/ln -sf /proc/self/fd/2 /dev/stderr
 ::sysinit:/bin/hostname -F /etc/hostname
-::sysinit:/etc/init.d/rcS
-tty1::respawn:/sbin/getty 38400 tty1 linux
+# The launcher is the first thing to run. Everything else waits until its first picture is on the screen.
+::once:/usr/bin/sbc-services
+null::respawn:/usr/bin/sbc-launch
 # The last console= of the kernel command line: the serial header (ttyFIQ0)
 console::respawn:/sbin/getty -L 0 console vt100
 ttyGS0::respawn:/usr/bin/sbc-usb-getty

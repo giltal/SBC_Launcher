@@ -4,6 +4,7 @@
 #include "core.h"
 #include <stdlib.h>
 #include <sys/mman.h>
+#include "papp/fonts/ui_fonts.h"
 
 #define FOURCC(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
 enum { XR24 = FOURCC('X','R','2','4'), RG16 = FOURCC('R','G','1','6') };
@@ -37,6 +38,28 @@ rect_t scale_rect(int w, int h, int scale, int max_up)
 	return (rect_t){ (W - rw) / 2, (H - rh) / 2, rw, rh };
 }
 
+const char *g_home_text;
+static void queue(fb_t *b, rect_t to, int fence);
+static void draw_text(const cf_font_t *f, const char *s, int y0, uint32_t col)      /* one line, in the middle */
+{
+	int w = 0, x0;
+	for (const char *c = s; *c; c++) if (*c >= 32 && *c - 32 < f->n) w += f->g[*c - 32].adv;
+	x0 = ((int)home.w - w) / 2;
+	for (const char *c = s; *c; c++) {
+		if (*c < 32 || *c - 32 >= f->n) continue;
+		const cf_glyph_t *g = &f->g[*c - 32];
+		for (int y = 0; y < g->h; y++) for (int x = 0; x < g->w; x++) {
+			int X = x0 + g->x + x, Y = y0 + g->y + y; uint32_t a = f->px[g->off + y * ((g->w + 1) / 2) + x / 2];
+			a = x & 1 ? a & 15 : a >> 4;
+			if (!a || X < 0 || Y < 0 || X >= (int)home.w || Y >= (int)home.h) continue;
+			uint32_t *p = (uint32_t *)(home.map + (size_t)Y * home.stride) + X, o = 0;
+			for (int k = 0; k < 24; k += 8) o |= (((*p >> k & 255) * (15 - a) + (col >> k & 255) * a) / 15) << k;
+			*p = o;
+		}
+		x0 += g->adv;
+	}
+}
+
 static void draw_home(void)          /* Phase 3 brings the real one */
 {
 	for (uint32_t y = 0; y < home.h; y++) {
@@ -50,12 +73,21 @@ static void draw_home(void)          /* Phase 3 brings the real one */
 			uint32_t *p = (uint32_t *)(home.map + (y0 + y) * home.stride);
 			for (uint32_t x = s / 8; x < s * 7 / 8; x++) p[x0 + i * s + x] = col[i];
 		}
+	FILE *f = g_home_text ? fopen(g_home_text, "re") : NULL; char l[100];
+	for (int i = 0; f && i < 6 && fgets(l, sizeof l, f); i++) { l[strcspn(l, "\n")] = 0; draw_text(i ? &F_MED : &F_LARGE, l, home.h * 2 / 3 + (i ? 30 + i * 44 : 0), i ? 0xA0AEC0 : 0xFFFFFF); }
+	if (f) fclose(f);
+}
+void display_home_changed(void)
+{
+	draw_home();
+	if (!waiting && !pend.b && cur.b == &home) queue(&home, (rect_t){ 0, 0, home.w, home.h }, -1);      /* some displays only look at a buffer when told */
 }
 
 int display_init(const backend_t *b)
 {
 	be = b;
-	if (be->init(&g_disp_w, &g_disp_h, &g_disp_hz)) return -1;
+	int r = be->init(&g_disp_w, &g_disp_h, &g_disp_hz);
+	if (r) return r;
 	home = (fb_t){ .w = g_disp_w, .h = g_disp_h, .format = XR24 };
 	if (be->alloc(&home)) return -1;
 	draw_home();
@@ -93,7 +125,8 @@ static void kick(void)
 
 void display_flipped(int64_t t)
 {
-	fb_t *old = cur.b;
+	fb_t *old = cur.b; static bool any;
+	if (!any) { any = true; ctl_first_picture(); }
 	cur = pend; pend = (show_t){0};
 	if (cur.b) cur.b->shown_us = t;
 	if (cur.b && cur.b->from_app) { g_frames++; if (t > cur.asked_us) g_present_us += t - cur.asked_us; }

@@ -33,6 +33,11 @@
 | 2026-12-25 | DevLink is a program of its own, `lx-devlink`, and speaks the P4's protocol | lx-core stays small and never waits for a network; it is asked over the same socket as `lx-ctl` uses. Screenshots are a new format (2, PNG), so the P4's own tool cannot show them |
 | 2026-12-25 | DevLink reaches files below `/sd` and `/usb` only, never through a link | It runs as root, and apps can write to `/sd` |
 | 2026-12-25 | Our `papp.h` differs from the P4's in one place: `PAPP_MANIFEST` has C linkage in C++ | Without it a C++ app has no visible manifest. The P4 could take the same change |
+| 2026-12-25 | The board makes the `/sd` partition itself, on its first start, from 2 GiB to the end of the card | The image stays small and fits every card. An exFAT already in that place is kept, so flashing a new image does not erase apps and saves. 2 GiB leaves room for the second system slot |
+| 2026-12-25 | Everybody may write to all of `/sd` | exFAT has no owners. Apps already trust each other's folders on the P4 |
+| 2026-12-25 | Start-up scripts wait for lx-core's first picture, at most 5 s | Nothing may delay it. Without a TV the board must still be reachable |
+| 2026-12-25 | lx-core that fails five times at once is replaced by a login on HDMI | A way in without a network |
+| 2026-12-25 | First kernel patch: the HDMI driver no longer reads the TV's data again while it switches the output on | The owner's TV does not answer then: 5 s of black screen. Mainline does not have that read |
 
 ## Proposed changes to interfaces shared with the P4
 

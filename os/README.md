@@ -20,10 +20,17 @@ or Wi-Fi, so only the board tests those.
 | raw, sector 64 and 16384 | Rockchip memory set-up + SPL; U-Boot + secure firmware |
 | 1 `boot`, FAT | Kernel, device tree, boot script, and settings a PC can edit: see `board/rock2f/README.txt` |
 | 2 `system_a`, squashfs | The system, read-only |
-| 3 `data`, ext4 | SSH keys, boot logs |
+| 3 `data`, ext4 | SSH keys, DevLink's PIN, boot logs |
+| 4 `sd`, exFAT, from 2 GiB to the end of the card | `/sd`: apps, ROMs, saves. Not in the image: the board makes it on its first start, and finds it again after the card was flashed again |
+
+Order of the start: `/etc/inittab` mounts the basics and starts `sbc-launch`, which keeps lx-core running. `sbc-services`
+runs the scripts in `/etc/init.d` only when lx-core's first picture is on the screen, or after 5 s without one.
+`S15sd` prepares and mounts `/sd` in the background; `S60devlink` starts lx-devlink. The picture shows the address and
+the PIN. Logs: `/run/lx-core.log`, `/run/sd.log`, `/run/devlink.log`, all kept in `/data/log`.
+`lx-core: first picture on the screen` in `dmesg` tells the boot time.
 
 Ways in: a USB Ethernet adapter in a USB-A port, also plugged in later (the address appears on HDMI);
-HDMI with a USB keyboard (root, no password); a USB-C cable to a PC (serial port, and SSH to 10.55.0.1);
+HDMI with a USB keyboard after `extraargs=sbc.shell` in `sbc.env` (root, no password); a USB-C cable to a PC (serial port, and SSH to 10.55.0.1);
 Wi-Fi; the serial header at 1,500,000 baud. SSH takes keys only, from `authorized_keys` on partition 1.
 It also has gdbserver, strace, modetest, kmscube, glmark2 and evtest. Boot logs are kept in `/data/log`.
 
@@ -32,6 +39,8 @@ It also has gdbserver, strace, modetest, kmscube, glmark2 and evtest. Boot logs 
 - `configs/rock2f_defconfig` + `configs/rock2f_dev.fragment`: the Buildroot options. `build.sh` stops if one is dropped.
 - `board/rock2f/linux.config`: Armbian's `linux-rk35xx-vendor.config`, unmodified. Our changes are in `linux.fragment`.
 - `package/uboot-rock2f`: Radxa's U-Boot with the firmware versions Armbian uses for this board.
+- `package/sbc-launcher`: the programs of this repository; `build.sh dev` always builds them again.
+- `board/rock2f/linux-patches`: our changes to the kernel.
 - `package/aic8800-usb`: Wi-Fi and Bluetooth driver from Radxa.
 
 ## When a board does not start
@@ -45,5 +54,5 @@ board yet. To go back, copy `output/dev/images/boot.scr` to partition 1.
 
 ## Later
 
-Release image, second system slot and `/sd` partition (Phase 5), mainline U-Boot, LZ4 kernel, kernel trim: about
+Release image and second system slot (Phase 5), mainline U-Boot, LZ4 kernel, kernel trim: about
 1,900 modules are still built.

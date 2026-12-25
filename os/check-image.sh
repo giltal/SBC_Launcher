@@ -51,12 +51,16 @@ done
 t "module index" test -s "$R/lib/modules/$KV/modules.dep"
 t "Wi-Fi firmware" test -d "$R/lib/firmware/aic8800_fw/USB/aic8800D80"
 for f in usr/bin/modetest usr/bin/glmark2-es2-drm usr/bin/gdbserver usr/bin/strace usr/bin/evtest \
-	usr/sbin/dropbear usr/sbin/wpa_supplicant usr/sbin/udhcpd usr/bin/sbc-wifi; do
+	usr/sbin/lx-core usr/sbin/lx-ctl usr/sbin/lx-devlink usr/libexec/lx-run usr/share/lx/board.toml usr/share/lx/gamepads.txt \
+	usr/sbin/mkfs.exfat usr/sbin/fsck.exfat usr/sbin/dropbear usr/sbin/wpa_supplicant usr/sbin/udhcpd usr/bin/sbc-wifi; do
 	t "program $f" test -e "$R/$f" -o -L "$R/$f"
 done
 # kmsro joins a GPU without a display (lima) to a display without a GPU (rockchip-drm)
 for d in lima kmsro; do t "Mesa driver $d" sh -c "strings -a '$R'/usr/lib/libgallium*.so | grep -qx $d"; done
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.script.d/*; do t "script ${f##*/}" sh -n "$f"; done
+for f in partx sfdisk blkid; do t "program $f of util-linux" sh -c "ls '$R'/sbin/$f '$R'/usr/sbin/$f '$R'/bin/$f '$R'/usr/bin/$f 2>/dev/null | while read -r p; do [ -L \$p ] || echo \$p; done | grep -q ."; done
+t "lx-core can use a real display and sound" sh -c "strings -a '$R/usr/sbin/lx-core' | grep -q libdrm.so && strings -a '$R/usr/sbin/lx-core' | grep -q libasound.so"
+t "kernel does not wait for the TV after switching it on" sh -c "! sed -n '/^static void handle_plugged_change/,/^}/p' '$I'/../build/linux-[!h]*/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c | grep -q drm_get_edid"
 t "SSH refuses empty passwords" sh -c "! grep -rq -- '-B' '$R/etc/default/dropbear' '$R/etc/init.d/S50dropbear'"
 echo "image: $(($(stat -c %s "$IMG") / 1048576)) MB, kernel $KV, system $(($(stat -c %s "$I/rootfs.squashfs") / 1048576)) MB"
 exit $bad
