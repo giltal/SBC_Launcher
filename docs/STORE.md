@@ -1,6 +1,7 @@
 # The Store
 
-Built 2026-12-26. **Nothing is published, and the Store in the image says "not open yet" until the owner has made a key.**
+Built 2026-12-26. The owner made the key and the spare on 2026-12-26; their public halves are in `store/store.conf`.
+**Nothing is published yet**: until then the Store says that it does not have the file.
 
 ## Where things are
 
@@ -79,7 +80,7 @@ Once, on your own PC (needs Python and its package `cryptography`):
     python sdk/tools/store.py key store-key.pem
     python sdk/tools/store.py key store-key-spare.pem
 
-Each asks for a password and prints a line `key ...`: both go into `store/store.conf`, then into a new image. Keep the key files and passwords away from this
+Each asks for a password and prints a line `key ...` (also in `<file>.pub`): both go into `store/store.conf`, then into a new image. Keep the key files and passwords away from this
 repository, with a copy that is not on the PC. The spare never needs to be there: if the first key is lost or stolen, the spare signs, and the next image drops the
 first. Without a spare, no board could install anything until it has a new image.
 

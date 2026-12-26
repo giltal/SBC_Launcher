@@ -25,6 +25,7 @@ def make(*files, key=keyfile, word='test only', at=0, edit=None, previous=None):
     store.sign(out, key, word); root = out; return out
 
 # -- the tool --
+check('the public half is beside the key', open(keyfile + '.pub').read() == f'key {public}\n' and b'ENCRYPTED' in open(keyfile, 'rb').read())
 def refuses(what, f, *w, **k):
     try: f(*w, **k)
     except store.StoreError as e: check('store.py refuses: ' + what, True); return str(e)
@@ -69,7 +70,8 @@ def bad(name, text): again(); check(name, says(text) and 'Hello' not in screen()
 have = lambda: re.search(rb'MANF.{68}([0-9.]+)', open(sd + '/apps/hello/hello.papp', 'rb').read(), re.S).group(1).decode()
 helper = lambda: subprocess.run(['pgrep', '-P', str(uikit.core.pid), 'lx-store'], stdout=subprocess.PIPE).stdout
 try:
-    start(); go('Store'); pad('A'); check('without a key: not open yet', where() == 'store' and says('not open yet')); check('and nothing was asked for', not asked, asked)
+    check('the image has a key and a spare, not the same', len(set(re.findall('^key [A-Za-z0-9+/]{43}=$', open(here + '/../store/store.conf').read(), re.M))) == 2)
+    conf(''); start(); go('Store'); pad('A'); check('without a key: not open yet', where() == 'store' and says('not open yet')); check('and nothing was asked for', not asked, asked)
     conf('key ' + public); how['.lxs'] = 404; bad('no list there', 'error 404'); how['.lxs'] = 'login'; bad('a page to sign in, in place of the list', 'not the Store'); how['.lxs'] = 'cut'; bad('the list comes half', 'was lost'); how['.lxs'] = 'bent'; bad('one bit of the list is different', 'not signed'); how.clear()
     good = root; make(hello, key=tmp + '/other.pem', word='x'); bad('a list signed by somebody else', 'not signed'); root = good
     conf('key ' + other + '\nkey ' + public); again(); check('the second key of the board is right too', says('Hello') and says('4 apps for this board')); shot('store')

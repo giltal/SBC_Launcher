@@ -3,3 +3,5 @@ os/output*/
 os/dl/
 *.o
 *.papp
+*.pem
+*.pem.pub

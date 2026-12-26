@@ -58,6 +58,7 @@ done
 # kmsro joins a GPU without a display (lima) to a display without a GPU (rockchip-drm)
 for d in lima kmsro; do t "Mesa driver $d" sh -c "strings -a '$R'/usr/lib/libgallium*.so | grep -qx $d"; done
 t "the Store trusts certificates, and asks over TLS" sh -c "[ \$(grep -c BEGIN '$R/etc/ssl/certs/ca-certificates.crt') -gt 50 ] && grep -q '^url https://' '$R/usr/share/lx/store.conf' && strings -a '$R'/usr/lib/libcurl.so.4 | grep -q /etc/ssl/certs"
+t "the Store knows two keys" sh -c "[ \$(grep -cE '^key [A-Za-z0-9+/]{43}=\$' '$R/usr/share/lx/store.conf') = 2 ]"
 t "the GPU is opened to apps" grep -q '= lima ] || chmod 666' "$R/etc/init.d/S45drivers"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.script.d/*; do t "script ${f##*/}" sh -n "$f"; done
 for f in partx sfdisk blkid; do t "program $f of util-linux" sh -c "ls '$R'/sbin/$f '$R'/usr/sbin/$f '$R'/bin/$f '$R'/usr/bin/$f 2>/dev/null | while read -r p; do [ -L \$p ] || echo \$p; done | grep -q ."; done

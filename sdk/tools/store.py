@@ -146,11 +146,14 @@ def key_new(path, password):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     if not password:
         raise StoreError("a key without a password is not made")
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     k = Ed25519PrivateKey.generate()
     pem = k.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.BestAvailableEncryption(password.encode()))
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)       # never over an old one
     with os.fdopen(fd, "wb") as f:
         f.write(pem)
+    with open(path + ".pub", "w") as f:                # not a secret: it goes into the image
+        f.write(f"key {public(k)}\n")
     return public(k)
 
 
@@ -233,7 +236,7 @@ def main():
             if w != getpass.getpass("The same again: "):
                 raise StoreError("they were not the same")
             print("key", key_new(a.file, w))
-            print(f"This line goes into store/store.conf. Keep copies of {a.file} and the password away from this PC, and never on GitHub.")
+            print(f"This line goes into store/store.conf; it is also in {a.file}.pub. Keep copies of {a.file} and the password away from this PC, and never on GitHub.")
         elif a.what == "make":
             r = make(a.out, a.files, a.apps, a.previous)
             print(f"{r['apps']} apps, {r['files']} files, {r['bytes'] / 1e6:.1f} MB. New: {', '.join(r['new']) or '-'}. "
@@ -244,6 +247,8 @@ def main():
             print(f"{len(look(a.out, a.public)[0])} apps, all files are right" + ("" if a.public else "; the signature was not checked (--public)"))
         else:
             publish(a.out, a.yes)
+    except KeyboardInterrupt:
+        sys.exit("store.py: stopped, nothing was made")
     except (StoreError, OSError, subprocess.CalledProcessError) as e:
         sys.exit(f"store.py: {e}")
 
