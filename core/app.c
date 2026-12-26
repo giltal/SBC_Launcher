@@ -15,6 +15,7 @@ enum { APP_UID = 65534, APP_GID = 65534, KILL_AFTER_EXIT_MS = 1000 };
 #define EXIT_RELAUNCH 0x52454C41                 /* PAPP_EXIT_RELAUNCH */
 #define EXIT_OPEN 0x4F50454E                     /* PAPP_EXIT_OPEN_APP */
 
+static char s_cache[200];                        /* "MESA_SHADER_CACHE_DIR=..." */
 static const char *s_run, *s_cg_root;            /* s_cg_root: our control group for apps, or NULL */
 static char s_cg[160];                           /* the running app's */
 static pid_t s_pid;                              /* 0 = no app */
@@ -55,9 +56,13 @@ static int kill_group(void)
 	return s_reaped ? 0 : kill(s_pid, SIGKILL);
 }
 
-int app_init(const char *run, const char *root)
+int app_init(const char *run, const char *root, const char *data)
 {
 	s_run = run; s_cg_root = root;
+	/* Compiled shaders are kept between starts. The folder belongs to the apps' user, like nothing else in data */
+	char c[160]; snprintf(c, sizeof c, "%.140s/shaders", data);
+	if ((mkdir(c, 0700) == 0 || errno == EEXIST) && (geteuid() || lchown(c, APP_UID, APP_GID) == 0)) snprintf(s_cache, sizeof s_cache, "MESA_SHADER_CACHE_DIR=%s", c);
+	else logf_("%s: %s", c, strerror(errno));
 	if (!root) return 0;
 	if (mkdir(root, 0755) && errno != EEXIST) { logf_("%s: %s", root, strerror(errno)); return -1; }
 	/* Limits work only if every level above hands the controllers down */
@@ -90,7 +95,7 @@ static int make_group(void)
 static void child(int sock, int logw, int drm, pid_t core, char **argv) __attribute__((noreturn));
 static void child(int sock, int logw, int drm, pid_t core, char **argv)
 {
-	static char *env[] = { "PATH=/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8", NULL, NULL };
+	static char *env[] = { "PATH=/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8", "MESA_SHADER_CACHE_MAX_SIZE=32M", NULL, NULL, NULL };
 	const char *m; static char mem[200];
 	if (s_cg_root && wr(s_cg, "cgroup.procs", "0")) { m = "control group"; goto bad; }
 	/* Move the descriptors out of the way of 0..4 first */
@@ -108,7 +113,9 @@ static void child(int sock, int logw, int drm, pid_t core, char **argv)
 	if (getppid() != core) _exit(127);           /* lx-core died before that */
 	sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, NULL);
 	signal(SIGPIPE, SIG_DFL);
-	if (s_cg_root) { snprintf(mem, sizeof mem, "LX_CGROUP=%s", s_cg); env[3] = mem; }
+	int e = 4;
+	if (*s_cache) env[e++] = s_cache;
+	if (s_cg_root) { snprintf(mem, sizeof mem, "LX_CGROUP=%s", s_cg); env[e] = mem; }
 	if (chdir("/tmp")) { m = "/tmp"; goto bad; }
 	execve(s_run, argv, env);
 	m = s_run;
@@ -128,7 +135,7 @@ int app_start(int argc, char **argv)
 	if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) || pipe2(lp, O_CLOEXEC)) goto fail;
 	drm = display_app_fd();
 	lx_msg_t w = { .type = LX_WELCOME, .welcome = { .version = LX_PROTO_VERSION, .width = g_disp_w, .height = g_disp_h, .refresh_hz = g_disp_hz,
-		.max_upscale = g_profile.max_upscale, .mem_limit = g_profile.app_mem_mb * 1048576ull, .audio_rate = AUDIO_RATE } };
+		.max_upscale = g_profile.max_upscale, .mem_limit = g_profile.app_mem_mb * 1048576ull, .audio_rate = AUDIO_RATE, .safe_w = g_profile.safe_w, .safe_h = g_profile.safe_h, .tier = g_profile.tier } };
 	memcpy(w.welcome.board, g_profile.board, sizeof w.welcome.board); snprintf(w.welcome.sd, sizeof w.welcome.sd, "%s", g_sd);
 	if (lx_send(sv[0], &w, input_shm(), 0)) goto fail;
 	pid_t me = getpid();

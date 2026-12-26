@@ -15,7 +15,7 @@ GLIBC_MAX = (2, 36)
 LIBS = {"libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1", "ld-linux-aarch64.so.1", "ld-linux-x86-64.so.2"}
 FROM_LAUNCHER = {"papp_host_bind", "papp_rt_thread_end"}
 # interfaces of this launcher and their versions: what run/ offers
-OFFERED = {"SYS": 5, "MEM": 4, "FS": 3, "THRD": 2, "DISP": 5, "AUDI": 1, "INPT": 6}
+OFFERED = {"SYS": 5, "MEM": 4, "FS": 3, "THRD": 2, "DISP": 5, "AUDI": 1, "INPT": 6, "UI": 6, "GPU": 1}
 
 
 class CheckError(Exception):

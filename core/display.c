@@ -1,6 +1,6 @@
 /* What is on the screen: one picture, the app's or the launcher's own. Buffers go
  * wait (in order) -> pend (committed) -> cur (on the screen) -> released.
- * With swap interval 0 a new picture replaces the last waiting one instead of queueing behind it. */
+ * With swap interval 0 a new picture, once the GPU has finished it, replaces those that still wait. */
 #include "core.h"
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -14,7 +14,7 @@ uint64_t g_present_us;
 int64_t g_menu_asked, g_menu_us;
 static const backend_t *be;
 static fb_t *all;
-typedef struct { fb_t *b; rect_t to; int fence; int64_t asked_us; } show_t;
+typedef struct { fb_t *b; rect_t to; int fence, interval; int64_t asked_us; } show_t;
 static show_t wait_[LX_MAX_BUFFERS + 1], pend, cur; static int waiting;
 
 rect_t scale_rect(int w, int h, int scale, int max_up)
@@ -39,7 +39,7 @@ rect_t scale_rect(int w, int h, int scale, int max_up)
 }
 
 /* The launcher's own pictures, drawn by ui.c in its own memory and copied here: two buffers each, so none is changed while it is shown */
-static void queue(fb_t *b, rect_t to, int fence);
+static void queue(fb_t *b, rect_t to, int fence, int interval);
 static void kick(void);
 static fb_t own[2][2]; static rect_t stale[2][2]; static int newest[2]; static bool native;      /* native: this display does not scale */
 static fb_t *over_now, *over_cur, *over_want;             /* the menu's plane: in the last commit, on the screen, wanted. NULL = off */
@@ -116,7 +116,7 @@ void display_ui_frame(int k, const uint32_t *px, rect_t d)
 		}
 	}
 	newest[k] = i;
-	if (k == UI_HOME || native) queue(b, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1); else { over_want = b; kick(); }
+	if (k == UI_HOME || native) queue(b, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1, 1); else { over_want = b; kick(); }
 }
 void display_menu_off(void) { over_want = NULL; kick(); }
 
@@ -132,17 +132,34 @@ static void sweep(void)
 		if (b->dropped && !in_use(b)) { *p = b->next; be->release(b); free(b); } else p = &b->next;
 	}
 }
+static void unqueue(int i);
 static void let_go(fb_t *b)
 {
 	if (b && b->from_app && !b->dropped && !in_use(b)) app_buffer_released(b->id, b->shown_us);
 }
 
+/* A picture is only given to the display once the GPU has finished it: a GPU that hangs must not hold up the menu */
+static bool done(const show_t *s) { struct pollfd p = { s->fence, POLLIN, 0 }; return s->fence < 0 || poll(&p, 1, 0) != 0; }
+int display_fence(struct pollfd *p)
+{
+	/* The one that kick() found unfinished. Not asked again here: it may have finished since, and then poll() must say so */
+	int i = pend.b ? 1 : 0;
+	*p = (struct pollfd){ waiting > i && (!i || !wait_[i].interval) ? wait_[i].fence : -1, POLLIN, 0 };
+	return 1;
+}
+void display_fence_done(void) { kick(); }
+
 static void kick(void)
 {
-	while (!pend.b && (waiting || (cur.b && over_want != over_now))) {
-		bool fresh = waiting; show_t n = cur;             /* only the menu changes: the same picture again */
+	while (waiting > 1 && !wait_[1].interval && done(&wait_[1])) unqueue(0);      /* interval 0: the newest finished one wins */
+	while (!pend.b) {
+		/* interval 2 and more: the picture before it stays that long. The same one again counts the time */
+		bool held = waiting && cur.b && cur.b->from_app && wait_[0].interval > 1 && now_us() - cur.b->shown_us < (wait_[0].interval * 100 - 125) * 10000LL / g_disp_hz;
+		bool fresh = waiting && !held && done(&wait_[0]); show_t n = cur;             /* only the menu changes: the same picture again */
+		if (!fresh && !held && !(cur.b && over_want != over_now)) break;
 		if (fresh) { n = wait_[0]; memmove(wait_, wait_ + 1, --waiting * sizeof *wait_); } else n.fence = -1;
 		if (be->commit(n.b, n.to, n.fence, over_want) == 0) { pend = n; over_now = over_want; }
+		else if (held) wait_[0].interval = 1;             /* then it does not wait */
 		else if (!fresh) { over_want = over_now; break; } /* no menu, then */
 		else let_go(n.b);                                 /* the picture before it stays */
 		if (n.fence >= 0) close(n.fence);
@@ -171,11 +188,11 @@ static void unqueue(int i)
 	if (old.b->from_app) g_replaced++;
 	let_go(old.b);
 }
-static void queue(fb_t *b, rect_t to, int fence)
+static void queue(fb_t *b, rect_t to, int fence, int interval)
 {
 	for (int i = waiting; i-- > 0;) if (wait_[i].b->dropped) unqueue(i);      /* of a surface that is gone: only shown if nothing newer comes */
 	if (waiting > LX_MAX_BUFFERS) unqueue(waiting - 1);       /* only an app that ignores RELEASED gets here */
-	wait_[waiting++] = (show_t){ b, to, fence, now_us() };
+	wait_[waiting++] = (show_t){ b, to, fence, interval, now_us() };
 	kick();
 }
 
@@ -183,8 +200,7 @@ void display_present(fb_t *b, int w, int h, int scale, int interval, int fence)
 {
 	int up = g_profile.max_upscale;
 	rect_t r = scale_rect(w, h, scale, up * ((int)b->w / w > 1 ? (int)b->w / w : 1));
-	if (!interval && waiting) unqueue(waiting - 1);
-	queue(b, r, fence);
+	queue(b, r, fence, interval);
 }
 
 void display_next_app(void)
@@ -201,7 +217,7 @@ void display_home(void)
 	while (waiting) unqueue(waiting - 1);
 	over_want = NULL;
 	fb_t *h = &own[UI_HOME][newest[UI_HOME]];
-	if ((pend.b ? pend.b : cur.b) != h) queue(h, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1);
+	if ((pend.b ? pend.b : cur.b) != h) queue(h, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1, 1);
 	kick();
 	sweep();
 }

@@ -59,8 +59,24 @@
 | 2026-12-25 | With a cable and Wi-Fi at the same time, the cable is used | It is faster and does not drop |
 | 2026-12-25 | Bluetooth: a helper, `lx-bt`, talks to BlueZ over D-Bus, and runs only while the settings or the Bluetooth screen are shown | lx-core stays free of D-Bus. What is paired connects again without the helper: BlueZ and the kernel do that |
 | 2026-12-25 | Only the device chosen on the screen may pair; there is no "visible" mode | Nobody near can put a keyboard on the board |
+| 2026-12-26 | Phase 2 (GPU) starts, on the owner's word; the new image is flashed later | The GPU work can be tried from memory |
+| 2026-12-26 | lx-run loads EGL, GBM and Mesa when an app first asks for the GPU, and asks the driver what it can do | A 2D app costs nothing, and nothing about the GPU is written down that could be asked |
+| 2026-12-26 | lx-core waits for the GPU itself and gives a picture to the display only when it is finished | Handed to the kernel unfinished, a GPU that hangs would also hold up the menu |
+| 2026-12-26 | Swap interval 0 shows the newest *finished* picture, and an app then has four buffers, not three | With three it would have to wait, and "newest" alone might never be finished |
+| 2026-12-26 | Swap interval 2 is counted by lx-core, by showing the same picture again | No timer, and right on every refresh rate |
+| 2026-12-26 | The SDK has one file of forwarders for OpenGL ES 2.0 and 2.1, looked up on the first call; `papp_build.py` adds it by itself when an app calls GL | No choice to make when building, and the linker leaves out what is not called |
+| 2026-12-26 | Compiled shaders are kept in `/data/shaders`, at most 32 MB, shared by all apps | The root is read-only. Apps already share a user and the card |
+| 2026-12-26 | Only the GPU's device node is open to apps, not the display's | An app gets a descriptor for display buffers from lx-core, without rights over the display. Mesa therefore writes one harmless line, "failed to open /dev/dri/renderD128", into every GL app's log |
 
 ## Proposed changes to interfaces shared with the P4
 
 - `abi/thrd_v2.patch`. The P4 Launcher must add a `cpu_info` (two equal cores) and a `set_affinity` that
   returns `PAPP_E_UNSUPPORTED` before it reports `THRD` version 2.
+
+## Proposed, waiting for the owner
+
+- **How a game asks for gl4es** (Phase 2): bit 0 of `papp_gpu_cfg_t.flags`, `PAPP_GPU_TRANSLATED`, valid only with `PAPP_GL_21`: "this game sends many
+  separate polygons and cannot be changed". Where there is no gl4es, `create` ignores the bit and Mesa draws. lx-run would load `libGL` of gl4es
+  over an ES 2.0 context. Only our own `papp_abi_sbc.h` changes. Not built: there is no such game yet, and S5 shows Mesa ahead in all other cases.
+  Until then `flags` other than 0 is refused, so the bit is free.
+- **The Store**: four decisions in `docs/STORE_PLAN.md`.

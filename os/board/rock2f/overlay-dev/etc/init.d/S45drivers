@@ -5,6 +5,8 @@ ip link set lo up
 /usr/bin/sbc-ethernet > /dev/null 2>&1 &
 (
 	modprobe lima
+	# Apps have no rights of their own: the GPU is open to them, the display is not. lx-run waits for this
+	for r in /sys/class/drm/renderD*; do [ "$(basename "$(readlink "$r/device/driver")")" != lima ] || chmod 666 "/dev/dri/${r##*/}"; done
 	modprobe aic_load_fw; modprobe aic8800_fdrv; modprobe aic_btusb
 	/usr/bin/sbc-wifi
 ) > /run/drivers.log 2>&1 &

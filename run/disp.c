@@ -16,7 +16,8 @@ struct papp_surface { uint16_t w, h; uint8_t scale, bufs, cur; int mul; uint16_t
 static pthread_mutex_t s_mx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t s_cv = PTHREAD_COND_INITIALIZER;
 static papp_surface_t *s_surf[MAX_SURFACES];
-static uint32_t s_id;
+static atomic_uint s_id;
+uint32_t disp_new_id(void) { return ++s_id; }
 
 static int buf_new(struct buf *b, uint32_t w, uint32_t h)
 {
@@ -37,7 +38,7 @@ static int buf_new(struct buf *b, uint32_t w, uint32_t h)
 		b->map = mmap(NULL, b->len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	}
 	if (b->map == MAP_FAILED) { b->map = NULL; close(fd); return -1; }
-	lx_msg_t m = { .type = LX_BUFFER_ADD, .add = { .id = ++s_id, .width = w, .height = h, .stride = b->stride, .format = RG16 } };
+	lx_msg_t m = { .type = LX_BUFFER_ADD, .add = { .id = disp_new_id(), .width = w, .height = h, .stride = b->stride, .format = RG16 } };
 	b->id = m.add.id;
 	int r = core_send(&m, fd);
 	close(fd);

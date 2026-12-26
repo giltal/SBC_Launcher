@@ -57,6 +57,7 @@ for f in usr/bin/modetest usr/bin/glmark2-es2-drm usr/bin/gdbserver usr/bin/stra
 done
 # kmsro joins a GPU without a display (lima) to a display without a GPU (rockchip-drm)
 for d in lima kmsro; do t "Mesa driver $d" sh -c "strings -a '$R'/usr/lib/libgallium*.so | grep -qx $d"; done
+t "the GPU is opened to apps" grep -q '= lima ] || chmod 666' "$R/etc/init.d/S45drivers"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.script.d/*; do t "script ${f##*/}" sh -n "$f"; done
 for f in partx sfdisk blkid; do t "program $f of util-linux" sh -c "ls '$R'/sbin/$f '$R'/usr/sbin/$f '$R'/bin/$f '$R'/usr/bin/$f 2>/dev/null | while read -r p; do [ -L \$p ] || echo \$p; done | grep -q ."; done
 t "lx-core can use a real display and sound" sh -c "strings -a '$R/usr/sbin/lx-core' | grep -q libdrm.so && strings -a '$R/usr/sbin/lx-core' | grep -q libasound.so"

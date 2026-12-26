@@ -6,7 +6,7 @@ import argparse, math, os, re, shlex, struct, subprocess, sys, tempfile, time, z
 ap = argparse.ArgumentParser()
 ap.add_argument('--bin'); ap.add_argument('--apps'); ap.add_argument('--headless', action='store_true')
 ap.add_argument('--remote', help='runs a shell command on the board, e.g. "ssh root@board"'); ap.add_argument('--launches', type=int, default=200)
-ap.add_argument('--only', help='parts: apps,screen,sound,input,life,doom (default: all)')
+ap.add_argument('--only', help='parts: apps,screen,sound,input,life,gpu,doom (default: all)')
 ap.add_argument('--sd', help='with --headless: folder that the apps see as /sd')
 ap.add_argument('--keep', help='folder for the screenshots')
 a = ap.parse_args()
@@ -183,6 +183,28 @@ try:
         if core:
             p = ctl('run', A + '/thread_test.papp', 'spin', background=True); time.sleep(0.4); pid = int(status()['pid']); core.kill(); core.wait(); time.sleep(0.2)
             check('the app dies with the launcher', not os.path.exists(f'/proc/{pid}') or open(f'/proc/{pid}/stat').read().split()[2] == 'Z')
+
+    if part('gpu'):
+        o, e = run(A + '/gpu_test.papp', timeout=90); print(re.sub('(?m)^', '  | ', o.strip())); check('gpu_test: every promise of the header', e.get('code') == 0 and 'gpu_test: 0 failed' in o, o)
+        for kind, mode, box in (('565', 0, (240, 0, 2.25)), ('8888', 1, (320, 60, 2)), ('gl21', 3, (640, 300, 1))):
+            p = ctl('run', A + '/gpu_test.papp', 'show', kind, mode, 3, background=True); time.sleep(1.4); s = shot(f'gpu-{kind}'); o = p.communicate()[0]; e = end(o); got = None
+            if s:
+                x, y, q = box; got = [s[2](int(x + u * q), int(y + v * q)) for u, v in ((16, 16), (100, 2), (624, 464), (240, 240), (320, 240), (400, 240), (100, 100))]
+            want = [(255, 255, 0), (255, 255, 255), (255, 0, 255), (255, 0, 0), (0, 255, 0), (0, 0, 255), (0, 0, 128)]
+            check(f'a picture by the GPU, {kind}: right way up, right colours, right place', got and all(near(c, w) for c, w in zip(got, want)) and e.get('code') == 0, (got, o))
+        def menu(name, *w, after=1.0):
+            p = ctl('run', A + '/gpu_test.papp', *w, background=True); time.sleep(after + slow / 2000); ctl('input', 'pad', 4, '1002'); time.sleep(0.6); m = ctl('screen'); f0 = status()['frames']; time.sleep(0.2); f1 = status()['frames']; shot('gpu-menu-' + w[0]); ctl('input', 'pad', 4, '0')
+            ms = int((re.search(r'menu_us (\d+)', m) or [0, 9999999])[1]) / 1000; check(f'HOME opens the menu over {name} ({ms:.0f} ms)', 'screen menu' in m and ms < 100 and f0 == f1, m)
+            ctl('stop', 1000); return p.communicate(timeout=20)[0]
+        o = menu('a GL game', 'show', '565', 0, 30); check('  which leaves when asked', end(o).get('code') == 7 and not end(o)['forced'], o)
+        o = menu('a GPU with too much to do', 'busy', 200 if a.remote else 2000); check('  which leaves too', end(o).get('signal') == 0, o)
+        o = menu('a GL game that hangs', 'hang'); check('  which is forced out', end(o).get('forced') == 1, o); ctl('input', 'pad', 4, 'off')
+        run(A + '/gpu_test.papp', 'start'); s0 = status(); L = f'{a.bin}/lx-ctl -s {sock}'; n = a.launches if a.remote else 20          # killed while the GPU works
+        script = f'i=0; while [ $i -lt {n} ]; do ({L} run {A}/gpu_test.papp busy 60 | grep -q "signal 9\\|exit 7" || echo BAD) & sleep 0.$((i % 7 + 1))5; {L} stop 0 > /dev/null; wait $!; i=$((i+1)); done'
+        bad = subprocess.run(shlex.split(a.remote) + [script] if a.remote else ['sh', '-c', script], stdout=subprocess.PIPE, text=True).stdout.count('BAD')
+        time.sleep(0.1); s1 = status(); o, e = run(A + '/gpu_test.papp', 'start')
+        check(f"{n} times killed in the middle of a frame, {bad} wrong; launcher memory {s0['rss_kb']} -> {s1['rss_kb']} KB, descriptors {s0['fds']} -> {s1['fds']}; then it still draws", not bad and s1['buffers'] == '0' and s1['fds'] == s0['fds'] and int(s1['rss_kb']) - int(s0['rss_kb']) <= 128 and e.get('code') == 0, (s0, s1, o))
+        check(f"from start to the end of the second picture: {e.get('ms')} ms", e.get('ms', 9999) < 1000, o)
 
     if part('doom') and (a.remote or a.sd):
         # -- Doom from the P4 source, played with the pad: menu, new game, save, walk, load --

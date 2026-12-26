@@ -3,7 +3,7 @@
 Generated from the architecture document. A phase is done when its gate passes, not when its code
 exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
 
-**Current phase: 3. Started: 2026-12-25**, on the owner's word, before Phase 2, which stays to be done. Phase 1: open gate items
+**Current phase: 2. Started: 2026-12-26**, on the owner's word. Phase 3 was done before it and waits for the new image to be flashed. Phase 1: open gate items
 below (4 s start, CI, the Orange Pi 4 Pro). Phase 0: S0 to S5 passed; two of its gate items stay open
 (idle memory on a 1 GB board, boot times from a serial log) until the hardware is there.
 
@@ -61,16 +61,16 @@ The new part of the ABI.
 
 ### Build
 
-- [ ] `GPU` v1, generated ES 2.0 forwarders, shader cache on disk
-- [ ] GL 2.1 profile with the chosen provider: Mesa by default, gl4es as an option per game (how a game
-      asks for it is to be proposed in `DECISIONS.md`; the ABI stays as it is until then)
-- [ ] `gpu_test`: checks every promise in the header and saves reference pictures
-- [ ] `gpu_bench`: fill, triangles, draw calls, uploads
+- [x] `GPU` v1, generated ES 2.0 forwarders, shader cache on disk (on the board since 2026-12-26)
+- [ ] GL 2.1 profile with the chosen provider: Mesa works (2026-12-26); gl4es as an option per game waits for the
+      owner and for a game that needs it (proposal in `DECISIONS.md`)
+- [x] `gpu_test`: checks every promise in the header; `launcher.py` saves its pictures and compares them
+- [x] `gpu_bench`: fill, triangles, draw calls, uploads
 
 ### Gate
 
-- [ ] `gpu_test` passes on the board and with software Mesa in CI
-- [ ] Killing an app mid-frame 200 times never needs a reboot
+- [ ] `gpu_test` passes on the board and with software Mesa in CI (board and PC: yes; there is no CI yet)
+- [x] Killing an app mid-frame 200 times never needs a reboot (2026-12-26)
 - [ ] One hour of `gpu_bench` with no GPU fault and no thermal stop
 
 ## Phase 3: home and menus
@@ -93,7 +93,7 @@ From test rig to product.
 ### Gate
 
 - [ ] Everything reachable with a pad alone (so in the tests on the PC, a Wi-Fi password too; to be tried by hand on the board)
-- [ ] HOME opens within 100 ms over a GL game and over a hung app (29 to 42 ms over 2D apps on the board; a GL game needs Phase 2)
+- [ ] HOME opens within 100 ms over a GL game and over a hung app (29 to 42 ms over 2D apps on the board; 24 to 43 ms over a GL picture, an overloaded GPU and a hung GL app)
 - [ ] Tile to first frame under 1 s for gfx_demo (0.1 s for Clock, by injected pad)
 - [ ] Power to home under 3 s
 
@@ -125,7 +125,7 @@ Someone else can use it.
 ### Build
 
 - [ ] NET, Wi-Fi picker, Bluetooth pads, first-start setup
-- [ ] Store with an architecture field per app, checksums and signed catalogue
+- [ ] Store with an architecture field per app, checksums and signed catalogue (proposal: `docs/STORE_PLAN.md`)
 - [ ] `release` image with two system slots, for SD and eMMC
 - [ ] Boot tuning: kernel config, Falcon mode experiment
 - [ ] System update with rollback (RAUC)

@@ -23,6 +23,21 @@ What differs from the P4:
 - In a C++ file `PAPP_MANIFEST(...)` works as it is. The P4 needs the record written out by hand.
 - Flags for RISC-V are left out. Assembly and codec modules for the P4 cannot be used.
 
+## OpenGL
+
+    #include <papp/papp.h>
+    #include <papp/gpu.h>
+    #include <GLES2/gl2.h>            /* or <GL/gl.h> for OpenGL 2.1, where papp_gpu()->info() offers it */
+
+`papp/gpu.h` shows the whole frame loop; `tests/apps/gpu_test.c` uses every function. No flags or libraries: `papp_build.py` sees that an
+app calls OpenGL. For functions of extensions, look in `glGetString(GL_EXTENSIONS)` first, then ask `papp_gpu()->get_proc()`: it may also answer
+for functions that do not work here.
+
+On the ROCK 2F: draw at 640x480 and let the display enlarge it. A frame at 60 Hz has room for about 850 draw calls and nothing else, or for
+17 textured layers over the whole picture. So sort by texture and join small pieces. Vertex shaders cannot read textures.
+
+In C++ write `int main(int argc, char **argv)`; `int main()` is not found.
+
 ## Send and run
 
 The dev image starts `lx-devlink`; Settings shows the board's address and the PIN (also in `/data/devlink/pin`).

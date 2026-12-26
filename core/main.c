@@ -16,7 +16,7 @@
 #include <sys/un.h>
 #include <time.h>
 
-profile_t g_profile = { .board = "generic", .max_upscale = 8, .app_mem_mb = 704 };
+profile_t g_profile = { .board = "generic", .max_upscale = 8, .app_mem_mb = 704, .safe_w = 640, .safe_h = 480 };
 
 int64_t now_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000LL + t.tv_nsec / 1000; }
 void logf_(const char *fmt, ...)
@@ -41,10 +41,12 @@ static int load_profile(const char *path)
 		if (!strcmp(sec, "display") && !strcmp(k, "mode")) snprintf(g_profile.mode, sizeof g_profile.mode, "%.31s", v);
 		if (!strcmp(sec, "display") && !strcmp(k, "max_upscale")) g_profile.max_upscale = atoi(v);
 		if (!strcmp(sec, "sound") && !strcmp(k, "device")) snprintf(g_profile.sound, sizeof g_profile.sound, "%.63s", v);
+		if (!*sec && !strcmp(k, "tier")) g_profile.tier = atoi(v);
+		if (!strcmp(sec, "gpu") && !strcmp(k, "safe_size")) sscanf(l, " safe_size = [%d , %d", &g_profile.safe_w, &g_profile.safe_h);
 		if (!strcmp(sec, "memory") && !strcmp(k, "app_mb")) g_profile.app_mem_mb = atoi(v);
 	}
 	fclose(f);
-	if (g_profile.max_upscale < 1 || g_profile.app_mem_mb < 16) { logf_("%s: bad value", path); return -1; }
+	if (g_profile.max_upscale < 1 || g_profile.app_mem_mb < 16 || g_profile.safe_w < 1 || g_profile.safe_h < 1) { logf_("%s: bad value", path); return -1; }
 	return 0;
 }
 
@@ -236,7 +238,7 @@ int main(int argc, char **argv)
 	if (ui_init(&up)) return 1;
 	static char own[120]; snprintf(own, sizeof own, "%s/config", g_sd);
 	if (input_init(!headless, own, maps, &ui_input)) { logf_("no input: %s", strerror(errno)); return 1; }
-	if (app_init(run, cg ? "/sys/fs/cgroup/sbc-apps" : NULL)) return 1;
+	if (app_init(run, cg ? "/sys/fs/cgroup/sbc-apps" : NULL, up.data)) return 1;
 	if ((s_listen = listen_on(sock)) < 0) { logf_("%s: %s", sock, strerror(errno)); return 1; }
 #ifdef LX_KMS
 	if (audio_init(headless || !*g_profile.sound ? NULL : &audio_alsa)) return 1;
@@ -247,11 +249,12 @@ int main(int argc, char **argv)
 
 	while (!s_quit) {
 		log_check();
-		struct pollfd p[8 + 2 + MAX_CLIENTS + INPUT_MAX_FDS]; int n = 0;
+		struct pollfd p[9 + 2 + MAX_CLIENTS + INPUT_MAX_FDS]; int n = 0;
 		n += display_pollfd(p + n);
 		p[n++] = (struct pollfd){ sfd, POLLIN, 0 }; p[n++] = (struct pollfd){ s_listen, POLLIN, 0 }; n += audio_pollfd(p + n); n += ui_pollfd(p + n); n += wifi_pollfd(p + n); n += bt_pollfd(p + n);
 		int a0 = n, an = app_pollfds(p + n), c0 = n += an;
 		for (int i = 0; i < MAX_CLIENTS; i++) p[n++] = (struct pollfd){ s_client[i], POLLIN, 0 };    /* -1 is ignored */
+		int f0 = n; n += display_fence(p + n);
 		int i0 = n; n += input_pollfds(p + n);
 		int t1 = app_tick(), t2 = input_tick(), t3 = ui_tick(), t4 = wifi_tick(), t5 = bt_tick();
 		if (t3 < 0 || (t4 >= 0 && t4 < t3)) t3 = t4;
@@ -259,6 +262,7 @@ int main(int argc, char **argv)
 		if (t2 < 0 || (t3 >= 0 && t3 < t2)) t2 = t3;
 		if (poll(p, n, t1 < 0 ? t2 : t2 < 0 || t1 < t2 ? t1 : t2) < 0 && errno != EINTR) { logf_("poll: %s", strerror(errno)); break; }
 		if (p[0].revents) display_dispatch();
+		if (p[f0].revents) display_fence_done();
 		input_dispatch(p + i0, n - i0);
 		if (p[3].revents) { pid_t r = audio_recorded(); if (r > 0) s_job[1].pid = r; }
 		if (p[4].revents) ui_dispatch();

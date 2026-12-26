@@ -12,7 +12,7 @@ int64_t now_us(void);
 
 typedef struct {                             /* boards/<name>.toml */
 	char board[32], name[48], app_plane[32], menu_plane[32], mode[32], sound[64];
-	int max_upscale, app_mem_mb;
+	int max_upscale, app_mem_mb, safe_w, safe_h, tier;
 } profile_t;
 extern profile_t g_profile;
 
@@ -48,6 +48,8 @@ int   display_init(const backend_t *b);      /* 0, -1, or -2 = there is no monit
 void  ctl_first_picture(void);
 void  display_close(void);
 int   display_pollfd(struct pollfd *p);
+int   display_fence(struct pollfd *p);       /* a picture that waits for the GPU; readable: call display_fence_done() */
+void  display_fence_done(void);
 void  display_dispatch(void);
 void  display_flipped(int64_t t_us);         /* from the backend: the last commit is on the screen */
 fb_t *display_add(uint32_t id, uint32_t w, uint32_t h, uint32_t stride, uint32_t offset, uint32_t format, int fd);
@@ -77,7 +79,7 @@ typedef struct {
 	char why[200];
 	long frames; int run_ms;
 } app_result_t;
-int  app_init(const char *lx_run, const char *cgroup);     /* cgroup NULL: without control groups (PC tests only) */
+int  app_init(const char *lx_run, const char *cgroup, const char *data);     /* cgroup NULL: without control groups (PC tests only) */
 int  app_start(int argc, char **argv);       /* 0, or -errno */
 bool app_running(void);
 void app_stop(int grace_ms);

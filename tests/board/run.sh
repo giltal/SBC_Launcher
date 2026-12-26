@@ -10,6 +10,7 @@ trap "$SSH 'rm -f /run/sbc-launch.off'" EXIT
 $SSH 'mkdir -p /tmp/lx/bin /tmp/lx/apps; /tmp/lx/bin/lx-ctl quit 2>/dev/null; [ ! -f /tmp/lx/devlink.pid ] || kill $(cat /tmp/lx/devlink.pid) 2>/dev/null; sleep 0.5; dmesg -c > /dev/null' || true
 tar -C "$BIN" -cf - lx-core lx-scan lx-run lx-ctl lx-devlink vpad | $SSH 'tar -C /tmp/lx/bin -xf -'
 tar -C "$APPS" -cf - . | $SSH 'tar -C /tmp/lx/apps -xf -'
+$SSH 'for r in /sys/class/drm/renderD*; do [ "$(basename "$(readlink "$r/device/driver")")" != lima ] || chmod 666 "/dev/dri/${r##*/}"; done'      # an image from before Phase 2 does not do this itself
 $SSH 'cat > /tmp/lx/with-sd.sh' < "$R/tests/with-sd.sh"
 $SSH 'cd /tmp/lx; mkdir -p sd/roms/doom sd/saves/doom sd/config sd/apps; [ ! -f apps/doom.wad ] || mv apps/doom.wad sd/roms/doom/; chmod -R a+rwX sd'
 $SSH 'cat > /tmp/lx/board.toml' < "$R/boards/rock2f.toml"

@@ -34,7 +34,7 @@ CFLAGS = ["-O2", "-g", "-fPIC", "-fvisibility=hidden", "-ffunction-sections", "-
           "-fno-strict-aliasing", "-Wall", "-Wno-date-time", "-Dmain=papp_main", "-include", os.path.join(SDK, "include", "libc", "main.h"),
           "-I" + os.path.join(ROOT, "abi"), "-I" + os.path.join(SDK, "include"), "-I" + os.path.join(SDK, "include", "libc")]
 # flags in P4 build scripts that mean nothing here
-DROP = re.compile(r"-march=.*|-mabi=.*|-mcmodel=.*|-mtune=.*|-msave-restore|-lstdc\+\+|-lsupc\+\+|-lgcc|-fno-tree-.*|-g0|-Wl,--allow-multiple-definition")
+DROP = re.compile(r"-march=.*|-mabi=.*|-mcmodel=.*|-mtune=.*|-msave-restore|-lstdc\+\+|-lsupc\+\+|-lgcc|-fno-tree-.*|-g0|-Wl,--allow-multiple-definition|-lGL|-lGLESv2|-lEGL")
 CXX = (".cpp", ".cc", ".cxx", ".C")
 SCRIPTED = False     # running an app's own build.py
 ICON_SIZE = 88       # what the home screen shows; other sizes are scaled to it
@@ -89,6 +89,12 @@ def v1_game(name, sources):
         [os.path.join(v1, f) for f in ["v1_linux.c"] + extra], flags
 
 
+def calls_gl(obj):
+    """Does it name a function like glClear? One too many does no harm: the linker drops what is not called."""
+    with open(obj, "rb") as f:
+        return re.search(rb"\0gl[A-Z]\w+\0", f.read()) is not None
+
+
 def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, extra_cflags=(), fast_link_base=0, libc_glue=True,
           app_cflags=(), per_file_cflags=None, extra_ldflags=(), icon_dir=None, jobs=None, extra_libs=(), version_dir=None, module=False):
     """The P4's build(). libc, libc_glue and the link bases have no meaning here: every app has the whole C library.
@@ -111,8 +117,7 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
     def clean(flags):
         return ["-Dmain=papp_main" if f == "-Umain" else f for f in flags if not DROP.fullmatch(f)]
 
-    todo = []
-    for i, src in enumerate(runtime + sources):      # numbered: engines reuse file names in different folders
+    def job(i, src):
         obj = os.path.join(obj_dir, f"{i:04d}_" + os.path.splitext(os.path.basename(src))[0] + ".o")
         flags = CFLAGS + ["-I" + d for d in includes] + clean(extra_cflags)
         if src not in runtime:
@@ -120,12 +125,21 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
         # the last -Dmain wins, without a warning about the others
         last = max(k for k, f in enumerate(flags) if f.startswith("-Dmain="))
         flags = [f for k, f in enumerate(flags) if not f.startswith("-Dmain=") or k == last]
-        todo.append((compiler(src.endswith(CXX)) + flags + ["-c", src, "-o", obj], src, obj))
+        return compiler(src.endswith(CXX)) + flags + ["-c", src, "-o", obj], src, obj
+
+    todo = [job(i, src) for i, src in enumerate(runtime + sources)]      # numbered: engines reuse file names in different folders
     with ThreadPoolExecutor(max_workers=jobs or os.cpu_count() or 4) as pool:
         codes = list(pool.map(lambda t: subprocess.run(t[0]).returncode, todo))
     failed = [t[1] for t, c in zip(todo, codes) if c]
     if failed:
         sys.exit(f"papp_build: {name}: {len(failed)} file(s) failed to compile, e.g. {failed[0]}")
+
+    if any(calls_gl(t[2]) for t in todo):
+        gl = os.path.join(SDK, "runtime", "gl_calls.c")
+        runtime.append(gl)
+        todo.append(job(len(todo), gl))
+        if subprocess.run(todo[-1][0]).returncode:
+            sys.exit(f"papp_build: {name}: {gl} failed to compile")
 
     rsp = os.path.join(out_dir, "objs.rsp")          # hundreds of objects pass Windows' command line limit
     with open(rsp, "w", encoding="utf-8") as f:
