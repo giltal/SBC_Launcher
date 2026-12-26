@@ -4,6 +4,7 @@
 #include "core.h"
 #include "papp_abi_sbc.h"
 #include "scan.h"
+#include "store.h"
 #include "lvgl.h"
 #include "src/misc/lv_timer_private.h"
 #include <ctype.h>
@@ -39,8 +40,8 @@ enum { AUTO_US = 2500000 };
 enum { EDGE = 48, MAX_NAME = 24, REPEAT_FIRST = 350, REPEAT = 130 };
 
 /* what a button does; carried as its user data */
-enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_BT, A_BT_JOIN, A_BT_FORGET, A_OFF, A_OFF_YES, A_RESTART_YES,
-	A_CARD, A_RESUME, A_SHOT, A_QUIT, A_PK_OK, A_PK_RUN, A_PK_FAV, A_PK_FIND, A_PK_BACK, A_TO_FOLDER = 1000, A_SET_ZONE = 2000, A_TAB = 3000, A_ANSWER = 4000 };
+enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_BT, A_BT_JOIN, A_BT_FORGET, A_STORE, A_ST_GET, A_ST_STOP, A_ST_START, A_ST_AGAIN, A_OFF, A_OFF_YES, A_RESTART_YES,
+	A_CARD, A_RESUME, A_SHOT, A_QUIT, A_PK_OK, A_PK_RUN, A_PK_FAV, A_PK_FIND, A_PK_BACK, A_TO_FOLDER = 1000, A_SET_ZONE = 2000, A_TAB = 3000, A_ST_TAB = 3500, A_ANSWER = 4000 };
 /* what a press means */
 enum { K_UP = 1, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_MENU, K_RUN, K_FAV, K_SEARCH, K_TABP, K_TABN, K_PGUP, K_PGDN, K_CANCEL };
 
@@ -89,6 +90,10 @@ static void auto_choose(const char *path);
 static void wifi_show(void);
 static void pw_done(void);
 static void open_answer(bool last);
+static void store_draw(void);
+static void st_scanned(void);
+static bool s_st_open;
+static void store_show(const char *id);
 static bool over(void) { return s_menu_on || s_asking || s_hold; }        /* the plane over the app is in use */
 static lv_obj_t *scr_now(void) { return lv_display_get_screen_active(s_disp[over()]); }
 
@@ -201,6 +206,7 @@ static void conf_load(void)
 		if (!strncmp(l, "volume ", 7)) { int v = atoi(l + 7); if (v >= 0 && v <= 100) audio_volume(s_volume = v); }
 		if (!strncmp(l, "hidden ", 7)) s_show_dev = atoi(l + 7);
 		if (!strncmp(l, "last ", 5)) snprintf(s_last, sizeof s_last, "%.223s", l + 5);
+		if (!strncmp(l, "store ", 6)) store_serial(atoll(l + 6));
 		if (!strncmp(l, "zone ", 5)) for (int i = 0; i < ZONES; i++) if (!strcmp(k_zone[i].name, l + 5)) zone_set(i);
 	}
 	if (f) fclose(f);
@@ -211,6 +217,7 @@ static void conf_save(void)                            /* by a child: the card m
 	char p[300], t[310]; snprintf(p, sizeof p, "%s/launcher.conf", s_path.data); snprintf(t, sizeof t, "%s.new", p);
 	FILE *f = fopen(t, "we"); if (!f) _exit(1);
 	fprintf(f, "volume %d\nhidden %d\nlast %s\n", s_volume, s_show_dev, s_last); if (s_zone_i >= 0) fprintf(f, "zone %s\n", k_zone[s_zone_i].name);
+	if (store_state()->serial) fprintf(f, "store %lld\n", store_state()->serial);
 	int bad = fflush(f) || fsync(fileno(f));
 	_exit(bad || rename(t, p));
 }
@@ -285,7 +292,7 @@ static void scanned(int status)
 	s_scanned = s_n || !access(d, F_OK) || now_us() > s_start + 10000000;       /* the card comes a little later than we do */
 	if (!s_scanned) s_scan_at = s_start + 10100000;
 	if (watch(false)) s_scan_at = now_us() + 700000;   /* now also in the folders it found; what came there meanwhile: look once more */
-	home_show(*keep ? keep : NULL);
+	home_show(*keep ? keep : NULL); if (s_again) store_draw(); else st_scanned();
 	if (s_again) { s_again = false; scan(); }
 	if (s_open) open_answer(true);
 	if (s_n && !s_auto_read) auto_read();
@@ -392,6 +399,7 @@ static void go_back(void)
 }
 
 /* -- boxes with choices -- */
+static lv_obj_t *s_st_scr, *s_st_list, *s_st_note, *s_st_tabs;
 static void modal_open(const char *title, const char *text)
 {
 	if (s_modal) modal_close();
@@ -412,7 +420,7 @@ static void modal_add(const char *t, int a, bool red)
 static void modal_close(void)
 {
 	if (!s_modal) return;
-	focus(NULL); lv_obj_delete_async(s_modal); lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN); s_modal = NULL; s_hold_click = false;
+	focus(NULL); lv_obj_delete_async(s_modal); lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN); s_modal = NULL; s_hold_click = s_st_open = false;
 	if (s_modal_back && lv_obj_is_valid(s_modal_back)) focus(s_modal_back); else focus(first_goal(root()));
 	s_modal_back = NULL;
 }
@@ -750,6 +758,108 @@ static void bt_look(void)
 	if (bt_state()->gen != s_bt_gen) { if (l) bt_draw(); else if (s == s_set) { s_bt_gen = bt_state()->gen; bt_told(); } }
 }
 
+/* The Store: the list of lx-store, by category. What is installed is known from the card: same id. */
+static char s_st_id[32], s_st_want[32], s_st_tab[16]; static unsigned s_st_gen, s_st_moved; static lv_obj_t *s_st_busy; static lv_image_dsc_t *s_st_img; static long long s_st_serial;
+static char s_st_fresh[32]; static unsigned s_st_done;      /* just installed: the card was not read again yet; an app's page is open */
+static bool st_fresh(const store_app_t *a) { return !strcmp(a->id, s_st_fresh); }
+static int st_have(const store_app_t *a) { for (int i = 0; i < s_n; i++) if (!s_app[i].folder && !strcmp(s_app[i].id, a->id)) return i; return -1; }
+static bool st_newer(const char *a, const char *b)      /* 1.10 is newer than 1.9 */
+{
+	for (;;) {
+		while (*a && !isdigit((unsigned char)*a)) a++;
+		while (*b && !isdigit((unsigned char)*b)) b++;
+		if (!*a) return false;
+		if (!*b) { while (*a) if (strchr("123456789", *a)) return true; else a++; return false; }       /* 1.0.0 is not newer than 1.0 */
+		char *x, *y; unsigned long i = strtoul(a, &x, 10), j = strtoul(b, &y, 10); if (i != j) return i > j;
+		a = x; b = y;
+	}
+}
+static bool st_update(const store_app_t *a) { int i = st_have(a); return i >= 0 && !st_fresh(a) && st_newer(a->version, s_app[i].version); }
+static void st_size(char *t, size_t n, long long b) { snprintf(t, n, b < 1000000 ? "%.0f kB" : b < 100000000 ? "%.1f MB" : "%.0f MB", b < 1000000 ? (b + 999) / 1000.0 : b / 1e6); }
+static void st_right(char *t, size_t n, int i)
+{
+	const store_t *s = store_state(); const store_app_t *a = &s->app[i];
+	if (s->busy == i) snprintf(t, n, "%d%%", s->percent); else if (st_have(a) >= 0 || st_fresh(a)) snprintf(t, n, "%s", st_update(a) ? "Update" : "Installed");
+	else if (!a->usable) snprintf(t, n, "Needs a newer launcher"); else st_size(t, n, a->size);
+}
+static void st_page(int i)
+{
+	const store_t *s = store_state(); const store_app_t *a = &s->app[i]; char t[700], z[24]; int h = st_have(a); bool up = st_update(a); st_size(z, sizeof z, a->size); snprintf(s_st_id, sizeof s_st_id, "%s", a->id);
+	int n = snprintf(t, sizeof t, "%s\n\nVersion %s, %s", a->text, a->version, z); if (up) n += snprintf(t + n, sizeof t - n, ". On the card: %s", *s_app[h].version ? s_app[h].version : "unknown");
+	snprintf(t + n, sizeof t - n, "\nLicence: %s\nSource: %s", a->license, a->source);
+	modal_open(a->name, t);
+	if (s->busy == i) modal_add("Stop", A_ST_STOP, true);
+	else {
+		if (a->usable && s->busy < 0 && !st_fresh(a) && (h < 0 || up)) modal_add(up ? LV_SYMBOL_DOWNLOAD " Update" : LV_SYMBOL_DOWNLOAD " Install", A_ST_GET, false);
+		if (h >= 0) { snprintf(s_target, sizeof s_target, "%s", s_app[h].path); snprintf(s_target_name, sizeof s_target_name, "%s", s_app[h].name); modal_add(LV_SYMBOL_PLAY " Start", A_ST_START, false); modal_add(LV_SYMBOL_TRASH " Remove", A_REMOVE, true); }
+	}
+	modal_add("Close", A_CLOSE, false); s_st_open = true;
+}
+static void on_st(lv_event_t *e) { st_page((int)(intptr_t)lv_obj_get_user_data(lv_event_get_target_obj(e))); }
+static int st_cats(const char *c[8])                   /* in the order of the list; "All" is number 0, and what can be updated is last */
+{
+	const store_t *s = store_state(); int n = 1; bool up = false; c[0] = "All";
+	for (int i = 0; i < s->n; i++) { up |= st_update(&s->app[i]); int k = 1; while (k < n && strcmp(c[k], s->app[i].cat)) k++; if (k == n && n < 7 && *s->app[i].cat) c[n++] = s->app[i].cat; }
+	if (up) c[n++] = "updates";
+	return n;
+}
+static void st_tab(int k) { const char *c[8]; int n = st_cats(c); snprintf(s_st_tab, sizeof s_st_tab, "%s", c[(k + n) % n]); *s_st_id = 0; focus(NULL); lv_obj_scroll_to_y(s_st_list, 0, LV_ANIM_OFF); store_draw(); }
+static int st_tab_now(void) { const char *c[8]; int n = st_cats(c); for (int i = 0; i < n; i++) if (!strcmp(c[i], s_st_tab)) return i; return 0; }
+static void st_scanned(void)                           /* the card was read: what was installed is an app now */
+{
+	bool page = *s_st_fresh && s_st_open && s_modal && !strcmp(s_st_fresh, s_st_id); *s_st_fresh = 0; store_draw();
+	for (int i = 0; page && i < store_state()->n; i++) if (!strcmp(store_state()->app[i].id, s_st_id)) { st_page(i); break; }
+}
+static void store_draw(void)
+{
+	if (lv_display_get_screen_active(s_disp[0]) != s_st_scr) return;
+	const store_t *s = store_state(); const char *c[8]; int n = st_cats(c), tab = st_tab_now(), y = lv_obj_get_scroll_y(s_st_list), shown = 0; char t[200]; bool up = !strcmp(c[tab], "updates"), in = s_focus && lv_obj_get_parent(s_focus) == s_st_list, on_tab = s_focus && lv_obj_get_parent(s_focus) == s_st_tabs; lv_obj_t *f = NULL;
+	s_st_gen = s->gen; s_st_busy = NULL;
+	if (in || on_tab) { if (in && !lv_obj_get_user_data(s_focus) && !s->n) in = false; focus(NULL); }
+	if (*s->note) snprintf(t, sizeof t, "%s", s->note); else if (s->busy >= 0) snprintf(t, sizeof t, "Installing %s", s->app[s->busy].name); else snprintf(t, sizeof t, "%d app%s for this board", s->n, s->n == 1 ? "" : "s");
+	put(s_st_note, t); lv_obj_clean(s_st_list); lv_obj_clean(s_st_tabs);
+	for (int i = 0; s->n && i < n; i++) { snprintf(t, sizeof t, "%c%s", toupper((unsigned char)*c[i]), c[i] + 1); lv_obj_t *b = button(s_st_tabs, 0, 0, 140, 40, i == tab ? C_BLUE : C_FIELD, t, A_ST_TAB + i); lv_obj_add_event_cb(b, on_gone, LV_EVENT_DELETE, NULL); if (on_tab && i == tab) f = b; }
+	if (s->failed) { lv_obj_t *b = button(s_st_list, 0, 0, 220, 52, C_BLUE, LV_SYMBOL_REFRESH " Try again", A_ST_AGAIN); lv_obj_add_event_cb(b, on_gone, LV_EVENT_DELETE, NULL); f = b; }
+	for (int i = 0; i < s->n; i++) {
+		const store_app_t *a = &s->app[i]; if (up ? !st_update(a) : tab && strcmp(a->cat, c[tab])) continue;
+		lv_obj_t *r = box(s_st_list, 0, 0, UI_W - 2 * EDGE, 76); fill(r, C_PANEL, 12, 1); goal(r, 12); lv_obj_set_style_bg_color(r, C_FOCUS, LV_STATE_PRESSED); lv_obj_set_user_data(r, (void *)(intptr_t)i); lv_obj_add_event_cb(r, on_st, LV_EVENT_CLICKED, NULL); lv_obj_add_event_cb(r, on_gone, LV_EVENT_DELETE, NULL);
+		if (a->icon && s_st_img) {
+			s_st_img[i] = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_ARGB8888, .w = SCAN_ICON, .h = SCAN_ICON, .stride = SCAN_ICON * 4 }, .data_size = SCAN_ICON * SCAN_ICON * 4, .data = (const uint8_t *)store_icon(i) };
+			lv_obj_t *p = lv_image_create(r); lv_image_set_src(p, &s_st_img[i]); lv_obj_set_size(p, 60, 60); lv_image_set_inner_align(p, LV_IMAGE_ALIGN_STRETCH); lv_obj_align(p, LV_ALIGN_LEFT_MID, 10, 0);
+		} else { lv_obj_t *p = box(r, 10, 8, 60, 60); char first[2] = { toupper((unsigned char)*a->name), 0 }; fill(p, C_FIELD, 12, 0); lv_obj_center(label(p, F(28), C_DIM, first)); }
+		lv_obj_t *l = label(r, F(24), C_TEXT, a->name); lv_obj_set_pos(l, 88, 10); lv_obj_set_size(l, 800, 30); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+		l = label(r, F(16), C_DIM, a->text); lv_obj_set_pos(l, 88, 44); lv_obj_set_size(l, 830, 20); lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+		st_right(t, sizeof t, i); l = label(r, F(20), s->busy == i || st_update(a) ? C_ACCENT : st_have(a) >= 0 || st_fresh(a) ? C_GREEN : C_DIM, t); lv_obj_align(l, LV_ALIGN_RIGHT_MID, -22, 0);
+		if (s->busy == i) s_st_busy = l;
+		if ((!f && !on_tab && !shown++) || (!on_tab && !strcmp(a->id, s_st_id))) f = r;
+	}
+	lv_obj_update_layout(s_st_list); lv_obj_scroll_to_y(s_st_list, y, LV_ANIM_OFF);
+	if (s_modal) { if (f) s_modal_back = f; } else if (!s_focus || in) focus(f);
+	if (f && lv_obj_get_parent(f) == s_st_list) lv_obj_scroll_to_view(f, LV_ANIM_OFF);
+	(void)in;
+}
+static void store_show(const char *id)
+{
+	focus(NULL); *s_st_tab = 0; snprintf(s_st_want, sizeof s_st_want, "%s", id ? id : ""); if (!s_st_img) s_st_img = calloc(STORE_MAX, sizeof *s_st_img);
+	lv_obj_clean(s_st_list); lv_screen_load(s_st_scr); store_use(true); store_draw();
+}
+static void store_look(void)
+{
+	const store_t *s = store_state(); lv_obj_t *now = lv_display_get_screen_active(s_disp[0]); bool on = !app_running() && now == s_st_scr;
+	if (now == s_st_scr && !on && s->busy < 0 && s->n) { focus(NULL); lv_obj_clean(s_st_list); }      /* its pictures go with lx-store */
+	store_use(on);
+	if (s->serial != s_st_serial) { s_st_serial = s->serial; save_soon(); }
+	if (!on) return;
+	if (s_focus && lv_obj_get_parent(s_focus) == s_st_list && s->n) snprintf(s_st_id, sizeof s_st_id, "%s", s->app[(int)(intptr_t)lv_obj_get_user_data(s_focus)].id);
+	if (s->done != s_st_done) { s_st_done = s->done; if (s->last < s->n) snprintf(s_st_fresh, sizeof s_st_fresh, "%s", s->app[s->last].id); s_scan_at = now_us(); }
+	if (s->gen != s_st_gen) store_draw();
+	if (s->moved != s_st_moved) { s_st_moved = s->moved; char t[60]; if (s_st_busy) { st_right(t, sizeof t, s->busy); put(s_st_busy, t); } }
+	if (*s_st_want && s->ready && s_scanned && !s_modal) {
+		int i = 0; while (i < s->n && strcmp(s->app[i].id, s_st_want)) i++;
+		*s_st_want = 0; if (i < s->n) { snprintf(s_st_id, sizeof s_st_id, "%s", s->app[i].id); store_draw(); st_page(i); } else message("Store", "This app is not in the Store.");
+	}
+}
+
 enum { STEPS = 16, STEP_US = 6000000, STOP_US = 2000000 };
 static const struct { const char *name, *sony, *text; uint8_t bit; struct { int16_t x, y, rx, ry; } at[2]; } k_step[STEPS] = {      /* where it is, in 400 x 220: Xbox style, PlayStation */
 	{ "D-pad up", NULL, "", 16, { { 150, 137, 11, 11 }, { 104, 87, 11, 11 } } },   { "D-pad down", NULL, "", 17, { { 150, 163, 11, 11 }, { 104, 113, 11, 11 } } },
@@ -907,9 +1017,11 @@ static void ask_reset(void)
 	if (s_asking || s_hold) display_menu_off();
 	s_asking = s_due = s_hold = s_typing = false; free(s_list); free(s_open); s_list = s_open = NULL; s_nview = s_sel = s_top = 0;
 }
+static char s_st_app[32];                              /* open_store: the page for when the app has ended */
 static void open_answer(bool last)
 {
 	const char *t = s_open->title; int r = PAPP_E_NOT_FOUND;
+	if (s_open->flags & LX_ASK_STORE) { snprintf(s_st_app, sizeof s_st_app, "%.31s", t); free(s_open); s_open = NULL; app_answer(0, 0); return; }
 	if (*t != '/') { for (int i = 0; i < s_n && r; i++) if (!s_app[i].folder && !strcmp(s_app[i].id, t)) { t = s_app[i].path; r = 0; } } else r = 0;
 	if (r && !last && (s_scan_at || s_scan_pid)) { scan(); return; }        /* it may have come a moment ago: scanned() asks again */
 	if (!r) r = app_open(t, s_open->text, s_open->flags & LX_ASK_KEEP ? s_open->arg : NULL);
@@ -996,6 +1108,7 @@ static void on_home(void)
 static void act(int a)
 {
 	if (a >= A_ANSWER - 1) { ask_modal_done(a - A_ANSWER); return; }
+	if (a >= A_ST_TAB) { st_tab(a - A_ST_TAB); return; }
 	if (a >= A_TAB) { answer(LX_LIST_TAB, a - A_TAB); return; }
 	if (a >= A_PK_OK && a <= A_PK_BACK) { static const int k[] = { K_OK, K_RUN, K_FAV, K_SEARCH, K_BACK }; pick_press(k[a - A_PK_OK]); return; }
 	bool in_modal = s_modal != NULL && !s_menu_on; int zone = a - A_SET_ZONE, to = a - A_TO_FOLDER; char t[600];
@@ -1033,6 +1146,11 @@ static void act(int a)
 	case A_BT: bt_show(); break;
 	case A_BT_JOIN: bt_connect(s_btd.addr); break;
 	case A_BT_FORGET: bt_forget(s_btd.addr); break;
+	case A_STORE: store_show(NULL); break;
+	case A_ST_GET: for (int i = 0; i < store_state()->n; i++) if (!strcmp(store_state()->app[i].id, s_st_id)) { int h = st_have(&store_state()->app[i]); store_get(i, h >= 0 ? s_app[h].path : ""); } break;
+	case A_ST_STOP: store_stop(); break;
+	case A_ST_START: { int i = app_at(s_target); if (i >= 0) app_open_from_here(i); break; }
+	case A_ST_AGAIN: store_again(); break;
 	case A_WIFI: wifi_show(); break;
 	case A_WIFI_JOIN: wifi_join(s_net.ssid, NULL); break;
 	case A_WIFI_FORGET: wifi_forget(s_net.ssid); break;
@@ -1105,6 +1223,7 @@ static void on_pad(int p, uint32_t b, int lx, int ly)
 		press(now & PAPP_BTN_X ? K_FAV : now & PAPP_BTN_L1 ? K_TABP : now & PAPP_BTN_R1 ? K_TABN : now & PAPP_BTN_L2 ? K_PGUP : K_PGDN); return;
 	}
 	if (picking() && now & (PAPP_BTN_START | PAPP_BTN_Y)) { press(now & PAPP_BTN_Y ? K_SEARCH : K_RUN); return; }
+	if (scr_now() == s_st_scr && !s_modal && now & (PAPP_BTN_L1 | PAPP_BTN_R1)) { st_tab(st_tab_now() + (now & PAPP_BTN_R1 ? 1 : -1)); return; }
 	if (now & (PAPP_BTN_A | PAPP_BTN_START) && !(b & PAPP_BTN_SELECT)) press(K_OK);
 	if (now & PAPP_BTN_B) press(K_BACK);
 	if (now & (PAPP_BTN_X | PAPP_BTN_Y)) press(K_MENU);
@@ -1146,7 +1265,7 @@ static void on_mouse(int dx, int dy, int wheel, uint32_t b)
 	if (!mine()) return;
 	s_by_pad = false;
 	if (s_auto_until && s_mb) { auto_stop(); return; }
-	int k = over(); lv_obj_t *c = s_cursor[k], *g = lv_display_get_screen_active(s_disp[0]) == s_find ? s_find_grid : s_modal ? lv_obj_get_child(s_modal, 0) : lv_display_get_screen_active(s_disp[0]) == s_wifi_scr ? s_wifi_list : lv_display_get_screen_active(s_disp[0]) == s_bt_scr ? s_bt_list : s_grid;
+	int k = over(); lv_obj_t *c = s_cursor[k], *g = lv_display_get_screen_active(s_disp[0]) == s_find ? s_find_grid : s_modal ? lv_obj_get_child(s_modal, 0) : lv_display_get_screen_active(s_disp[0]) == s_wifi_scr ? s_wifi_list : lv_display_get_screen_active(s_disp[0]) == s_bt_scr ? s_bt_list : lv_display_get_screen_active(s_disp[0]) == s_st_scr ? s_st_list : s_grid;
 	s_mx += dx * UI_W / g_disp_w; s_my += dy * UI_H / g_disp_h;
 	if (dx && !(dx * UI_W / g_disp_w)) s_mx += dx < 0 ? -1 : 1;
 	if (dy && !(dy * UI_H / g_disp_h)) s_my += dy < 0 ? -1 : 1;
@@ -1170,6 +1289,8 @@ void ui_app_ended(const char *path, const app_result_t *r)
 	bool from_here = *s_running && !strcmp(path, s_running); const char *n = strrchr(path, '/') ? strrchr(path, '/') + 1 : path; char t[80], x[500];
 	for (int i = 0; i < s_n; i++) if (!strcmp(s_app[i].path, path)) n = s_app[i].name;
 	ask_reset(); menu_close(false); *s_running = 0; s_note_at = 1; s_status_at = 0;
+	bool to_store = *s_st_app && r->code == PAPP_EXIT_OPEN_APP && !r->signal; if (to_store) { if (s_modal) modal_close(); store_show(s_st_app); }
+	*s_st_app = 0; if (to_store) return;
 	if (!from_here) return;                            /* started from a PC: that is where its end is told */
 	if (s_order) qsort(s_order, s_n, sizeof *s_order, by_name);
 	if (lv_display_get_screen_active(s_disp[0]) == s_home) { focus(NULL); grid_fill(s_last); }
@@ -1203,7 +1324,7 @@ int ui_tick(void)
 	if (s_step >= 0) { map_feed(); int64_t e = s_step_at + STEP_US; if (s_down_at && s_down_at + STOP_US < e) e = s_down_at + STOP_US; if (s_step >= 0 && e < next) next = e; }
 	if (s_mouse_at && now >= s_mouse_at) { s_mouse_at = 0; for (int k = 0; k < 2; k++) lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); }
 	if (s_mb & 1 && mine()) lv_indev_read(s_mouse);             /* a held button may become a long press */
-	wifi_look(); bt_look();
+	wifi_look(); bt_look(); store_look();
 	if (idle || over()) {
 		kb_now();
 		uint32_t t = lv_timer_handler(); int k = over() ? UI_MENU : UI_HOME;
@@ -1241,7 +1362,7 @@ static void tell(lv_obj_t *o, char *b, size_t n)
 void ui_status(char *b, size_t n)
 {
 	lv_obj_t *s = scr_now();
-	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_pk ? "pick" : s == s_volscr ? "volume" : over() ? "loading" : s == s_home ? "home" : s == s_set ? "settings" : s == s_map_scr ? "map" : s == s_auto_scr ? "starting" : s == s_find ? "search" : s == s_wifi_scr ? "wifi" : s == s_bt_scr ? "bluetooth" : s_pw ? "password" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
+	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_pk ? "pick" : s == s_volscr ? "volume" : over() ? "loading" : s == s_home ? "home" : s == s_set ? "settings" : s == s_map_scr ? "map" : s == s_auto_scr ? "starting" : s == s_find ? "search" : s == s_wifi_scr ? "wifi" : s == s_bt_scr ? "bluetooth" : s == s_st_scr ? "store" : s_pw ? "password" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
 	s_draw_max = 0; tell(root(), b, n);
 }
 
@@ -1274,6 +1395,7 @@ static void build_home(void)
 	static const lv_point_precise_t h[] = { { 0, 0 }, { 5, 5 } }; r = lv_line_create(o); lv_line_set_points(r, h, 2); lv_obj_set_pos(r, 28, 21); lv_obj_set_style_line_width(r, 3, 0); lv_obj_set_style_line_color(r, C_DIM, 0);
 	lv_obj_set_pos(label(o, F(16), C_DIM, "Search apps"), 48, 9);
 	o = box(s_home, 1072, 118, 160, 38); goal(o, 10); lv_obj_add_event_cb(o, on_act, LV_EVENT_CLICKED, (void *)A_NEW); s_new = label(o, F(20), C(0x6F8FC0), ""); lv_obj_center(s_new);
+	button(s_home, 790, 118, 150, 38, C_BLUE, LV_SYMBOL_DOWNLOAD " Store", A_STORE);
 	s_grid = grid(s_home, 160, 486);
 	o = box(s_home, EDGE, 652, UI_W - 2 * EDGE, 44); fill(o, C_PANEL, 14, 1); lv_obj_set_flex_flow(o, LV_FLEX_FLOW_ROW); lv_obj_set_flex_align(o, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 	for (int i = 0; i < 5; i++) s_sys[i] = label(o, F(16), C_TEXT, "");
@@ -1317,6 +1439,14 @@ static void build_bt(void)
 	lv_obj_set_flex_flow(s_bt_list, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_all(s_bt_list, 8, 0); lv_obj_set_style_pad_row(s_bt_list, 10, 0);
 	s_bt_wait = label(s_bt_scr, F(24), C_DIM, "Hold the pairing button of the controller, keyboard or mouse\nuntil its light blinks quickly. It then appears here."); lv_obj_set_style_text_align(s_bt_wait, LV_TEXT_ALIGN_CENTER, 0); lv_obj_align(s_bt_wait, LV_ALIGN_CENTER, 0, 40);
 	s_bt_key = label(s_bt_scr, F(48), C_ACCENT, ""); lv_obj_align(s_bt_key, LV_ALIGN_BOTTOM_MID, 0, -40);
+}
+static void build_store(void)
+{
+	s_st_scr = screen(); button(s_st_scr, EDGE, 24, 64, 64, C_FIELD, LV_SYMBOL_LEFT, A_BACK); lv_obj_set_pos(label(s_st_scr, F(28), C_TEXT, "Store"), EDGE + 88, 26);
+	s_st_note = label(s_st_scr, F(20), C_DIM, ""); lv_obj_set_pos(s_st_note, EDGE + 88, 62); lv_obj_set_width(s_st_note, 1080); lv_label_set_long_mode(s_st_note, LV_LABEL_LONG_DOT);
+	s_st_tabs = box(s_st_scr, EDGE, 104, UI_W - 2 * EDGE, 44); lv_obj_add_flag(s_st_tabs, LV_OBJ_FLAG_OVERFLOW_VISIBLE); lv_obj_set_flex_flow(s_st_tabs, LV_FLEX_FLOW_ROW); lv_obj_set_style_pad_column(s_st_tabs, 8, 0);
+	s_st_list = box(s_st_scr, EDGE - 8, 154, UI_W - 2 * EDGE + 16, UI_H - 162); lv_obj_add_flag(s_st_list, LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_scroll_dir(s_st_list, LV_DIR_VER);
+	lv_obj_set_flex_flow(s_st_list, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_all(s_st_list, 8, 0); lv_obj_set_style_pad_row(s_st_list, 8, 0);
 }
 static void build_map(void)
 {
@@ -1400,7 +1530,7 @@ int ui_init(const ui_paths_t *p)
 		s_cursor[k] = label(lv_display_get_layer_sys(s_disp[k]), F(28), C_TEXT, LV_SYMBOL_GPS); lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(s_cursor[k], LV_OBJ_FLAG_CLICKABLE);
 	}
 	s_mouse = lv_indev_create(); lv_indev_set_type(s_mouse, LV_INDEV_TYPE_POINTER); lv_indev_set_mode(s_mouse, LV_INDEV_MODE_EVENT); lv_indev_set_read_cb(s_mouse, mouse_read); lv_indev_set_display(s_mouse, s_disp[0]);
-	build_home(); build_settings(); build_wifi(); build_bt(); build_map(); build_typing();
+	build_home(); build_settings(); build_wifi(); build_bt(); build_store(); build_map(); build_typing();
 	conf_load(); grid_fill(NULL); lv_screen_load(s_home); grid_fill(NULL); scan();
 	return 0;
 }

@@ -71,7 +71,7 @@ def others():
     r = Run('uitest', 'message'); box(); pad('DOWN', 'DOWN'); shot('ask-long'); pad('A'); check('messages', wait(lambda: 'Short' in screen())); shot('ask-message'); ctl('input', 'pad', 1, '1'); o = r.end(); check('the button that closed it is not for the app', 'message done' in o and 'held 0 events 0' in o, o); ctl('input', 'pad', 1, '0')
     r = Run('uitest', 'volume'); check('volume', wait(lambda: where() == 'volume')); pad('LEFT', 'LEFT', 'DOWN'); time.sleep(0.05); shot('ask-volume'); check('the volume is shown', '85%' in screen()); pad('Y'); o = r.end(); check('and told', 'volume 85' in o, o)
     r = Run('uitest', 'volume'); t = time.time(); o = r.end(); check('it goes by itself', 'volume 85' in o and 2.5 < time.time() - t < 5, o)
-    o = Run('uitest', 'wifi').end(); check('not there yet: Wi-Fi and Store', 'wifi -12 store -12' in o, o)
+    o = Run('uitest', 'wifi').end(); check('Wi-Fi is not there yet; the Store wants an id', re.search(r'wifi -12 store (-\d+) \1$', o, re.M) and 'store -12' not in o, o)
 
     o = Run('uitest', 'open', 'test.ui', 'wifi').end(); check('one app opens another by its id', 'open 0 again -4' in o and 'args 1 wifi' in o and 'exit 0' in o, o)
     o = Run('uitest', 'open', sd + '/apps/hello/hello.papp').end(); check('and by its path', 'open 0' in o and 'exit 0' in o, o)

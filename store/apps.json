@@ -1,0 +1,7 @@
+{
+ "_about": "What the Store says about each app, by its id: sdk/tools/store.py make takes in only apps that are here. category: games, emulators, tools, productivity or education. text: one or two lines. license and source: for every app; source is where the code it was built from can be read. Only apps that were played on a board belong here.",
+ "game.doom":  {"category": "games", "text": "The classic shooter (PrBoom). Needs a WAD in roms/doom on the card, for example the shareware doom1.wad.", "license": "GPL-2.0-or-later", "source": "https://github.com/giltal/ESP32_P4_Launcher/tree/main/apps/doom"},
+ "tool.calc":  {"category": "tools", "text": "Scientific calculator with function graphs.", "license": "MIT", "source": "https://github.com/giltal/ESP32_P4_Launcher/tree/main/apps/calc"},
+ "tool.clock": {"category": "tools", "text": "Clock, alarms, stopwatch, timer and world clock.", "license": "MIT", "source": "https://github.com/giltal/ESP32_P4_Launcher/tree/main/apps/clock"},
+ "tool.files": {"category": "tools", "text": "File manager with two panes: copy, move, look into texts.", "license": "MIT", "source": "https://github.com/giltal/ESP32_P4_Launcher/tree/main/apps/files"}
+}

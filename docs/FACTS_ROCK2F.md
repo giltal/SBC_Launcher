@@ -413,3 +413,14 @@ the emulator, but was not on the board yet, so the start-up time from power is n
 - If the driver comes late, an app waits: 2.1 s with a node that opened after 2 s.
 - `tests/board/run.sh`: 102 PASS, 0 failed.
 - Not seen by a person yet: tearing and colours on the TV. The checks look at screenshots.
+
+## Store
+
+2026-12-26, same board, wired network, programs run from memory as above, the real exFAT card. The list and app came from the PC through an SSH tunnel.
+
+- An app of 21 MB downloaded, checked and in its place in 3.5 to 4.2 s; read back from the card with the cache emptied, its SHA-256 is right.
+- Update, start, return to the Store and removal work. An older app is replaced in one step.
+- A file from the P4's release on GitHub, over TLS and GitHub's redirect: 0.7 to 1.5 s until it was fetched and refused as not being our list.
+- `lx-store` runs as `nobody` with 7 to 9 MB, and only while the Store is open.
+- The image grows by 1 MB (libcurl, certificates, lx-store): 61 MB.
+- Not tried: a real list on GitHub (nothing is published), Wi-Fi, power lost while installing.

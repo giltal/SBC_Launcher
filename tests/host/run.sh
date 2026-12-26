@@ -57,9 +57,11 @@ if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
     for t in nes gb sms; do (PAPP_CC=gcc PAPP_OUT=$PWD/$B/emu python3 sdk/tools/papp_build.py "$P4/apps/$t/build.py" > $B/emu-$t.log 2>&1 || { tail -5 $B/emu-$t.log; touch $B/emu-$t.failed; }) & done; wait; EMU="nes gb sms"
   else echo "SKIP console emulators: unshare is not allowed here"; fi
   GPU=gpu; ldconfig -p | grep -q libEGL_mesa || { GPU=; echo "SKIP GPU: no Mesa EGL here (Debian/Ubuntu: libegl-mesa0, libegl-dev, libgles-dev)"; }
+  STORE=store; PYS=python3; $PYS -c "import cryptography" 2>/dev/null || PYS=/usr/bin/python3       # it may be there but not in a virtual environment
+  [ -x $B/pc/lx-store ] && $PYS -c "import cryptography" 2>/dev/null || { STORE=; echo "SKIP Store: needs libcurl and OpenSSL headers (libcurl4-openssl-dev) and python3-cryptography"; }
   # each part has a launcher of its own, so they can run side by side
-  for t in apps screen sound input life $GPU ui wifi bt picker others ${SD:+doom devlink} $EMU; do o=; A=apps; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; case $t in ui) T=tests/ui.py; X=;; wifi) T=tests/ui_wifi.py; X=;; bt) T=tests/ui_bt.py; X=;; picker|others) T=tests/ui_ask.py; X="--part $t";; nes|gb|sms) T=tests/emulators.py; X="--part $t"; A=emu;; esac; [ $t != doom ] || o="--sd $SD"; (python3 $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/$A" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
-  for t in apps screen sound input life $GPU ui wifi bt picker others ${SD:+doom devlink} $EMU; do cat $B/$t.log; done
+  for t in apps screen sound input life $GPU ui wifi bt $STORE picker others ${SD:+doom devlink} $EMU; do o=; A=apps; Y=python3; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; case $t in ui) T=tests/ui.py; X=;; wifi) T=tests/ui_wifi.py; X=;; bt) T=tests/ui_bt.py; X=;; store) T=tests/ui_store.py; X=; Y=$PYS;; picker|others) T=tests/ui_ask.py; X="--part $t";; nes|gb|sms) T=tests/emulators.py; X="--part $t"; A=emu;; esac; [ $t != doom ] || o="--sd $SD"; ($Y $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/$A" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
+  for t in apps screen sound input life $GPU ui wifi bt $STORE picker others ${SD:+doom devlink} $EMU; do cat $B/$t.log; done
   if ls $B/*.failed >/dev/null 2>&1; then echo "FAIL launcher"; exit 1; fi
   echo "PASS launcher and DevLink: P4 apps under lx-core, headless"
 else echo "SKIP launcher: cmake or the P4 repository missing"; fi

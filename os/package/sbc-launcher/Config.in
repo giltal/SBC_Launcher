@@ -4,9 +4,12 @@ config BR2_PACKAGE_SBC_LAUNCHER
 	select BR2_PACKAGE_ALSA_LIB
 	select BR2_PACKAGE_LIBPNG
 	select BR2_PACKAGE_DBUS
+	select BR2_PACKAGE_OPENSSL
+	select BR2_PACKAGE_LIBCURL
+	select BR2_PACKAGE_CA_CERTIFICATES
 	select BR2_PACKAGE_LVGL_SRC
 	help
-	  lx-core, lx-run, lx-scan, lx-ctl and lx-devlink, from this repository.
+	  lx-core, lx-run, lx-scan, lx-store, lx-ctl and lx-devlink, from this repository.
 
 config BR2_PACKAGE_SBC_LAUNCHER_BOARD
 	string "board profile"

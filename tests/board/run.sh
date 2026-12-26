@@ -8,7 +8,7 @@ SSH=$1; BIN=$2; APPS=$3; N=${4:-200}; R=$(cd "$(dirname "$0")/../.." && pwd); PY
 $SSH '[ ! -x /usr/bin/sbc-launch ] || { touch /run/sbc-launch.off; lx-ctl quit; kill $(pidof lx-devlink); sleep 1.5; }' > /dev/null 2>&1 || true
 trap "$SSH 'rm -f /run/sbc-launch.off'" EXIT
 $SSH 'mkdir -p /tmp/lx/bin /tmp/lx/apps; /tmp/lx/bin/lx-ctl quit 2>/dev/null; [ ! -f /tmp/lx/devlink.pid ] || kill $(cat /tmp/lx/devlink.pid) 2>/dev/null; sleep 0.5; dmesg -c > /dev/null' || true
-tar -C "$BIN" -cf - lx-core lx-scan lx-run lx-ctl lx-devlink vpad | $SSH 'tar -C /tmp/lx/bin -xf -'
+tar -C "$BIN" -cf - lx-core lx-scan lx-run lx-ctl lx-devlink vpad $([ ! -f "$BIN/lx-store" ] || echo lx-store) | $SSH 'tar -C /tmp/lx/bin -xf -'
 tar -C "$APPS" -cf - . | $SSH 'tar -C /tmp/lx/apps -xf -'
 $SSH 'for r in /sys/class/drm/renderD*; do [ "$(basename "$(readlink "$r/device/driver")")" != lima ] || chmod 666 "/dev/dri/${r##*/}"; done'      # an image from before Phase 2 does not do this itself
 $SSH 'cat > /tmp/lx/with-sd.sh' < "$R/tests/with-sd.sh"

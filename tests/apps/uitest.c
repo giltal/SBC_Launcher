@@ -1,5 +1,5 @@
 /* uitest: the UI interface apart from the file picker (that is browse_test's).
- *   uitest menu | message | volume | open <target> [arg] | back <target> <arg> | wifi | read <file> | hold */
+ *   uitest menu | message | volume | open <target> [arg] | back <target> <arg> | wifi | store <id> | read <file> | hold */
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -22,7 +22,8 @@ int main(int argc, char **argv)
 		int r = *m == 'o' ? ui->open_app(a, b) : ui->open_app_return(a, b, "returned"), r2 = r ? 1 : ui->open_app(a, b);
 		papp_log("open %d again %d\n", r, r2); return r ? 3 : PAPP_EXIT_OPEN_APP;
 	}
-	if (!strcmp(m, "wifi")) { papp_log("wifi %d store %d\n", ui->wifi(), ui->open_store("emu.nes")); return 0; }
+	if (!strcmp(m, "wifi")) { papp_log("wifi %d store %d %d\n", ui->wifi(), ui->open_store(""), ui->open_store("../x")); return 0; }
+	if (!strcmp(m, "store")) { int r = ui->open_store(a); papp_log("store %d\n", r); return r ? 3 : PAPP_EXIT_OPEN_APP; }
 	papp_surface_t *s = papp_disp_surface_create(&c); int stride; uint16_t *p = papp_disp_lock(s, &stride);
 	for (int i = 0; i < 240 * stride; i++) p[i] = 0xF800;
 	papp_disp_present(s);

@@ -52,11 +52,12 @@ t "module index" test -s "$R/lib/modules/$KV/modules.dep"
 t "Wi-Fi firmware" test -d "$R/lib/firmware/aic8800_fw/USB/aic8800D80"
 for f in usr/bin/modetest usr/bin/glmark2-es2-drm usr/bin/gdbserver usr/bin/strace usr/bin/evtest \
 	usr/sbin/lx-core usr/sbin/lx-ctl usr/sbin/lx-devlink usr/libexec/lx-run usr/libexec/lx-scan usr/share/lx/board.toml usr/share/lx/gamepads.txt \
-	usr/sbin/mkfs.exfat usr/sbin/fsck.exfat usr/sbin/dropbear usr/sbin/wpa_supplicant usr/sbin/udhcpd usr/libexec/lx-bt usr/libexec/bluetooth/bluetoothd usr/sbin/wpa_cli usr/bin/sbc-wifi usr/bin/sbc-wifi-event; do
+	usr/sbin/mkfs.exfat usr/sbin/fsck.exfat usr/sbin/dropbear usr/sbin/wpa_supplicant usr/sbin/udhcpd usr/libexec/lx-bt usr/libexec/lx-store usr/share/lx/store.conf etc/ssl/certs/ca-certificates.crt usr/libexec/bluetooth/bluetoothd usr/sbin/wpa_cli usr/bin/sbc-wifi usr/bin/sbc-wifi-event; do
 	t "program $f" test -e "$R/$f" -o -L "$R/$f"
 done
 # kmsro joins a GPU without a display (lima) to a display without a GPU (rockchip-drm)
 for d in lima kmsro; do t "Mesa driver $d" sh -c "strings -a '$R'/usr/lib/libgallium*.so | grep -qx $d"; done
+t "the Store trusts certificates, and asks over TLS" sh -c "[ \$(grep -c BEGIN '$R/etc/ssl/certs/ca-certificates.crt') -gt 50 ] && grep -q '^url https://' '$R/usr/share/lx/store.conf' && strings -a '$R'/usr/lib/libcurl.so.4 | grep -q /etc/ssl/certs"
 t "the GPU is opened to apps" grep -q '= lima ] || chmod 666' "$R/etc/init.d/S45drivers"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.script.d/*; do t "script ${f##*/}" sh -n "$f"; done
 for f in partx sfdisk blkid; do t "program $f of util-linux" sh -c "ls '$R'/sbin/$f '$R'/usr/sbin/$f '$R'/bin/$f '$R'/usr/bin/$f 2>/dev/null | while read -r p; do [ -L \$p ] || echo \$p; done | grep -q ."; done

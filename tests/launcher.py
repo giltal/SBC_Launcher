@@ -69,6 +69,8 @@ try:
 
     if part('screen'):
         if a.headless:
+            till = time.time() + 3                     # on a busy computer it comes a little after the socket
+            while not os.path.exists(tmp + '/ready') and time.time() < till: time.sleep(0.02)
             check('the first picture is announced', os.path.exists(tmp + '/ready'))
             open(tmp + '/home.txt', 'w').write('SBC Launcher\n192.0.2.7\nDevLink PIN 123456\n' + 'x' * 300 + '\n'); ctl('home'); time.sleep(0.1); o = ctl('screen')
             check('the home screen shows the address given to it', '192.0.2.7' in o, o)

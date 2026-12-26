@@ -67,6 +67,11 @@
 | 2026-12-26 | The SDK has one file of forwarders for OpenGL ES 2.0 and 2.1, looked up on the first call; `papp_build.py` adds it by itself when an app calls GL | No choice to make when building, and the linker leaves out what is not called |
 | 2026-12-26 | Compiled shaders are kept in `/data/shaders`, at most 32 MB, shared by all apps | The root is read-only. Apps already share a user and the card |
 | 2026-12-26 | Only the GPU's device node is open to apps, not the display's | An app gets a descriptor for display buffers from lx-core, without rights over the display. Mesa therefore writes one harmless line, "failed to open /dev/dri/renderD128", into every GL app's log |
+| 2026-12-26 | The Store is built, as proposed: files in a GitHub release, a list signed by the owner on their PC, first only apps that were played | The owner's word. `docs/STORE.md` |
+| 2026-12-26 | The list is text with the signature in its first line, not JSON with a second file | One file cannot be half replaced, and no JSON reader is needed on the board |
+| 2026-12-26 | All icons are one file | A release holds 1000 files, and one download is quicker than fifty |
+| 2026-12-26 | libcurl with OpenSSL, not mbedTLS | OpenSSL is in the image already, for Wi-Fi |
+| 2026-12-26 | An app opens the Store with UI `open_store`; it is no longer "unsupported" | As on the P4 |
 
 ## Proposed changes to interfaces shared with the P4
 
@@ -79,4 +84,3 @@
   separate polygons and cannot be changed". Where there is no gl4es, `create` ignores the bit and Mesa draws. lx-run would load `libGL` of gl4es
   over an ES 2.0 context. Only our own `papp_abi_sbc.h` changes. Not built: there is no such game yet, and S5 shows Mesa ahead in all other cases.
   Until then `flags` other than 0 is refused, so the bit is free.
-- **The Store**: four decisions in `docs/STORE_PLAN.md`.

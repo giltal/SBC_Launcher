@@ -383,6 +383,16 @@ static int open_(const char *target, const char *arg, const char *back)
 }
 static int open_app(const char *t, const char *a) { return open_(t, a, NULL); }
 static int open_app_return(const char *t, const char *a, const char *back) { return open_(t, a, back ? back : ""); }
-static int open_store(const char *id) { return id && *id ? PAPP_E_UNSUPPORTED : PAPP_E_ARG; }     /* until there is a Store */
+static int open_store(const char *id)
+{
+	static lx_ask_t q; int r = PAPP_E_EXIT;
+	if (!id || !*id || strlen(id) >= sizeof ((papp_manifest_t *)0)->id) return PAPP_E_ARG;
+	for (const char *p = id; *p; p++) if (!isalnum((unsigned char)*p) && !strchr("._-", *p)) return PAPP_E_ARG;
+	pthread_mutex_lock(&s_one);
+	q = (lx_ask_t){ .kind = LX_ASK_OPEN, .flags = LX_ASK_STORE }; strcpy(q.title, id);
+	if (ask_once(&q, NULL)) r = s_index;
+	pthread_mutex_unlock(&s_one);
+	return r;
+}
 
 const papp_if_ui_t g_if_ui = { { PAPP_IF_UI, PAPP_IF_UI_VER, sizeof(papp_if_ui_t) }, pick_file, message, menu, volume, wifi, open_app, open_store, open_app_return };

@@ -170,6 +170,20 @@ int  bt_pollfd(struct pollfd *p);
 void bt_dispatch(void);
 int  bt_tick(void);
 
+/* -- store.c: apps from the internet, through lx-store -- */
+typedef struct { char id[32], dir[40], name[40], version[16], cat[16], license[60], source[200], text[240]; long long size; bool usable, icon; } store_app_t;      /* usable: this launcher has what it needs */
+typedef struct { bool ready, failed; int n, busy, percent, last; unsigned gen, moved, done; long long serial; char note[200]; store_app_t app[500]; } store_t;      /* busy: being installed, or -1; done: how many were installed, last: which one; gen: goes up with every change, moved: with the percent */
+void store_init(const char *prog, const char *conf, const char *data);
+void store_use(bool on);
+const store_t *store_state(void);
+const uint32_t *store_icon(int i);           /* SCAN_ICON x SCAN_ICON, ARGB */
+void store_serial(long long seen);           /* from the settings: the highest number of a list so far */
+void store_get(int i, const char *have);     /* have: the .papp to replace, or "" */
+void store_stop(void);
+void store_again(void);
+int  store_pollfd(struct pollfd *p);
+void store_dispatch(void);
+
 /* -- ui.c: home, settings and the HOME menu, with LVGL -- */
 typedef struct { const char *sd, *data, *scan, *text, *boot; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address, file that says the app for the start was seen to */
 void no_rights(void);                        /* for a child that works on the card */

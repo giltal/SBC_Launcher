@@ -12,7 +12,7 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
-#define LX_PROTO_VERSION 4
+#define LX_PROTO_VERSION 5
 #define LX_MAX_BUFFERS   16          /* per app, all surfaces together */
 #define LX_FD_SOCKET     3           /* descriptors lx-run starts with */
 #define LX_FD_DRM        4           /* not there on the headless backend */
@@ -58,7 +58,7 @@ typedef struct {
 
 /* What the UI interface asks lx-core to show. lx-run reads the card, as the app's user; lx-core only draws, and copies this first */
 enum { LX_ASK_LIST = 1, LX_ASK_MENU, LX_ASK_MESSAGE, LX_ASK_VOLUME, LX_ASK_OPEN };
-enum { LX_ASK_KEEP = 1 };            /* flags. LIST: the same list again: the search stays. OPEN: come back to this app afterwards */
+enum { LX_ASK_KEEP = 1, LX_ASK_STORE = 2 };      /* flags. LIST: the same list again: the search stays. OPEN: come back to this app afterwards; or the Store, at this id */
 enum { LX_IT_DIR = 1, LX_IT_FAV = 2, LX_IT_SAVE = 4 };
 enum { LX_LIST_OK = 1, LX_LIST_RUN, LX_LIST_FAV, LX_LIST_BACK, LX_LIST_TAB };     /* answer.what; index: the entry (-1 = none), or the tab */
 #define LX_ASK_MAX 8192

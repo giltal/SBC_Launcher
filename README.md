@@ -7,7 +7,7 @@ First board: **Radxa ROCK 2F** (RK3528A, Mali-450). It keeps the app API of the
 [ESP32-P4 Launcher](https://github.com/giltal/ESP32_P4_Launcher).
 
 **Status: under construction. P4 apps, Doom among them, run on the ROCK 2F with picture, sound and pads; as do
-OpenGL ES 2.0 and 2.1 test programs. The image starts into a home screen with settings, Wi-Fi and Bluetooth. There is no Store yet.**
+OpenGL ES 2.0 and 2.1 test programs. The image starts into a home screen with settings, Wi-Fi and Bluetooth. The Store is built but not open yet.**
 
 | What | State |
 |---|---|

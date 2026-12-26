@@ -2,6 +2,7 @@
  *   lx-core [--headless] [--no-cgroup] [--profile file] [--run lx-run] [--socket path] [--maps folder with gamepads.txt]
  *           [--crashes folder for crash reports] [--home-text file with the board's address, shown in Settings]
  *           [--sd the card, /sd] [--data folder for the settings, /data] [--scan lx-scan]
+ *           [--store lx-store] [--store-conf its address and keys; store.conf in the data folder goes before it]
  *           [--log file, kept below 1 MB] [--ready file to make when the first picture is on the screen]
  * Exit code 3: there is no monitor.
  * Commands come as one packet each on a local socket (lx-ctl): words separated by NUL. */
@@ -194,7 +195,7 @@ const char *g_sd = "/sd";
 int main(int argc, char **argv)
 {
 	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL, NULL };
-	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant", *bt = "/usr/libexec/lx-bt";
+	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant", *bt = "/usr/libexec/lx-bt", *st = "/usr/libexec/lx-store", *stc = "/usr/share/lx/store.conf";
 	for (int i = 1; i < argc; i++) {
 		const char *v = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(argv[i], "--headless")) headless = true;
@@ -211,6 +212,8 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--ready") && v) { s_ready = v; i++; }
 		else if (!strcmp(argv[i], "--once") && v) { up.boot = v; i++; }        /* made when the app of "At boot" was seen to; without it none starts */
 		else if (!strcmp(argv[i], "--bt") && v) { bt = v; i++; }
+		else if (!strcmp(argv[i], "--store") && v) { st = v; i++; }
+		else if (!strcmp(argv[i], "--store-conf") && v) { stc = v; i++; }
 		else if (!strcmp(argv[i], "--wifi") && v) { wifi = v; i++; }
 		else if (!strcmp(argv[i], "--crashes") && v) { s_crash_dir = v; i++; }
 		else { fprintf(stderr, "lx-core: unknown option %s\n", argv[i]); return 2; }
@@ -234,7 +237,7 @@ int main(int argc, char **argv)
 #endif
 	int d = display_init(be);
 	if (d) { logf_(d == -2 ? "no monitor (%s)" : "no display (%s)", be->name); return d == -2 ? 3 : 1; }
-	wifi_init(wifi); bt_init(bt);
+	wifi_init(wifi); bt_init(bt); store_init(st, stc, up.data);
 	if (ui_init(&up)) return 1;
 	static char own[120]; snprintf(own, sizeof own, "%s/config", g_sd);
 	if (input_init(!headless, own, maps, &ui_input)) { logf_("no input: %s", strerror(errno)); return 1; }
@@ -249,9 +252,9 @@ int main(int argc, char **argv)
 
 	while (!s_quit) {
 		log_check();
-		struct pollfd p[9 + 2 + MAX_CLIENTS + INPUT_MAX_FDS]; int n = 0;
+		struct pollfd p[10 + 2 + MAX_CLIENTS + INPUT_MAX_FDS]; int n = 0;
 		n += display_pollfd(p + n);
-		p[n++] = (struct pollfd){ sfd, POLLIN, 0 }; p[n++] = (struct pollfd){ s_listen, POLLIN, 0 }; n += audio_pollfd(p + n); n += ui_pollfd(p + n); n += wifi_pollfd(p + n); n += bt_pollfd(p + n);
+		p[n++] = (struct pollfd){ sfd, POLLIN, 0 }; p[n++] = (struct pollfd){ s_listen, POLLIN, 0 }; n += audio_pollfd(p + n); n += ui_pollfd(p + n); n += wifi_pollfd(p + n); n += bt_pollfd(p + n); n += store_pollfd(p + n);
 		int a0 = n, an = app_pollfds(p + n), c0 = n += an;
 		for (int i = 0; i < MAX_CLIENTS; i++) p[n++] = (struct pollfd){ s_client[i], POLLIN, 0 };    /* -1 is ignored */
 		int f0 = n; n += display_fence(p + n);
@@ -268,6 +271,7 @@ int main(int argc, char **argv)
 		if (p[4].revents) ui_dispatch();
 		if (p[5].revents) wifi_dispatch();
 		if (p[6].revents) bt_dispatch();
+		if (p[7].revents) store_dispatch();
 		app_dispatch(p + a0, an);
 		if (p[1].revents) {
 			struct signalfd_siginfo si; bool chld = false;
