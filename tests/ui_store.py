@@ -38,7 +38,7 @@ refuses('a changed app with the same version', store.make, tmp + '/no', [app('he
 b = open(first + '/' + files[1], 'r+b'); b.seek(50); was = b.read(1); b.seek(50); b.write(b'\xff'); b.close(); refuses('a damaged file', store.look, first); path = app('hello', 'hello', '1.9.1'); open(path, 'ab').write(b'\0/home/somebody/src/x.c\0'); refuses('a folder name of the PC it was built on', store.make, tmp + '/no', [path], tmp + '/apps.json'); refuses('a developer app', store.make, tmp + '/no', [app('hello', 'hello', hidden=True)], tmp + '/apps.json'); b = open(first + '/' + files[1], 'r+b'); b.seek(50); b.write(was); b.close()
 calls = []
 def gh(w, **k): calls.append(w); return subprocess.CompletedProcess(w, 0, json.dumps({'assets': [{'name': files[1]}]}), '')
-store.publish(first, False, gh); check('publish without --yes only looks', [c[2] for c in calls] == ['view'], calls); store.publish(first, True, gh); up = [c for c in calls if c[2] == 'upload']
+store.publish(first, False, gh); check('publish without --yes only looks', [c[2] for c in calls] == ['view'], calls); store.publish(first, True, gh); up = [c for c in calls if c[2] == 'upload']; check('the release says licence and source of each app', calls[-1][2] == 'edit' and all(x['license'] in calls[-1][-1] and x['source'] in calls[-1][-1] for x in apps.values()), calls[-1])
 check('publish: what is missing first, the list last', len(up) == 2 and len(up[0]) == 6 + 4 and up[1][-1].endswith('apps.lxs') and not any(files[1] in x for x in up[0]), up)
 offers = dict(re.findall(r'([A-Z]+)(\d+)', re.search('^offers (.*)$', open(here + '/../store/store.conf').read(), re.M).group(1))); check('store.conf offers what papp_check.py says', {k: int(v) for k, v in offers.items()} == papp_check.OFFERED, offers)
 

@@ -198,6 +198,14 @@ def look(out, key=None):
     return apps, [line.split()[0] for line in want]
 
 
+def notes(apps):
+    """For who finds the files on GitHub: whose code it is, and where"""
+    return "\n".join(["Files of the Store in the launcher. They are for small ARM Linux boards with this launcher, not for the ESP32-P4.", "",
+                      "| App | Version | Licence | Source |", "|---|---|---|---|",
+                      *(f"| {a['name']} | {a['version']} | {a['license']} | {a['source']} |" for a in apps.values()), "",
+                      f"Built with the SDK in https://github.com/{REPO} (`sdk/`)."])
+
+
 def publish(out, yes, run=subprocess.run):
     """The apps first and the list last: at every moment a board finds what its list names. Old files stay for boards with an old list."""
     apps, files = look(out)
@@ -220,6 +228,7 @@ def publish(out, yes, run=subprocess.run):
     if new:
         run([*gh, "upload", RELEASE, "-R", REPO, *(os.path.join(out, f) for f in new)], check=True)
     run([*gh, "upload", RELEASE, "-R", REPO, "--clobber", os.path.join(out, "apps.lxs")], check=True)
+    run([*gh, "edit", RELEASE, "-R", REPO, "--notes", notes(apps)], check=True)
     print("published")
 
 
