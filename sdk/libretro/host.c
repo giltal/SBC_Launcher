@@ -6,7 +6,8 @@
  *                                  some cores do not return for each picture
  * What differs from emulator to emulator is in emu_cfg (made by build.py from emus.py).
  *
- * The sound paces the game: the core runs on the main thread, and writing sound waits for room. Pictures drawn by the CPU
+ * The sound paces the game: the core runs on the main thread, and writing sound waits for room (not where a core keeps the
+ * time itself: own_pace). Pictures drawn by the CPU
  * go to a thread of their own, so that the display never holds up the game; with the GPU the core draws into our frame. */
 #include "papp/papp.h"
 #include "papp/gpu.h"
@@ -85,11 +86,14 @@ static void *video(void *x)
 		papp_disp_present_ext(s_surf, p->px);
 	}
 }
-/* The display makes square pixels of ours: a picture meant for 4:3 gets as many columns as that takes */
-static int wide(int w, int h)
+/* The display makes square pixels of ours: a picture meant for 4:3 gets as many columns, or lines, as that takes */
+static void shape(int w, int h, int *dw, int *dh)
 {
-	float a = s_av.geometry.aspect_ratio; int n = a > 0.1f ? (int)(h * (s_rot & 1 ? 1 / a : a) + 0.5f) : w;
-	return EMU_SQUARE || n <= w || n > 4 * w ? w : n;
+	float a = s_av.geometry.aspect_ratio; *dw = w; *dh = h;
+	if (EMU_SQUARE || a < 0.1f || a > 10) return;
+	int n = h * a + 0.5f; if (n >= w) *dw = n < 4 * w ? n : w; else { n = w / a + 0.5f; *dh = n < 4 * h ? n : h; }
+	if (*dw > 1920) *dw = 1920;
+	if (*dh > 1080) *dh = 1080;
 }
 static uint16_t s_line[4096];
 static const uint16_t *line565(const uint8_t *s, int w)
@@ -111,19 +115,23 @@ static void picture(const void *data, unsigned w, unsigned h, size_t pitch)
 		return;
 	}
 	if (!w || !h || w > 2048 || h > 2048) return;
-	int ow = s_rot & 1 ? h : w, oh = s_rot & 1 ? w : h, dw = wide(ow, oh); struct pic *p = &s_pic[s_draw];
-	if ((int)w != s_shown_w || (int)h != s_shown_h) papp_log("picture: %ux%u, shown as %dx%d\n", s_shown_w = w, s_shown_h = h, dw, oh);
-	if (p->room < (size_t)dw * oh) { free(p->px); p->room = (size_t)dw * oh; if (!(p->px = malloc(p->room * 2))) { p->room = 0; return; } }
-	p->w = dw; p->h = oh;
-	static uint16_t col[4096]; static int cw, cd; if (cw != ow || cd != dw) { cw = ow; cd = dw; for (int x = 0; x < dw; x++) col[x] = x * ow / dw; }
-	if (!(s_rot & 1)) for (int y = 0; y < oh; y++) {
-		const uint16_t *s = line565((const uint8_t *)data + pitch * (s_rot ? h - 1 - y : y), w); uint16_t *d = p->px + (size_t)y * dw;
-		if (s_rot) for (int x = 0; x < dw; x++) d[x] = s[w - 1 - col[x]]; else if (dw == (int)w) memcpy(d, s, w * 2); else for (int x = 0; x < dw; x++) d[x] = s[col[x]];
-	} else for (int y = 0; y < (int)h; y++) {            /* turned by a quarter, against the clock: a cabinet with its screen on end */
-		const uint16_t *s = line565((const uint8_t *)data + pitch * y, w); int c = s_rot == 1 ? y : (int)h - 1 - y;
-		for (int x = 0; x < (int)w; x++) p->px[(size_t)(s_rot == 1 ? (int)w - 1 - x : x) * dw + c * dw / ow] = s[x];
+	int ow = s_rot & 1 ? h : w, oh = s_rot & 1 ? w : h, dw, dh; shape(ow, oh, &dw, &dh); struct pic *p = &s_pic[s_draw];
+	if ((int)w != s_shown_w || (int)h != s_shown_h) papp_log("picture: %ux%u, shown as %dx%d\n", s_shown_w = w, s_shown_h = h, dw, dh);
+	if (p->room < (size_t)dw * dh) { free(p->px); p->room = (size_t)dw * dh; if (!(p->px = malloc(p->room * 2))) { p->room = 0; return; } }
+	p->w = dw; p->h = dh;
+	static uint16_t col[2048], turned[2048]; static int cw, cd; if (cw != ow || cd != dw) { cw = ow; cd = dw; for (int x = 0; x < dw; x++) col[x] = x * ow / dw; }
+	for (int y = 0, had = -1; y < dh; y++) {
+		int sy = y * oh / dh; uint16_t *o = p->px + (size_t)y * dw; const uint16_t *s;
+		if (sy == had) { memcpy(o, o - dw, dw * 2); continue; }
+		had = sy;
+		if (s_rot & 1) {                                 /* turned by a quarter: a cabinet with its screen on end. 1: against the clock */
+			int c = s_rot == 1 ? (int)w - 1 - sy : sy; const uint8_t *q = (const uint8_t *)data; bool four = s_fmt == RETRO_PIXEL_FORMAT_XRGB8888;
+			static uint32_t b[2048]; for (int x = 0; x < ow; x++) { const uint8_t *r = q + pitch * (s_rot == 1 ? x : (int)h - 1 - x); if (four) b[x] = ((const uint32_t *)r)[c]; else ((uint16_t *)b)[x] = ((const uint16_t *)r)[c]; }
+			s = line565((uint8_t *)b, ow);
+		} else s = line565((const uint8_t *)data + pitch * (s_rot ? oh - 1 - sy : sy), w);
+		if (s_rot == 2) { for (int x = 0; x < ow; x++) turned[x] = s[ow - 1 - x]; s = turned; }
+		if (dw == ow) memcpy(o, s, dw * 2); else for (int x = 0; x < dw; x++) o[x] = s[col[x]];
 	}
-	if ((s_rot & 1) && dw != ow) for (int y = 0; y < oh; y++) { uint16_t *d = p->px + (size_t)y * dw; for (int x = dw - 1; x >= 0; x--) d[x] = d[col[x] * dw / ow]; }
 	pthread_mutex_lock(&s_vm);
 	int spare = s_ready >= 0 ? s_ready : s_ready <= -2 ? -2 - s_ready : 2; s_ready = s_draw; s_draw = spare; pthread_cond_signal(&s_vc);
 	pthread_mutex_unlock(&s_vm);
@@ -138,7 +146,7 @@ static void sound_open(void)
 	papp_audio_cfg_t c = { .rate = s_au_rate = r, .channels = 2, .format = PAPP_AUDIO_S16, .latency_ms = EMU_LATENCY };
 	s_au = papp_audio_open(&c); if (!s_au) papp_log("no sound at %u Hz\n", r);
 }
-static size_t sound(const int16_t *d, size_t n) { s_sound += n; if (!s_mute && s_au) papp_audio_write(s_au, d, n, 200); return n; }
+static size_t sound(const int16_t *d, size_t n) { s_sound += n; if (!s_mute && s_au) papp_audio_write(s_au, d, n, EMU_OWN_PACE ? 0 : 200); return n; }
 static void sound1(int16_t l, int16_t r)
 {
 	static int16_t b[512][2]; static int n; b[n][0] = l; b[n][1] = r;
@@ -171,8 +179,10 @@ static void pads_read(void)
 		if (g->lt > 20000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_L2;
 		if (g->rt > 20000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_R2;
 		if (EMU_STICK_IS_PAD) {
-			if (g->lx < -16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_LEFT; if (g->lx > 16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_RIGHT;
-			if (g->ly < -16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_UP; if (g->ly > 16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_DOWN;
+			if (g->lx < -16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_LEFT;
+			if (g->lx > 16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_RIGHT;
+			if (g->ly < -16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_UP;
+			if (g->ly > 16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_DOWN;
 		}
 	}
 }
@@ -208,8 +218,9 @@ static bool gl_new(void)
 {
 	const papp_if_gpu_t *g = papp_gpu(); papp_gpu_info_t in; if (!g || g->info(&in)) return false;
 	papp_gpu_cfg_t c = { .width = s_av.geometry.base_width, .height = s_av.geometry.base_height, .api = PAPP_GL_ES2, .format = PAPP_PIXFMT_RGB565, .depth_bits = 24, .stencil_bits = 8, .scale = PAPP_SCALE_FIT_ASPECT, .buffers = 3, .swap_interval = 0 };
-	if (g->create(&c, NULL, &s_gl)) { c.depth_bits = 16; c.stencil_bits = 0; if (g->create(&c, NULL, &s_gl)) return false; }
-	papp_log("GPU: %s, %ux%u, depth %u stencil %u\n", in.renderer, c.width, c.height, c.depth_bits, c.stencil_bits);
+	/* A GPU may have a stencil buffer only beside 32-bit pixels */
+	if ((!s_hw.stencil || (g->create(&c, NULL, &s_gl) && (c.format = PAPP_PIXFMT_XRGB8888, g->create(&c, NULL, &s_gl)))) && !s_gl) { c.format = PAPP_PIXFMT_RGB565; c.depth_bits = 16; c.stencil_bits = 0; if (g->create(&c, NULL, &s_gl)) return false; }
+	papp_log("GPU: %s, %ux%u, %s, depth %u stencil %u\n", in.renderer, c.width, c.height, c.format == PAPP_PIXFMT_RGB565 ? "16 bit" : "32 bit", c.depth_bits, c.stencil_bits);
 	return true;
 }
 static bool env(unsigned cmd, void *d)
@@ -298,7 +309,7 @@ static bool menu(void)                                 /* false: leave the game 
 		case M_LOAD: if (!state(true)) { note = "could not load"; again = true; } break;
 		case M_RESTART: retro_reset(); break;
 		case M_DELETE: unlink(s_state); note = "save deleted"; again = true; break;
-		case M_VOLUME: papp_ui_volume(); again = true; break;
+		case M_VOLUME: papp_ui_volume(); at = 0; again = true; break;
 		case M_EXIT: stay = false; break;
 		}
 		if (papp_exit_requested()) again = false;

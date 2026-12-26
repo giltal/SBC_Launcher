@@ -24,7 +24,7 @@ from emus import EMUS  # noqa: E402
 
 SRC = os.path.abspath(os.path.expanduser(os.environ.get("LIBRETRO_SRC", "~/lr")))
 PATCHES = os.path.abspath(os.path.expanduser(os.environ.get("LIBRETRO_PATCHES", "~/RetroArch-PI/buildroot-external/package/retroarch")))
-DROP = re.compile(r"-march=.*|-mcpu=.*|-mtune=.*|-mfpu=.*|-mfloat-abi=.*|-static-libgcc|-static-libstdc\+\+|-lstdc\+\+|-lgcc.*|-lGLESv2|-lEGL|-lGL|-s|-Wl,-?-version-script.*|-Wl,-soname.*|-Wl,-h,.*|-Wl,-O1|-fuse-ld=.*|-flto.*|-fno-fat-lto-objects|-fipa-.*|-frename-registers|-fuse-linker-plugin|-Wl,--no-undefined.*|-Wl,-z,defs|-rdynamic")
+DROP = re.compile(r"-march=.*|-mcpu=.*|-mtune=.*|-mfpu=.*|-mfloat-abi=.*|-static-libgcc|-static-libstdc\+\+|-lstdc\+\+|-lgcc.*|-lGLESv2|-lEGL|-lGL|-s|-Wl,-?-version-script.*|-Wl,-soname.*|-Wl,-h,.*|-Wl,-O1|-fuse-ld=.*|-flto.*|-fno-fat-lto-objects|-fipa-.*|-frename-registers|-fuse-linker-plugin|-Wl,--?no-undefined.*|-Wl,-z,defs|-rdynamic")
 MAP = "{ global: papp_module; local: *; };\n"
 
 
@@ -61,7 +61,7 @@ def config(name, e):
     q = lambda s: json.dumps(s, ensure_ascii=False)
     d = {"ID": q("emu." + name), "NAME": q(e["name"]), "DIR": q(name), "EXT": q(e["ext"]), "HELP": q(e.get("help", "")), "EXCLUDE": q(e.get("exclude", "neogeo.zip")),
          "SQUARE": e.get("square", 0), "XY_MENU": e.get("xy_menu", 0), "BY_LABEL": e.get("by_label", 0), "STICK_IS_PAD": e.get("stick", 0), "STATES": e.get("states", 1), "STATE_AFTER": e.get("state_after", 2),
-         "LATENCY": e.get("latency", 100), "GL_RESIZE": e.get("gl_resize", 1), "UNLOAD": e.get("unload", 1), "DEVICE": e.get("device", "RETRO_DEVICE_JOYPAD")}
+         "LATENCY": e.get("latency", 100), "GL_RESIZE": e.get("gl_resize", 1), "UNLOAD": e.get("unload", 1), "OWN_PACE": e.get("own_pace", 0), "DEVICE": e.get("device", "RETRO_DEVICE_JOYPAD")}
     t = "#pragma once\n" + "".join(f"#define EMU_{k} {v}\n" for k, v in d.items())
     t += "static const char *const emu_roots[] = { " + ", ".join(q("/sd/roms/" + r) for r in e["roots"]) + ", 0 };\n"
     return t + "static const char *const emu_opts[][2] = { " + "".join("{ %s, %s }, " % (q(k), q(v)) for k, v in e.get("opts", {}).items()) + "{ 0, 0 } };\n"
@@ -72,10 +72,12 @@ def host(name, e, work):
     with open(os.path.join(work, "emu_cfg.h"), "w", encoding="utf-8") as f:
         f.write(config(name, e))
     ver = os.path.join(HERE, "version.txt")
+    with open(os.path.join(SDK, "runtime", "gl_calls.c"), encoding="utf-8") as f, open(os.path.join(work, "gl_weak.h"), "w") as g:
+        g.write("".join(f"#pragma weak {n}\n" for n in sorted(set(re.findall(r"\bgl[A-Z]\w*", f.read())))))      # a core's own come first
     out = []
     for s in [os.path.join(SDK, "runtime", f) for f in ("sdk_module.c", "libc_extra.c")] + ([os.path.join(SDK, "runtime", "gl_calls.c")] if e.get("gl") else []) + [os.path.join(HERE, "host.c")]:
         o = os.path.join(work, os.path.basename(s)[:-2] + ".o")
-        run(papp_build.compiler() + papp_build.CFLAGS + ["-I" + work, f"-ffile-prefix-map={ROOT}/=", f'-DPAPP_APP_VERSION="{open(ver).read().strip()}"', "-Wno-misleading-indentation", "-Wno-deprecated-non-prototype", "-c", s, "-o", o])
+        run(papp_build.compiler() + papp_build.CFLAGS + ["-I" + work, f"-ffile-prefix-map={ROOT}/=", f'-DPAPP_APP_VERSION="{open(ver).read().strip()}"', "-Wno-misleading-indentation", "-Wno-deprecated-non-prototype"] + (["-include", os.path.join(work, "gl_weak.h")] if s.endswith("gl_calls.c") else []) + ["-c", s, "-o", o])
         out.append(o)
     return out
 
@@ -157,5 +159,11 @@ def build(name):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--test"]:                      # the host with a core of our own, for tests: --test <core.c>
+        w = os.path.join(os.environ["PAPP_OUT"], "test-cfg")
+        os.makedirs(w, exist_ok=True)
+        with open(os.path.join(w, "emu_cfg.h"), "w") as h:
+            h.write(config("test", dict(name="Test Emulator", ext=".tst", roots=["none", "test"], stick=1, xy_menu=1, opts=dict(test_speed="fast", test_colour="pink"))))
+        sys.exit(subprocess.run([sys.executable, os.path.join(SDK, "tools", "papp_build.py"), "--name", "test", "--src", os.path.join(HERE, "host.c"), sys.argv[2], "--inc", w, HERE]).returncode)
     for n in sys.argv[1:] or EMUS:
         build(n)

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """The console emulators of the P4, each with a game of our own (tiny_roms.py): chosen in the picker, played, left, and back in the picker.
-  emulators.py --bin DIR --apps DIR (with nes/nes.papp and so on: papp_build.py makes them) [--part nes|gb|sms] [--keep DIR]      needs unshare"""
+  emulators.py --bin DIR --apps DIR (with nes/nes.papp and so on: papp_build.py makes them) [--part nes|gb|sms|test] [--keep DIR]      needs unshare"""
 from uikit import *
 import uikit
 subprocess.run([sys.executable, here + '/tiny_roms.py', sd + '/roms'], check=True)
 uikit.wrap = ['unshare', '-rm', 'sh', here + '/with-sd.sh', sd]; uikit.card = '/sd'
 os.environ['SDROOT'] = '/tmp/sdroot-emu' + (a.part or '')
-for n in ('nes', 'gb', 'sms'): os.makedirs(f'{sd}/apps/{n}'); shutil.copy(f'{a.apps}/{n}/{n}.papp', f'{sd}/apps/{n}')
+os.makedirs(sd + '/roms/test'); open(sd + '/roms/test/tiny.tst', 'w').write('2 0 160 120 133\n')
+for n in ('nes', 'gb', 'sms', 'test'):
+    if a.part in (None, n): os.makedirs(f'{sd}/apps/{n}'); shutil.copy(f'{a.apps}/{n}/{n}.papp', f'{sd}/apps/{n}')
 def frames(): return int(re.search(r'frames (\d+)', ctl('status')).group(1))
 def hold(b): ctl('input', 'pad', 1, hex(1 << BTN[b])); time.sleep(0.12); ctl('input', 'pad', 1, '0'); time.sleep(0.05)      # a game looks once per picture
 def play(n, game):
@@ -23,9 +25,27 @@ def play(n, game):
     pad('A'); wait(lambda: where() == 'box'); check(f'{n}: Resume', ring() == 'Resume'); pad('A'); check(f'{n}: and it plays on', wait(lambda: 'frames' in ctl('status') and frames() > 60, 8), log())
     # not all of them look whether they have to end: then they are ended after two seconds, as on the P4
     pad('HOME'); go('Quit to home', 'DOWN'); pad('A'); check(f'{n}: Quit from the HOME menu', wait(lambda: p.poll() is not None) and re.search('signal 0 forced 0|signal 9 forced 1', log()), log())
+def shape(name, words, box):
+    '''The test core's marked corners, in a picture that has to fill just this part of the screen'''
+    open(f'{sd}/roms/test/{name}.tst', 'w').write(words)
+    p = subprocess.Popen([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', '/sd/apps/test/test.papp', f'/sd/roms/test/{name}.tst', 'play', '2'], stdout=open(f'{tmp}/{name}.out', 'w'), stderr=subprocess.STDOUT)
+    ok = wait(lambda: 'frames' in ctl('status') and frames() > 20, 8); s = shot('retro-' + name); p.wait(); x0, y0, x1, y1 = box
+    see = [s[2](x, y) for x, y in ((x0 + 9, y0 + 9), (x1 - 9, y0 + 9), (x0 + 9, y1 - 9), (x1 - 9, y1 - 9))] + [s[2](x, y) for x, y in ((x0 - 9, y0 + 99), (x1 + 9, y0 + 99)) if 0 <= x < 1920] + [s[2](900, y) for y in (y0 - 9, y1 + 9) if 0 <= y < 1080]
+    want = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)] + [(0, 0, 0)] * (len(see) - 4)
+    check(f'test: {name}', ok and all(abs(i - j) < 9 for c, d in zip(see, want) for i, j in zip(c, d)), (see, open(f'{tmp}/{name}.out').read()))
+def retro():
+    log = open(f'{tmp}/test.out').read()
+    check('test: the core\'s options: ours, and its own where ours is none it knows', 'options fast red' in log and 'has no value pink' in log, log)
+    check('test: the saved game came back', 'back at picture' in log, log)
+    r = open(f'{sd}/odroid/data/test/tiny.tst.srm', 'rb').read(); check('test: the battery memory is kept from start to start', len(r) == 16 and r[0] >= 1, (r, log))
+    shape('15 bit', '0 0 320 240 133', (240, 0, 1680, 1080)); shape('32 bit, wide pixels', '1 0 160 240 133', (240, 0, 1680, 1080)); shape('16 bit, narrow pixels', '2 0 640 240 133', (240, 0, 1680, 1080))
+    shape('a quarter turn', '1 1 320 240 75', (555, 0, 1365, 1080)); shape('half a turn', '2 2 320 240 133', (240, 0, 1680, 1080)); shape('three quarters', '0 3 320 240 75', (555, 0, 1365, 1080)); shape('no shape given', '2 0 480 270 0', (0, 0, 1920, 1080))
+    out = subprocess.run([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', '/sd/apps/test/test.papp', '/sd/roms/test/tiny.tst', 'speed', '6', 'test_speed=faster'], capture_output=True, text=True); out = out.stdout + out.stderr
+    m = re.search(r'speed (\d+)', out); check('test: as fast as it can, with an option of the test', m and int(m[1]) > 150 and 'options faster red' in out, out)
 try:
     start()
-    for n, g in (('nes', 'tiny'), ('nes', 'Zipped'), ('gb', 'tiny'), ('sms', 'tiny')):
+    for n, g in (('nes', 'tiny'), ('nes', 'Zipped'), ('gb', 'tiny'), ('sms', 'tiny'), ('test', 'tiny')):
         if a.part in (None, n): play(n, g)
+    if a.part in (None, 'test'): retro()
 finally: finish()
 sys.exit(bool(failed))
