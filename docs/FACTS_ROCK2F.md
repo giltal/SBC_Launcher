@@ -385,3 +385,31 @@ the emulator, but was not on the board yet, so the start-up time from power is n
   driver. Networks with WPA2 and WPA3 should be joined with WPA2 (wpa_supplicant's source drops SAE then; not tried), those with WPA3 alone are shown as not usable.
 - Bluetooth: BlueZ 5.87 on `hci0` (AIC8800, USB) finds devices near the board. `/var/lib/bluetooth` is on the read-only system partition, so nothing paired
   was kept; it is now a folder of `/data`.
+
+## Phase 2: OpenGL for apps
+
+2026-12-26, same board, programs run from memory as above. Mesa 26.2.8, `Mali450`, 640x480 RGB565 enlarged by the display.
+
+`gpu_test`: 0 failed. OpenGL ES 2.0 and 2.1 (GLSL 1.20), textures up to 4096, 4 samples, no texture reads in vertex shaders, 32-bit indices work.
+
+`gpu_bench 0.6`: the most work with which 60 frames per second are still reached, each kind alone:
+
+| What | Most at 60 Hz |
+|---|---|
+| fill, blended, plain colour | 184 million pixels per s: 10 times the whole picture per frame |
+| fill, blended, textured | 313 million pixels per s: 17 times |
+| triangles, one buffer | 3.4 million per s |
+| draw calls | 850 to 900 per frame |
+| draw calls, each with another texture | 700 to 750 per frame |
+| texture upload, 256x256 RGBA | 189 MB per s |
+
+- **One hour of everything at once: 172,727 frames, no GPU fault, no GL error, nothing in the kernel log.** 47.4 frames per s from the first minute to the
+  last (more than a full load on purpose), 47 to 53 degrees C, the GPU at 498 MHz.
+- **200 apps killed in the middle of a frame: the next one always drew.** An app killed during its first frames (120 to 150 ms after its
+  start) leaves `mmu page fault` and `pp task error` in the kernel log: the GPU was still reading memory that had just gone. lima recovers by itself (`mmu resume`).
+- HOME to menu: 25 to 43 ms over a GL picture, 24 to 32 ms over a GPU with too much to do, 26 to 29 ms over a GL app that hangs.
+- main() to the first frame 90 ms, 98 ms with no shaders kept from before. `gpu_test` has one small shader: a game with many will gain more.
+- A present to the screen takes about 33 ms with interval 1: two frames are always on their way. Interval 2 gives 29.8 frames per s.
+- If the driver comes late, an app waits: 2.1 s with a node that opened after 2 s.
+- `tests/board/run.sh`: 102 PASS, 0 failed.
+- Not seen by a person yet: tearing and colours on the TV. The checks look at screenshots.

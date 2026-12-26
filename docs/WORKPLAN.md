@@ -71,7 +71,7 @@ The new part of the ABI.
 
 - [ ] `gpu_test` passes on the board and with software Mesa in CI (board and PC: yes; there is no CI yet)
 - [x] Killing an app mid-frame 200 times never needs a reboot (2026-12-26)
-- [ ] One hour of `gpu_bench` with no GPU fault and no thermal stop
+- [x] One hour of `gpu_bench` with no GPU fault and no thermal stop (2026-12-26: 172,727 frames, at most 53 degrees C)
 
 ## Phase 3: home and menus
 
