@@ -38,6 +38,8 @@ r, o, good = build('good', HEAD + '#include <math.h>\n#include <string.h>\nint m
 ok('a good app passes', r == 0 and 'ok: Test (test.app)' in o, o)
 r, o, f = build('good_cpp', HEAD + '#include <string>\n#include <vector>\nint main(int c, char **v) { std::vector<std::string> x(c, "a"); papp_log("%d\\n", (int)x.size()); return 0; }', '.cpp')
 ok('C++ with its library inside', r == 0, o)
+r, o, f = build('paths', HEAD + 'int main(void) { papp_log("%s\\n", __FILE__); return 0; }'); b = open(f, 'rb').read()
+ok('no folder of the PC it was built on in an app', r == 0 and b'paths.c' in b and os.path.abspath(T).encode() not in b and os.path.expanduser('~').encode() not in b, o)
 ok('an app for another processor', 'built for arm64' in why(good, 'x86_64'))
 r, o, f = build('good_gl', HEAD + '#include <papp/gpu.h>\n#include <GLES2/gl2.h>\nint main(void) { glClearColor(0, 1, 0, 1); glClear(GL_COLOR_BUFFER_BIT); return papp_gpu() == 0; }')
 ok('OpenGL ES 2.0, and only what is called', r == 0 and b'glClearColor' in open(f, 'rb').read() and b'glDrawArrays' not in open(f, 'rb').read(), o)

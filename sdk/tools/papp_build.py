@@ -117,9 +117,13 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
     def clean(flags):
         return ["-Dmain=papp_main" if f == "-Umain" else f for f in flags if not DROP.fullmatch(f)]
 
+    # __FILE__ must not carry the builder's folders and user name into an app; the last that fits wins
+    maps = [f"-ffile-prefix-map={d.rstrip(chr(47) + chr(92))}{sep}=" for d in (os.path.expanduser("~"), ROOT) for sep in {"/", os.sep}]
+    maps += [f"-ffile-prefix-map={os.path.dirname(os.path.abspath(s))}{os.sep}=" for s in sources[:1]]
+
     def job(i, src):
         obj = os.path.join(obj_dir, f"{i:04d}_" + os.path.splitext(os.path.basename(src))[0] + ".o")
-        flags = CFLAGS + ["-I" + d for d in includes] + clean(extra_cflags)
+        flags = CFLAGS + maps + ["-I" + d for d in includes] + clean(extra_cflags)
         if src not in runtime:
             flags += clean(app_cflags) + own + quirks.get(os.path.basename(src), []) + clean(per_file_cflags.get(src, []))
         # the last -Dmain wins, without a warning about the others

@@ -424,3 +424,4 @@ the emulator, but was not on the board yet, so the start-up time from power is n
 - `lx-store` runs as `nobody` with 7 to 9 MB, and only while the Store is open.
 - The image grows by 1 MB (libcurl, certificates, lx-store): 61 MB.
 - Not tried: a real list on GitHub (nothing is published), Wi-Fi, power lost while installing.
+- The first four apps for the Store (Doom 1.0.2, Calculator 1.0.0, Clock 2.0.0, Files 1.2.9), as built for it: each starts, draws and ends with exit 0. Their list, signed with a test key, is shown right.

@@ -79,6 +79,9 @@ def make(out, files, info_file, previous=None, now=None):
         name = os.path.basename(f)[:-5]
         if not err and (not NAME.fullmatch(name) or len(name) > 39 or not NAME.fullmatch(facts["id"])):
             err.append(f"cannot use the name {name} or the id {facts['id']}")
+        home = re.search(rb"(/home/|/Users/|\\Users\\)[^/\\\0]+[/\\][^\0]*", data)
+        if home:
+            err.append(f"it holds a folder name of the PC it was built on: {home[0][:80].decode(errors='replace')}")
         if facts.get("hidden"):
             err.append("it is a developer app (PAPP_MF_HIDDEN): the home screen would not show it")
         if not err and not facts["version"]:
