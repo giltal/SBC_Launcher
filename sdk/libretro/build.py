@@ -4,7 +4,7 @@ Output: build/apps/<name>/<name>.papp (PAPP_OUT as with papp_build.py). See docs
 
 The cores' sources are not in this repository: they are fetched, at the version in emus.py, into LIBRETRO_SRC (default ~/lr).
 Patches: LIBRETRO_PATCHES = the folder package/retroarch of giltal/RetroArch-PI (default ~/RetroArch-PI/buildroot-external/package/retroarch),
-and sdk/libretro/patches/<name>/. The core's own makefile runs with our compiler; where it would link its library,
+and sdk/libretro/patches/<name>/. EMU_DEBUG=1: with symbols and a profiler; sdk/libretro/profile.py reads what it writes. The core's own makefile runs with our compiler; where it would link its library,
 the host is linked in and the result is an app."""
 import json
 import os
@@ -77,7 +77,7 @@ def host(name, e, work):
     out = []
     for s in [os.path.join(SDK, "runtime", f) for f in ("sdk_module.c", "libc_extra.c")] + ([os.path.join(SDK, "runtime", "gl_calls.c")] if e.get("gl") else []) + [os.path.join(HERE, "host.c")]:
         o = os.path.join(work, os.path.basename(s)[:-2] + ".o")
-        run(papp_build.compiler() + papp_build.CFLAGS + ["-I" + work, f"-ffile-prefix-map={ROOT}/=", f'-DPAPP_APP_VERSION="{open(ver).read().strip()}"', "-Wno-misleading-indentation", "-Wno-deprecated-non-prototype"] + (["-include", os.path.join(work, "gl_weak.h")] if s.endswith("gl_calls.c") else []) + ["-c", s, "-o", o])
+        run(papp_build.compiler() + papp_build.CFLAGS + ["-I" + work, f"-ffile-prefix-map={ROOT}/=", *(["-DEMU_PROFILE"] if os.environ.get("EMU_DEBUG") else []), f'-DPAPP_APP_VERSION="{open(ver).read().strip()}"', "-Wno-misleading-indentation", "-Wno-deprecated-non-prototype"] + (["-include", os.path.join(work, "gl_weak.h")] if s.endswith("gl_calls.c") else []) + ["-c", s, "-o", o])
         out.append(o)
     return out
 
@@ -119,9 +119,11 @@ def build(name):
     d = fetch(e)
     patch(name, e, d)
     debug = bool(os.environ.get("EMU_DEBUG"))
-    tools(work, host(name, e, work), debug, e.get("first"))
-    t = {k: os.path.join(work, v) for k, v in dict(CC="lrcc", CXX="lrc++", AR="lrar", RANLIB="lrranlib").items()}
-    flags = " ".join(["-O2"] + (["-g"] if debug else []) + e.get("cflags", []))
+    bin_ = os.path.join(d, ".papp-tools")                # always the same place: CMake remembers its compiler
+    os.makedirs(bin_, exist_ok=True)
+    tools(bin_, host(name, e, work), debug, e.get("first"))
+    t = {k: os.path.join(bin_, v) for k, v in dict(CC="lrcc", CXX="lrc++", AR="lrar", RANLIB="lrranlib").items()}
+    flags = " ".join(["-O2"] + e.get("cflags", []))
     lib = os.path.join(d, e["out"])
     mark = os.path.join(d, ".papp-flags")
     if "cmake" not in e and (open(mark).read() if os.path.exists(mark) else flags) != flags:
@@ -131,12 +133,12 @@ def build(name):
         b = os.path.join(d, "build-papp")
         lib = os.path.join(b, e["out"])
         os.makedirs(b, exist_ok=True)
-        tc = os.path.join(work, "toolchain.cmake")
+        tc = os.path.join(bin_, "toolchain.cmake")
         with open(tc, "w") as f:
             f.write("set(CMAKE_SYSTEM_NAME Linux)\nset(CMAKE_SYSTEM_PROCESSOR aarch64)\nset(CMAKE_C_COMPILER %s)\nset(CMAKE_CXX_COMPILER %s)\nset(CMAKE_ASM_COMPILER %s)\nset(CMAKE_AR %s CACHE FILEPATH \"\")\nset(CMAKE_RANLIB %s CACHE FILEPATH \"\")\n"
                     "set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)\nset(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)\nset(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)\nset(CMAKE_FIND_ROOT_PATH %s)\n"
                     % (t["CC"], t["CXX"], t["CC"], t["AR"], t["RANLIB"], os.path.join(HERE, "sysroot")))
-        opt = "-O3 -DNDEBUG" + (" -g" if debug else "")
+        opt = "-O3 -DNDEBUG"
         inc = f"-I{SDK}/include -I{HERE}/include"
         run(["cmake", "-S", d, "-B", b, "-DCMAKE_TOOLCHAIN_FILE=" + tc, "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_FLAGS=" + inc, "-DCMAKE_CXX_FLAGS=" + inc, "-DCMAKE_C_FLAGS_RELEASE=" + opt, "-DCMAKE_CXX_FLAGS_RELEASE=" + opt]
             + [f"-D{k}={v}" for k, v in e["cmake"].items()], stdout=subprocess.DEVNULL)

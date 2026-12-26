@@ -333,6 +333,23 @@ static bool load(const char *game)
 	for (int i = 0; i < PLAYERS; i++) retro_set_controller_port_device(i, EMU_DEVICE);
 	return true;
 }
+#ifdef EMU_PROFILE                                     /* build.py with EMU_DEBUG=1: where the time goes, 1000 looks a second of processor time -> <save folder>/profile.txt */
+#include <signal.h>
+#include <sys/syscall.h>
+#include <sys/time.h>
+#include <ucontext.h>
+static struct { uintptr_t pc, lr; int tid; } s_look[200000]; static _Atomic int s_looks;
+static void look(int sig, siginfo_t *i, void *u) { (void)sig; (void)i; int n = s_looks++; if (n < 200000) { s_look[n].pc = ((ucontext_t *)u)->uc_mcontext.pc; s_look[n].lr = ((ucontext_t *)u)->uc_mcontext.regs[30]; s_look[n].tid = syscall(SYS_gettid); } }
+static void profile(bool on)
+{
+	struct itimerval t = {{0}}; if (on) { struct sigaction a = { .sa_sigaction = look, .sa_flags = SA_SIGINFO | SA_RESTART }; sigaction(SIGPROF, &a, NULL); t.it_interval.tv_usec = t.it_value.tv_usec = 1000; }
+	setitimer(ITIMER_PROF, &t, NULL); if (on) return;
+	char p[300], b[400]; snprintf(p, sizeof p, "%s/profile.txt", s_save_dir); FILE *f = fopen(p, "w"), *m = fopen("/proc/self/maps", "r"); if (!f || !m) return;
+	while (fgets(b, sizeof b, m)) if (strstr(b, " r-xp ") || strstr(b, " rwxp ")) fputs(b, f);
+	fclose(m); int n = s_looks < 200000 ? s_looks : 200000; for (int i = 0; i < n; i++) { snprintf(b, sizeof b, "/proc/self/task/%d/comm", s_look[i].tid); static int t0; static char c[32]; if (t0 != s_look[i].tid) { t0 = s_look[i].tid; FILE *g = fopen(b, "r"); strcpy(c, "?"); if (g) { if (!fgets(c, sizeof c, g)) strcpy(c, "?"); fclose(g); } c[strcspn(c, "\n")] = 0; } fprintf(f, "@ %lx %lx %s\n", (long)s_look[i].pc, (long)s_look[i].lr, c); }
+	fclose(f);
+}
+#endif
 static long cpu_ms(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 static int play(const char *game, bool resume, bool fast, int seconds)
 {
@@ -347,6 +364,10 @@ static int play(const char *game, bool resume, bool fast, int seconds)
 	while (!s_quit && !papp_exit_requested()) {
 		int64_t a = papp_time_us(); retro_run(); now = papp_time_us(); n++; if (now - a > longest) longest = now - a;
 		if (resume && n == EMU_STATE_AFTER) state(true);
+#ifdef EMU_PROFILE
+		static int prof; if (!prof && seconds && now - t0 > (seconds - 22) * 1000000LL) { prof = 1; profile(true); }
+		if (prof == 1 && now - t0 > (seconds - 2) * 1000000LL) { prof = 2; profile(false); }
+#endif
 		if (now - t1 >= 5000000) {                         /* how it goes, for the log */
 			papp_audio_stats_t as = {0}; if (s_au) papp_audio_stats(s_au, &as); long c = cpu_ms();
 			papp_log("speed %.1f%%  %.1f pictures a second (%.1f new)  longest %.1f ms  processor %.0f%%  sound gaps %u\n", (s_sound - a1) * 1e8 / (now - t1) / s_av.timing.sample_rate, (s_pictures - p1) * 1e6 / (now - t1), (s_pictures - p1 - s_doubles + d1) * 1e6 / (now - t1), longest / 1e3, (c - c1) * 1e5 / (now - t1), as.underruns - under);

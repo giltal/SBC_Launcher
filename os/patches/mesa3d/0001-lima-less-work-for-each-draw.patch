@@ -1,0 +1,240 @@
+lima: less work for each draw
+
+Seen in Flycast on a Mali-450 (Jet Grind Radio, about 300 draws a frame): half of the drawing thread was here.
+
+- lima_job_add_bo() searched the job's list of BOs from its start, for every BO of every draw. A BO now remembers its place.
+- The bounds of an index buffer are found by reading it, once for each new range. Each such read flushed the jobs that write
+  to the buffer and asked the kernel to wait for them. A BO that nobody but the CPU ever wrote needs neither.
+- Each draw had a BO of its own for what its vertex shader writes. The draws of a job now share BOs of 128 KB.
+
+--- a/src/gallium/drivers/lima/lima_bo.c
++++ b/src/gallium/drivers/lima/lima_bo.c
+@@ -261,6 +261,7 @@
+          lima_bo_cache_remove(entry);
+          p_atomic_set(&entry->refcnt, 1);
+          entry->flags = flags;
++         entry->gpu_writes = false; /* it is idle */
+          bo = entry;
+          if (lima_debug & LIMA_DEBUG_BO_CACHE) {
+             fprintf(stderr, "%s: got BO: %p (size=%d), requested size %d\n",
+@@ -364,6 +365,7 @@
+ 
+    /* Don't cache exported BOs */
+    bo->cacheable = false;
++   bo->gpu_writes = true;
+ 
+    switch (handle->type) {
+    case WINSYS_HANDLE_TYPE_SHARED:
+@@ -473,6 +475,7 @@
+          lima_close_kms_handle(screen, h);
+       return NULL;
+    }
++   bo->gpu_writes = true;
+ 
+    /* Don't cache imported BOs */
+    bo->cacheable = false;
+--- a/src/gallium/drivers/lima/lima_bo.h
++++ b/src/gallium/drivers/lima/lima_bo.h
+@@ -46,6 +46,11 @@
+ 
+    void *map;
+    uint32_t va;
++
++   /* where this BO was in the last job it was added to, for each pipe */
++   uint32_t job_slot[2];
++   /* the GPU, or somebody else, may have written to it at some time */
++   bool gpu_writes;
+ };
+ 
+ bool lima_bo_table_init(struct lima_screen *screen);
+--- a/src/gallium/drivers/lima/lima_context.c
++++ b/src/gallium/drivers/lima/lima_context.c
+@@ -167,8 +167,6 @@
+    if (ctx->plb_gp_stream)
+       lima_bo_unreference(ctx->plb_gp_stream);
+ 
+-   if (ctx->gp_output)
+-      lima_bo_unreference(ctx->gp_output);
+ 
+    _mesa_hash_table_destroy(ctx->plb_pp_stream,
+                             plb_pp_stream_delete_fn);
+--- a/src/gallium/drivers/lima/lima_context.h
++++ b/src/gallium/drivers/lima/lima_context.h
+@@ -252,6 +252,7 @@
+    uint32_t gp_tile_heap_size;
+    struct lima_bo *plb_gp_stream;
+    struct lima_bo *gp_output;
++   uint32_t gp_output_va;
+    uint32_t gp_output_varyings_offt;
+    uint32_t gp_output_point_size_offt;
+ 
+--- a/src/gallium/drivers/lima/lima_draw.c
++++ b/src/gallium/drivers/lima/lima_draw.c
+@@ -376,7 +376,7 @@
+ 
+    PLBU_CMD_RSW_VERTEX_ARRAY(
+       lima_ctx_buff_va(ctx, lima_ctx_buff_pp_plb_rsw),
+-      ctx->gp_output->va);
++      ctx->gp_output_va);
+ 
+    /* TODO
+     * - we should set it only for the first draw that enabled the scissor and for
+@@ -403,9 +403,9 @@
+    }
+ 
+    if (info->index_size) {
+-      PLBU_CMD_INDEXED_DEST(ctx->gp_output->va);
++      PLBU_CMD_INDEXED_DEST(ctx->gp_output_va);
+       if (vs->state.point_size_idx != -1)
+-         PLBU_CMD_INDEXED_PT_SIZE(ctx->gp_output->va + ctx->gp_output_point_size_offt);
++         PLBU_CMD_INDEXED_PT_SIZE(ctx->gp_output_va + ctx->gp_output_point_size_offt);
+ 
+       PLBU_CMD_INDICES(ctx->index_res->bo->va + draw->start * info->index_size + ctx->index_offset);
+    }
+@@ -781,7 +781,7 @@
+          state.frag_color_1_register = fs->state.frag_color1_reg;
+ 
+       if (ctx->vs->state.num_varyings) {
+-         state.varyings_address = ctx->gp_output->va +
++         state.varyings_address = ctx->gp_output_va +
+                                   ctx->gp_output_varyings_offt;
+ 
+          uint32_t* varyings[] = {&state.varying_type_0, &state.varying_type_1,
+@@ -995,11 +995,19 @@
+       gp_output_size += 4 * num;
+    }
+ 
+-   /* gp_output can be too large for the suballocator, so create a
+-    * separate bo for it. The bo cache should prevent performance hit.
+-    */
+-   ctx->gp_output = lima_bo_create(screen, gp_output_size, 0);
++   /* The draws of a job share BOs: one for each draw means several calls to
++    * the kernel, and more BOs than it can check quickly at the submit. Jobs do
++    * not share: the next one would wait until the PP has read this one's. */
++   if (!job->gp_output || job->gp_output_used + gp_output_size > job->gp_output->size) {
++      if (job->gp_output)
++         lima_bo_unreference(job->gp_output); /* held by job */
++      job->gp_output = lima_bo_create(screen, MAX2(gp_output_size, LIMA_GP_OUTPUT_SIZE), 0);
++      job->gp_output_used = 0;
++   }
++   ctx->gp_output = job->gp_output;
+    assert(ctx->gp_output);
++   ctx->gp_output_va = ctx->gp_output->va + job->gp_output_used;
++   job->gp_output_used += align(gp_output_size, 0x40);
+    lima_job_add_bo(job, LIMA_PIPE_GP, ctx->gp_output, LIMA_SUBMIT_BO_WRITE);
+    lima_job_add_bo(job, LIMA_PIPE_PP, ctx->gp_output, LIMA_SUBMIT_BO_READ);
+ 
+@@ -1008,15 +1016,15 @@
+ 
+       if (i == vs->state.gl_pos_idx) {
+          /* gl_Position */
+-         varying[n++] = ctx->gp_output->va;
++         varying[n++] = ctx->gp_output_va;
+          varying[n++] = 0x8020;
+       } else if (i == vs->state.point_size_idx) {
+          /* gl_PointSize */
+-         varying[n++] = ctx->gp_output->va + ctx->gp_output_point_size_offt;
++         varying[n++] = ctx->gp_output_va + ctx->gp_output_point_size_offt;
+          varying[n++] = 0x2021;
+       } else {
+          /* Varying */
+-         varying[n++] = ctx->gp_output->va + ctx->gp_output_varyings_offt +
++         varying[n++] = ctx->gp_output_va + ctx->gp_output_varyings_offt +
+                         v->offset;
+          varying[n++] = (vs->state.varying_stride << 11) | (v->components - 1) |
+             (v->component_size == 2 ? 0x0C : 0);
+@@ -1075,10 +1083,7 @@
+    lima_pack_render_state(ctx, info);
+    lima_pack_plbu_cmd(ctx, info, draw);
+ 
+-   if (ctx->gp_output) {
+-      lima_bo_unreference(ctx->gp_output); /* held by job */
+-      ctx->gp_output = NULL;
+-   }
++   ctx->gp_output = NULL; /* held by job */
+ 
+    ctx->dirty = 0;
+ }
+--- a/src/gallium/drivers/lima/lima_job.c
++++ b/src/gallium/drivers/lima/lima_job.c
+@@ -149,6 +149,9 @@
+ static void
+ lima_job_free(struct lima_job *job)
+ {
++   if (job->gp_output)
++      lima_bo_unreference(job->gp_output);
++
+    struct lima_context *ctx = job->ctx;
+ 
+    _mesa_hash_table_remove_key(ctx->jobs, &job->key);
+@@ -218,11 +221,21 @@
+ bool lima_job_add_bo(struct lima_job *job, int pipe,
+                      struct lima_bo *bo, uint32_t flags)
+ {
+-   util_dynarray_foreach(job->gem_bos + pipe, struct drm_lima_gem_submit_bo, gem_bo) {
+-      if (bo->handle == gem_bo->handle) {
+-         gem_bo->flags |= flags;
+-         return true;
+-      }
++   struct drm_lima_gem_submit_bo *all = util_dynarray_begin(job->gem_bos + pipe);
++   uint32_t n = util_dynarray_num_elements(job->gem_bos + pipe, struct drm_lima_gem_submit_bo);
++
++   if (flags & LIMA_SUBMIT_BO_WRITE)
++      bo->gpu_writes = true;
++
++   /* Every draw adds the same BOs again: look where it was before searching all */
++   uint32_t slot = p_atomic_read_relaxed(&bo->job_slot[pipe]);
++   if (slot >= n || all[slot].handle != bo->handle)
++      for (slot = 0; slot < n && all[slot].handle != bo->handle; slot++);
++
++   p_atomic_set(&bo->job_slot[pipe], slot);
++   if (slot < n) {
++      all[slot].flags |= flags;
++      return true;
+    }
+ 
+    struct drm_lima_gem_submit_bo *job_bo =
+@@ -929,10 +942,11 @@
+    if (job->dump) {
+       if (lima_job_wait(job, LIMA_PIPE_GP, OS_TIMEOUT_INFINITE)) {
+          if (ctx->gp_output) {
+-            float *pos = lima_bo_map(ctx->gp_output);
++            float *pos = (float *)((char *)lima_bo_map(ctx->gp_output) +
++                                   (ctx->gp_output_va - ctx->gp_output->va));
+             lima_dump_command_stream_print(
+                job->dump, pos, 4 * 4 * 16, true, "gl_pos dump at va %x\n",
+-               ctx->gp_output->va);
++               ctx->gp_output_va);
+          }
+ 
+          uint32_t *plb = lima_bo_map(ctx->plb[ctx->plb_index]);
+--- a/src/gallium/drivers/lima/lima_job.h
++++ b/src/gallium/drivers/lima/lima_job.h
+@@ -63,7 +63,13 @@
+    int shift_min;
+ };
+ 
++#define LIMA_GP_OUTPUT_SIZE (128 * 1024)
++
+ struct lima_job {
++   /* What the vertex shaders write, for all draws of this job */
++   struct lima_bo *gp_output;
++   uint32_t gp_output_used;
++
+    int fd;
+    struct lima_context *ctx;
+ 
+--- a/src/gallium/drivers/lima/lima_resource.c
++++ b/src/gallium/drivers/lima/lima_resource.c
+@@ -606,7 +606,10 @@
+       bo = res->bo;
+    }
+    else if (!(usage & PIPE_MAP_UNSYNCHRONIZED) &&
+-            (usage & PIPE_MAP_READ_WRITE)) {
++            ((usage & PIPE_MAP_WRITE) ||
++             /* Reading only waits for writers. An index buffer has none, and
++              * is read here for each draw to find its bounds */
++             ((usage & PIPE_MAP_READ) && bo->gpu_writes))) {
+       /* use once buffers are made sure to not read/write overlapped
+        * range, so no need to sync */
+       lima_flush_job_accessing_bo(ctx, bo, usage & PIPE_MAP_WRITE);

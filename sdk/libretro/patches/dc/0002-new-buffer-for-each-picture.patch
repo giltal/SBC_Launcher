@@ -1,0 +1,21 @@
+Each picture's vertices and indices go into new memory. Writing over the last picture's made the drawing thread wait until the
+GPU had read them: up to 25 ms a picture on a Mali-450.
+--- a/core/rend/gles/gles.h
++++ b/core/rend/gles/gles.h
+@@ -143,15 +143,7 @@
+ 	void update(const void *data, GLsizeiptr size)
+ 	{
+ 		bind();
+-		if (size > this->size)
+-		{
+-			glBufferData(type, size, data, usage);
+-			this->size = size;
+-		}
+-		else
+-		{
+-			glBufferSubData(type, 0, size, data);
+-		}
++		glBufferData(type, size, data, usage);
+ 	}
+ 
+ private:

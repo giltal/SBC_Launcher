@@ -1,0 +1,64 @@
+# Emulators from libretro cores
+
+The P4's emulators (NES, Game Boy, Master System and so on) are built from the P4's source, `docs/APPS.md`. The larger ones, which the P4 is
+too small for, are libretro cores: the same ones that RetroArch-PI uses, at the versions it pins, with its patches and its measured options.
+
+There is no RetroArch in it. `sdk/libretro/host.c` is the other side of the libretro interface, written against the launcher's own API, and
+one core is linked with it into one app. So each emulator is an ordinary app: the launcher's picker, HOME menu, volume, memory limit and
+crash report, and nothing to install in the image.
+
+    export LIBRETRO_SRC=~/lr                                 # where the cores' sources are, or get fetched to
+    python3 sdk/libretro/build.py dc n64                     # Linux or WSL; without names: all -> build/apps/dc/dc.papp
+
+| App | System | Games in `/sd/roms/` | Core | Licence |
+|---|---|---|---|---|
+| `a26` | Atari 2600 | `a26` | Stella 2023 | GPL-2.0 |
+| `gba` | Game Boy Advance | `gba` | gpSP | GPL-2.0 |
+| `sgx` | SuperGrafx, PC Engine | `sgx` | Beetle SuperGrafx | GPL-2.0 |
+| `psx` | PlayStation | `psx` | PCSX-ReARMed | GPL-2.0 |
+| `n64` | Nintendo 64 | `n64` | ParaLLEl N64, Rice graphics | GPL-2.0 |
+| `dc` | Dreamcast | `dc` | Flycast | GPL-2.0 |
+| `psp` | PSP | `psp` | PPSSPP | GPL-2.0 |
+| `arcade` | Arcade | `arcade` | MAME 2003-Plus | MAME, not for sale |
+| `fba` | Neo Geo, Capcom and others | `fba` | FB Alpha 2012 | FB Alpha, not for sale |
+
+The two arcade ones may not be used for money, so they do not belong in the Store. The others may, with their source.
+
+Speeds on the ROCK 2F: `docs/FACTS_ROCK2F.md`.
+
+## Files on the card
+
+- Games in the folder above; the names RetroArch-PI uses (`atari2600`, `pcesupergrafx`, `mame`, `dreamcast`, `neogeo`) work too, if the short one is not there.
+- `/sd/bios`: PlayStation BIOS (`SCPH-1001.bin` and the like; without one some games do not start) and the folder `PPSSPP`, PPSSPP's own `assets`, for PSP texts.
+  Dreamcast needs none.
+- `/sd/odroid/data/<app>/`: saved games. `<game>.sav` is the menu's "Save game", `<game>.srm` the cartridge's battery, written ten seconds after a change
+  at the latest. Memory cards are there too.
+
+## Buttons
+
+A pad's buttons are where the console had them; on the Game Boy Advance A is A and B is B. The game menu (save, load, restart, volume, exit) opens
+with X on Atari 2600, Game Boy Advance and SuperGrafx, whose games have no X, and with SELECT and START together on the others. HOME always works.
+
+## Adding one
+
+A line in `sdk/libretro/emus.py`: the source and version, how it is built, the file types, and options that differ from the core's own. `build.py` runs the core's
+own makefile or CMake with our compiler. Where that would link a library it links an app: the host goes in, the C++ library too, and only `papp_module` is
+visible. `papp_check.py` then looks at it as at every app.
+
+What came up, and may again:
+
+- Code that a core generates must be within 128 MB of its functions. N64 has 200 MB of tables, so three of them had to go behind the others (`patches/n64`).
+- A part of the file that is writable and executable at once is refused. Flycast's code buffer is ordinary memory instead, made executable when it runs (`patches/dc`).
+- A core that keeps the time itself must not wait for the sound too, or every picture waits twice: `own_pace`. Dreamcast went from 12 to 30 pictures a second with it.
+- A core with functions of its own named like OpenGL's gets them: ours give way.
+- A buffer that is written over while the GPU still reads it makes the core wait: up to 25 ms a picture in Flycast (`patches/dc`).
+- Mesa's Lima driver did too much for each draw: `os/patches/mesa3d`. With both, a busy street in Jet Grind Radio went from 13 to 26 pictures a second.
+- Lima has a stencil buffer only beside 32-bit pixels. The host asks for that if the core needs one.
+
+## Measuring
+
+    lx-ctl run /sd/apps/dc/dc.papp "/sd/roms/dc/Game.chd" play 60                          # as in the game, for 60 s; the log says how fast every 5 s
+    lx-ctl run /sd/apps/dc/dc.papp "/sd/roms/dc/Game.chd" speed 60 reicast_threaded_audio=disabled   # as fast as it can, with an option
+
+Speed is sound made per second: 100 % is the console's own. Dreamcast's sound has a clock of its own, so with it on, only the pictures a second say something.
+`EMU_DEBUG=1` builds with a profiler; `sdk/libretro/profile.py` shows which functions the time went to.

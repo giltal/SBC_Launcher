@@ -57,6 +57,8 @@ for f in usr/bin/modetest usr/bin/glmark2-es2-drm usr/bin/gdbserver usr/bin/stra
 done
 # kmsro joins a GPU without a display (lima) to a display without a GPU (rockchip-drm)
 for d in lima kmsro; do t "Mesa driver $d" sh -c "strings -a '$R'/usr/lib/libgallium*.so | grep -qx $d"; done
+t "Mesa has our patches" sh -c "[ \$(grep -c '^$OS/patches/mesa3d/.*patch\$' '$I'/../build/mesa3d-*/.applied_patches_list) = \$(ls '$OS'/patches/mesa3d/*.patch | wc -l) ]"
+for n in store emu.dc emu.fba; do t "icon $n" test -s "$R/usr/share/lx/icons/$n.png"; done
 t "the Store trusts certificates, and asks over TLS" sh -c "[ \$(grep -c BEGIN '$R/etc/ssl/certs/ca-certificates.crt') -gt 50 ] && grep -q '^url https://' '$R/usr/share/lx/store.conf' && strings -a '$R'/usr/lib/libcurl.so.4 | grep -q /etc/ssl/certs"
 t "the Store knows two keys" sh -c "[ \$(grep -cE '^key [A-Za-z0-9+/]{43}=\$' '$R/usr/share/lx/store.conf') = 2 ]"
 t "the GPU is opened to apps" grep -q '= lima ] || chmod 666' "$R/etc/init.d/S45drivers"
