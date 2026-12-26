@@ -125,8 +125,8 @@ Someone else can use it.
 ### Build
 
 - [ ] NET, Wi-Fi picker, Bluetooth pads, first-start setup
-- [x] Store with an architecture field per app, checksums and signed catalogue (built 2026-12-26, `docs/STORE.md`; the keys are made;
-      it opens once the owner publishes)
+- [x] Store with an architecture field per app, checksums and signed catalogue (built 2026-12-26, `docs/STORE.md`; open since
+      2026-12-26 with four apps)
 - [ ] `release` image with two system slots, for SD and eMMC
 - [ ] Boot tuning: kernel config, Falcon mode experiment
 - [ ] System update with rollback (RAUC)

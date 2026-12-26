@@ -423,6 +423,7 @@ the emulator, but was not on the board yet, so the start-up time from power is n
 - A file from the P4's release on GitHub, over TLS and GitHub's redirect: 0.7 to 1.5 s until it was fetched and refused as not being our list.
 - `lx-store` runs as `nobody` with 7 to 9 MB, and only while the Store is open.
 - The image grows by 1 MB (libcurl, certificates, lx-store): 61 MB.
-- Not tried: a real list on GitHub (nothing is published), Wi-Fi, power lost while installing.
+- Not tried: Wi-Fi, power lost while installing.
 - The first four apps for the Store (Doom 1.0.2, Calculator 1.0.0, Clock 2.0.0, Files 1.2.9), as built for it: each starts, draws and ends with exit 0. Their list, signed with a test key, is shown right.
 - The list signed by the owner, with the keys as in the image: all four apps installed from it (into a folder in memory), each the signed file, started from the Store and ended with exit 0.
+- From GitHub, with the image's own `store.conf`, wired network: the list in 0.5 s, each of the four apps installed (into a folder in memory) in about 1 s, the signed file, started and ended with exit 0.

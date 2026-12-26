@@ -1,7 +1,8 @@
 # The Store
 
 Built 2026-12-26. The owner made the key and the spare on 2026-12-26; their public halves are in `store/store.conf`.
-**Nothing is published yet**: until then the Store says that it does not have the file.
+**Open since 2026-12-26** with Doom, Calculator, Clock and Files: https://github.com/giltal/SBC_Launcher/releases/tag/apps
+The list of the last time, for `--previous`, is always there: `gh release download apps -R giltal/SBC_Launcher -p apps.lxs`.
 
 ## Where things are
 
