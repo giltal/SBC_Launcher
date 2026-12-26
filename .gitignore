@@ -5,3 +5,4 @@ os/dl/
 *.papp
 *.pem
 *.pem.pub
+__pycache__/
