@@ -6,7 +6,7 @@ set -eu
 # The image's own launcher and DevLink are held back meanwhile.
 SSH=$1; BIN=$2; APPS=$3; N=${4:-200}; R=$(cd "$(dirname "$0")/../.." && pwd); PY=${PYTHON:-python3}
 $SSH '[ ! -x /usr/bin/sbc-launch ] || { touch /run/sbc-launch.off; lx-ctl quit; kill $(pidof lx-devlink); sleep 1.5; }' > /dev/null 2>&1 || true
-trap "$SSH 'rm -f /run/sbc-launch.off'" EXIT
+trap "$SSH 'rm -f /run/sbc-launch.off /tmp/lx-shot.png /tmp/doom.wav /tmp/frozen.wav /tmp/mix.wav /tmp/quiet.wav /tmp/thawed.wav'" EXIT      # /tmp is the board's memory: nothing large stays
 $SSH 'mkdir -p /tmp/lx/bin /tmp/lx/apps; /tmp/lx/bin/lx-ctl quit 2>/dev/null; [ ! -f /tmp/lx/devlink.pid ] || kill $(cat /tmp/lx/devlink.pid) 2>/dev/null; sleep 0.5; dmesg -c > /dev/null' || true
 tar -C "$BIN" -cf - lx-core lx-scan lx-run lx-ctl lx-devlink vpad $([ ! -f "$BIN/lx-store" ] || echo lx-store) | $SSH 'tar -C /tmp/lx/bin -xf -'
 tar -C "$APPS" -cf - . | $SSH 'tar -C /tmp/lx/apps -xf -'

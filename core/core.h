@@ -172,7 +172,7 @@ int  bt_tick(void);
 
 /* -- store.c: apps from the internet, through lx-store -- */
 typedef struct { char id[32], dir[40], name[40], version[16], cat[16], license[60], source[200], text[240]; long long size; bool usable, icon; } store_app_t;      /* usable: this launcher has what it needs */
-typedef struct { bool ready, failed; int n, busy, percent, last; unsigned gen, moved, done; long long serial; char note[200]; store_app_t app[500]; } store_t;      /* busy: being installed, or -1; done: how many were installed, last: which one; gen: goes up with every change, moved: with the percent */
+typedef struct { bool ready, failed; int n, known, busy, percent, last; unsigned gen, moved, done; long long serial; char note[200]; store_app_t app[500]; } store_t;      /* busy: being installed, or -1; done: how many were installed, last: which one; gen: goes up with every change, moved: with the percent; known: app[0..known) stays true after the Store was closed */
 void store_init(const char *prog, const char *conf, const char *data);
 void store_use(bool on);
 const store_t *store_state(void);
@@ -185,7 +185,7 @@ int  store_pollfd(struct pollfd *p);
 void store_dispatch(void);
 
 /* -- ui.c: home, settings and the HOME menu, with LVGL -- */
-typedef struct { const char *sd, *data, *scan, *text, *boot; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address, file that says the app for the start was seen to */
+typedef struct { const char *sd, *data, *scan, *text, *boot, *icons; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address, file that says the app for the start was seen to, pictures for apps without one */
 void no_rights(void);                        /* for a child that works on the card */
 extern const input_ui_t ui_input;
 extern const char *g_sd;                     /* the card */

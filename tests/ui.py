@@ -8,15 +8,23 @@ open(data + '/launcher.conf', 'w').write('volume 100\nhidden 1\n')
 open(tmp + '/home.txt', 'w').write('SBC Launcher\n192.0.2.7\nDevLink PIN 123456\n')
 def settings(): go('Search apps'); go(''); pad('RIGHT', 'A')
 def apps_shown(): return re.findall(r'^(?:> ?)?(.+)$', screen(), re.M)
+def icons():                                            # what lx-scan finds: name -> has a picture
+    b = subprocess.run([a.bin + '/lx-scan', '--icons', here + '/../core/icons', tmp + '/ic'], stdout=subprocess.PIPE, check=True).stdout; n = 352 + 112 * 112 * 4
+    return [(b[i + 224:i + 256].split(b'\0')[0].decode(), b[i + 346], b[i + 347]) for i in range(0, len(b), n)]
+for f, i in (('Emulators/snes', 'emu.snes'), ('Mine/x', 'some.app'), ('Games/up', '../emu.snes')):
+    os.makedirs(tmp + '/ic/' + f); b = bytearray(open(a.apps + '/hello.papp', 'rb').read()); k = b.index(b'MANF'); b[k + 8:k + 40] = i.encode().ljust(32, b'\0'); b[k + 40:k + 72] = f.split('/')[1].encode().ljust(32, b'\0'); open(tmp + '/ic/' + f + '/a.papp', 'wb').write(b)
+got = icons(); check('emulators and folders without a picture get ours, others none; the Store is first', got[0] == ('', 1, 1) and dict((x[0], x[1]) for x in got[1:]) == dict(Emulators=1, snes=1, Mine=0, x=0, Games=1, up=0) and not any(x[2] for x in got[1:]), got)
 try:
     start()
     check('the home screen shows the apps of the card', wait(lambda: 'Hello' in screen() and 'tools' in screen()) and '192.0.2.7' in screen(), open(tmp + '/log').read())
     s = shot('home'); check('it fills the screen', s[0] == 1920 and s[2](10, 10)[2] > 30 and s[2](1900, 1070) != (0, 0, 0), s[2](10, 10))
+    check('the Store is the first tile, then folders, then apps; the ring is not on the Store', re.findall('^(?:> )?(Store|folder tools|Gfx demo|Hello|Input test)$', screen(), re.M) == ['Store', 'folder tools', 'Gfx demo', 'Gfx demo', 'Hello', 'Input test'] and ring() == 'folder tools', screen())
     ctl('input', 'pad', 1, '0'); first = ring()
     seen = [first] + [(pad('RIGHT'), ring())[1] for _ in range(4)]
     check('the pad moves the ring from tile to tile', seen == ['folder tools', 'Gfx demo', 'Gfx demo', 'Hello', 'Input test'], seen); shot('home-ring')
-    ctl('input', 'pad', 1, '0', '-30000', '0', '0', '0'); time.sleep(1.2); ctl('input', 'pad', 1, '0'); check('a held stick repeats', ring() == first, ring())
+    ctl('input', 'pad', 1, '0', '-30000', '0', '0', '0'); time.sleep(1.2); ctl('input', 'pad', 1, '0'); check('a held stick repeats', ring() == 'Store', ring()); pad('RIGHT')
 
+    ring() == first and pad('LEFT'); check('the Store can be reached', ring() == 'Store'); pad('X'); check('and has no menu', where() == 'home'); install('hello', 'late'); wait(lambda: apps_shown().count('Hello') == 2); check('the ring stays on it when an app comes', ring() == 'Store'); shutil.rmtree(sd + '/apps/late'); wait(lambda: apps_shown().count('Hello') == 1); pad('RIGHT')
     go('Hello'); pad('X'); check('X opens the menu of a tile', where() == 'box' and 'Version' in screen()); shot('tile-menu')
     pad('B'); check('B closes it, and the ring is where it was', where() == 'home' and ring() == 'Hello')
     pad('X'); go('Move to folder', 'DOWN'); pad('A'); check('folders to move to', 'tools' in screen() and 'New folder' in screen()); go('tools', 'DOWN'); pad('A')
@@ -26,7 +34,7 @@ try:
     check('and back on the main page', wait(lambda: 'Hello' in screen()) and os.path.exists(sd + '/apps/hello/sub/file'))
 
     ctl('input', 'key', 0x0B, 1); ctl('input', 'key', 0x0B, 0); typed('ello'); check('typing on the home screen searches', where() == 'search' and '1 found' in screen() and '[hello]' in screen())
-    shot('search'); key(0x29); check('Esc goes back', where() == 'home')
+    shot('search'); key(0x29); check('Esc goes back', where() == 'home'); typed('sto'); check('the Store is found too', '1 found' in screen() and ring() == 'Store'); key(0x29)
     go('Search apps'); pad('A'); check('search with the pad: a keyboard on the screen', where() == 'search'); pad('RIGHT', 'RIGHT', 'A'); shot('search-pad'); check('it types', '[]' not in screen()); pad('B')
 
     ctl('screen'); go('New folder'); check('New folder can be reached', ring() == 'New folder', ring()); pad('A')

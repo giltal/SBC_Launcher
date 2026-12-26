@@ -222,17 +222,29 @@ static void scrap(void)
 }
 static bool settle(int fd) { bool ok = !fsync(fd); return !close(fd) && ok; }
 static void dir_sync(const char *d) { int fd = open(d, O_RDONLY | O_DIRECTORY | O_CLOEXEC); if (fd >= 0) settle(fd); }
+static bool holds(const char *dir, bool dirs)              /* is there an app in it, or (dirs) another directory? */
+{
+	DIR *d = opendir(dir); struct dirent *e; bool yes = false;
+	while (d && (e = readdir(d))) { size_t n = strlen(e->d_name); yes |= *e->d_name != '.' && ((n > 5 && !strcasecmp(e->d_name + n - 5, ".papp")) || (dirs && e->d_type == DT_DIR)); }
+	if (d) closedir(d);
+	return yes || (!d && dirs);
+}
+static const char *home_of(const char *id)                /* the folder of the home screen for a new app, as on the P4; NULL = the main page */
+{
+	static const struct { const char *id, *folder; } k[] = { { "emu.", "Emulators" }, { "game.", "Games" }, { "edu.", "Education" }, { "tool.files", "Tools" } };
+	for (unsigned i = 0; i < sizeof k / sizeof *k; i++) { size_t n = strlen(k[i].id); if (!strncmp(id, k[i].id, k[i].id[n - 1] == '.' ? n : n + 1)) return k[i].folder; }
+	return NULL;
+}
 static const char *install(const item_t *a, const char *have)
 {
 	static char why[160]; char dir[300], to[340], p[320], q[360]; struct statvfs v; struct stat st; papp_manifest_t m; Elf64_Ehdr h; bool fresh, pic = false;
 	snprintf(p, sizeof p, "%s/apps", s_sd); mkdir(p, 0777); snprintf(s_tmp, sizeof s_tmp, "%s/.store", p);
-	if (*have) snprintf(to, sizeof to, "%s", have); else snprintf(to, sizeof to, "%s/%s/%s.papp", p, a->dir, a->dir);
+	const char *in = home_of(a->id); char fold[300]; struct stat fs; snprintf(fold, sizeof fold, "%s/%s", p, in ? in : "");
+	if (in && !*have) { snprintf(q, sizeof q, "%s/%s", p, a->dir); if (!lstat(q, &fs)) in = NULL; else if (mkdir(fold, 0777) ? errno != EEXIST || lstat(fold, &fs) || !S_ISDIR(fs.st_mode) || holds(fold, false) : false) in = NULL; }
+	if (*have) snprintf(to, sizeof to, "%s", have); else snprintf(to, sizeof to, "%s/%s/%s.papp", in ? fold : p, a->dir, a->dir);
 	snprintf(dir, sizeof dir, "%.*s", (int)(strrchr(to, '/') - to), to); fresh = lstat(dir, &st);
 	if (!fresh && !*have) {                            /* whose is it? */
-		DIR *d = opendir(dir); struct dirent *e; bool other = !d;
-		while (d && (e = readdir(d))) { size_t n = strlen(e->d_name); other |= *e->d_name != '.' && ((n > 5 && !strcasecmp(e->d_name + n - 5, ".papp")) || e->d_type == DT_DIR); }
-		if (d) closedir(d);
-		if (other) { snprintf(why, sizeof why, "The card has something else in apps/%s. Move or remove it first.", a->dir); return why; }
+		if (holds(dir, true)) { snprintf(why, sizeof why, "The card has something else in apps/%s. Move or remove it first.", a->dir); return why; }
 	}
 	if (!statvfs(p, &v) && (long long)(v.f_bavail * v.f_frsize) < a->f.size + (1 << 20)) { snprintf(why, sizeof why, "There is not enough room on the card: %lld MB are needed.", a->f.size / 1000000 + 2); return why; }
 	scrap();

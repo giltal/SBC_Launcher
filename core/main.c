@@ -194,7 +194,7 @@ static int listen_on(const char *path)
 const char *g_sd = "/sd";
 int main(int argc, char **argv)
 {
-	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL, NULL };
+	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL, NULL, "/usr/share/lx/icons" };
 	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant", *bt = "/usr/libexec/lx-bt", *st = "/usr/libexec/lx-store", *stc = "/usr/share/lx/store.conf";
 	for (int i = 1; i < argc; i++) {
 		const char *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -208,6 +208,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--sd") && v) { up.sd = g_sd = v; i++; }
 		else if (!strcmp(argv[i], "--data") && v) { up.data = v; i++; }
 		else if (!strcmp(argv[i], "--scan") && v) { up.scan = v; i++; }
+		else if (!strcmp(argv[i], "--icons") && v) { up.icons = v; i++; }
 		else if (!strcmp(argv[i], "--log") && v) { s_log = v; i++; }
 		else if (!strcmp(argv[i], "--ready") && v) { s_ready = v; i++; }
 		else if (!strcmp(argv[i], "--once") && v) { up.boot = v; i++; }        /* made when the app of "At boot" was seen to; without it none starts */

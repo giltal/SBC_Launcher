@@ -55,12 +55,12 @@ static void line(char *l)
 	case 'K': if (atoll(v) > s_s.serial) s_s.serial = atoll(v); break;
 	case 'A': {
 		field(&v, t, sizeof t); if (s_s.n == STORE_MAX || atoi(t) != s_s.n) return;
-		_Static_assert(sizeof s_s.app / sizeof *s_s.app == STORE_MAX, "one number"); store_app_t *a = &s_s.app[s_s.n++]; memset(a, 0, sizeof *a);
+		_Static_assert(sizeof s_s.app / sizeof *s_s.app == STORE_MAX, "one number"); store_app_t *a = &s_s.app[s_s.n++]; s_s.known = 0; memset(a, 0, sizeof *a);
 		field(&v, a->id, sizeof a->id); field(&v, a->dir, sizeof a->dir); field(&v, a->name, sizeof a->name); field(&v, a->version, sizeof a->version); field(&v, a->cat, sizeof a->cat);
 		field(&v, t, sizeof t); a->size = atoll(t); field(&v, t, sizeof t); a->usable = *t == '1';
 		field(&v, a->license, sizeof a->license); field(&v, a->source, sizeof a->source); field(&v, a->text, sizeof a->text); return;
 	}
-	case 'E': s_s.ready = true; *s_s.note = 0; break;
+	case 'E': s_s.ready = true; s_s.known = s_s.n; *s_s.note = 0; break;
 	case 'I': i = atoi(v); if (i >= 0 && i < s_s.n) s_s.app[i].icon = true; break;
 	case 'P': s_s.percent = atoi(v); s_s.moved++; return;
 	case 'D': case 'F': if (s_s.busy < 0) return;

@@ -1,5 +1,6 @@
-/* lx-scan <apps folder> ...: writes a scan_app_t for each app and folder to standard output (a file).
+/* lx-scan [--icons folder] <apps folder> ...: writes a scan_app_t for each app and folder to standard output (a file).
  * Apps: <apps>/<dir>/<file>.papp; a directory without one is a folder of apps, one level deep. icon.png beside them.
+ * --icons: pictures for those without one: <app id>.png, folder_<name>.png, and store.png for the Store's tile.
  * A program of its own, run without rights: it opens files that anybody may have put on the card. */
 #include "scan.h"
 #include "appfile.h"
@@ -13,7 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static scan_app_t s; static int s_count;
+static scan_app_t s; static int s_count; static const char *s_icons;
 
 static void put(void)
 {
@@ -22,16 +23,24 @@ static void put(void)
 	if (fwrite(&s, sizeof s, 1, stdout) != 1) exit(1);
 }
 
-static bool icon(const char *dir)
+static bool picture(const char *p)
 {
 	enum { MAX = 4 << 20 };
-	char p[300]; snprintf(p, sizeof p, "%s/icon.png", dir);
 	FILE *f = fopen(p, "rb"); char *b = f ? malloc(MAX) : NULL; size_t n = b ? fread(b, 1, MAX, f) : 0;
 	if (f) fclose(f);
 	bool ok = n && n < MAX && icon_read(b, n, s.icon);
 	free(b);
 	return ok;
 }
+static bool built_in(const char *pre, const char *name)       /* ours, by a name in small letters: "Emulators" -> folder_emulators.png */
+{
+	char p[300], *t; if (!s_icons || !*name || *name == '.' || strchr(name, '/')) return false;
+	int n = snprintf(p, sizeof p, "%s/%s", s_icons, pre); if (n + strlen(name) + 5 > sizeof p) return false;
+	for (t = p + n; *name; name++) *t++ = *name == ' ' ? '_' : *name >= 'A' && *name <= 'Z' ? *name + 32 : *name;
+	strcpy(t, ".png");
+	return picture(p);
+}
+static bool icon(const char *dir) { char p[530]; snprintf(p, sizeof p, "%s/icon.png", dir); return picture(p); }
 
 static void text(char *to, size_t n, const char *from, size_t max)
 {
@@ -60,7 +69,7 @@ static bool app(const char *dir, const char *parent)
 		s.hidden = !!(m.flags & PAPP_MF_HIDDEN);
 	}
 	if (!*s.name) text(s.name, sizeof s.name, best, strlen(best) - 5);
-	s.has_icon = icon(dir);
+	s.has_icon = icon(dir) || built_in("", s.id);
 	put();
 	return true;
 }
@@ -75,7 +84,7 @@ static void folder(const char *base, const char *parent)
 		if (app(dir, parent) || *parent || strlen(e->d_name) >= sizeof s.parent) continue;
 		memset(&s, 0, sizeof s);
 		s.folder = 1; strcpy(s.path, dir); text(s.name, sizeof s.name, e->d_name, 255);
-		s.has_icon = icon(dir);
+		s.has_icon = icon(dir) || built_in("folder_", s.name);
 		put();
 		folder(dir, e->d_name);
 	}
@@ -85,6 +94,8 @@ static void folder(const char *base, const char *parent)
 int main(int argc, char **argv)
 {
 	alarm(60);
-	for (int i = 1; i < argc; i++) folder(argv[i], "");
+	int i = 1; if (argc > 2 && !strcmp(argv[1], "--icons")) { s_icons = argv[2]; i = 3; }
+	s.store = 1; s.has_icon = built_in("", "store"); put();
+	for (; i < argc; i++) folder(argv[i], "");
 	return fflush(stdout) ? 1 : 0;
 }
