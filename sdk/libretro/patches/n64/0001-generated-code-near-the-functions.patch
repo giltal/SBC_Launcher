@@ -1,0 +1,26 @@
+The generated code calls functions of the core with BL, which reaches 128 MB, but the core has 200 MB of tables, and where
+its place among them was, 158 MB away, the first call went astray. The three largest tables go behind all others.
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -88,7 +88,7 @@
+    { NULL }
+ };
+ 
+-save_memory_data saved_memory;
++__attribute__((section(".bss.far"))) save_memory_data saved_memory;
+ 
+ #ifdef NO_LIBCO
+ static bool stop_stepping;
+--- a/glide2gl/src/Glide64/TexCache.c
++++ b/glide2gl/src/Glide64/TexCache.c
+@@ -57,8 +57,8 @@
+ int GetTexAddrUMA(int tmu, int texsize);
+ static void LoadTex (int id, int tmu);
+ 
+-uint32_t tex1[2048*2048];		// temporary texture
+-uint32_t tex2[2048*2048];
++__attribute__((section(".bss.far"))) uint32_t tex1[2048*2048];		// temporary texture
++__attribute__((section(".bss.far"))) uint32_t tex2[2048*2048];
+ uint8_t *texture;
+ uint8_t *texture_buffer = (uint8_t *)tex1;
+ 

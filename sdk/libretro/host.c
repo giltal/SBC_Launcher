@@ -1,0 +1,371 @@
+/* host.c - runs a libretro core as an app: the core is linked into it (sdk/libretro/build.py, docs/EMULATORS.md).
+ *   (nothing)                      choose a game in the launcher's picker, play it, and choose again
+ *   <game> [resume]                that game
+ *   <game> speed <seconds> [option=value ...]    as fast as it can, without sound: how much is left; "play" instead of
+ *                                  "speed": as in the game. The log then says how fast it was. Speed is counted in sound:
+ *                                  some cores do not return for each picture
+ * What differs from emulator to emulator is in emu_cfg (made by build.py from emus.py).
+ *
+ * The sound paces the game: the core runs on the main thread, and writing sound waits for room. Pictures drawn by the CPU
+ * go to a thread of their own, so that the display never holds up the game; with the GPU the core draws into our frame. */
+#include "papp/papp.h"
+#include "papp/gpu.h"
+#include "libretro.h"
+#include "emu_cfg.h"
+#include <errno.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+PAPP_MANIFEST(.id = EMU_ID, .name = EMU_NAME, .version = PAPP_APP_VERSION, .main_stack = 8 << 20);
+
+enum { MAX_OPTS = 400, PLAYERS = 4 };
+static struct { char *key, *val; } s_opt[MAX_OPTS]; static int s_opts; static bool s_opt_new; static char **s_opt_arg;
+static const char *s_game; static char s_state[320], s_sram[320], s_save_dir[200], s_sys[200];
+static enum retro_pixel_format s_fmt = RETRO_PIXEL_FORMAT_0RGB1555;
+static struct retro_system_av_info s_av; static bool s_quit, s_mute;
+static struct retro_hw_render_callback s_hw; static papp_gl_t *s_gl; static bool s_is_gl;
+static int s_shown_w, s_shown_h; static unsigned s_rot;
+static uint64_t s_pictures, s_doubles;
+
+static void say(enum retro_log_level l, const char *f, ...)
+{
+	char b[600]; va_list v; if (l < RETRO_LOG_INFO) return;
+	va_start(v, f); vsnprintf(b, sizeof b, f, v); va_end(v); papp_log("%s", b);
+}
+static const char *base(const char *p) { const char *b = strrchr(p, '/'); return b ? b + 1 : p; }
+static void make_dirs(const char *p) { char b[300]; snprintf(b, sizeof b, "%s", p); for (char *s = b + 1; (s = strchr(s, '/')); s++) { *s = 0; mkdir(b, 0777); *s = '/'; } mkdir(b, 0777); }
+
+/* -- options: the core tells its own with "text; default|other|..."; ours in emu_cfg win -- */
+static void opt_set(const char *k, const char *v, size_t n)
+{
+	int i = 0; while (i < s_opts && strcmp(s_opt[i].key, k)) i++;
+	if (i == MAX_OPTS) return;
+	if (i == s_opts) { s_opt[i].key = strdup(k); s_opts++; }
+	s_opt[i].val = strndup(v, n);                      /* the old one stays: the core may still look at it */
+}
+static void opts_told(const struct retro_variable *v)
+{
+	for (; v && v->key; v++) {
+		const char *d = v->value ? strchr(v->value, ';') : NULL; if (!d) continue;
+		d++; while (*d == ' ') d++;
+		opt_set(v->key, d, strcspn(d, "|"));
+		for (int i = 0; emu_opts[i][0]; i++) if (!strcmp(emu_opts[i][0], v->key)) {
+			size_t n = strlen(emu_opts[i][1]); bool known = false;      /* a value the core does not have would be ignored in silence */
+			for (const char *p = d; *p && !known; p += strcspn(p, "|"), p += *p == '|') known = strcspn(p, "|") == n && !strncmp(p, emu_opts[i][1], n);
+			if (known) opt_set(v->key, emu_opts[i][1], n); else papp_log("option %s has no value %s: %s\n", v->key, emu_opts[i][1], d);
+		}
+	}
+	for (char **a = s_opt_arg; a && *a; a++) { char *e = strchr(*a, '='); if (e) { *e = 0; opt_set(*a, e + 1, strlen(e + 1)); *e = '='; } }
+	for (int i = 0; emu_opts[i][0]; i++) { int k = 0; while (k < s_opts && strcmp(s_opt[k].key, emu_opts[i][0])) k++; if (k == s_opts) papp_log("there is no option %s\n", emu_opts[i][0]); }
+}
+
+/* -- the picture, drawn by the CPU -- */
+static papp_surface_t *s_surf; static int s_sw, s_sh;
+static struct pic { uint16_t *px; int w, h; size_t room; } s_pic[3]; static int s_draw, s_ready = -1, s_show = 1; static bool s_vend;
+static pthread_mutex_t s_vm = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t s_vc = PTHREAD_COND_INITIALIZER; static pthread_t s_vt;
+static void *video(void *x)
+{
+	(void)x;
+	for (;;) {
+		pthread_mutex_lock(&s_vm); while (s_ready < 0 && !s_vend) pthread_cond_wait(&s_vc, &s_vm);
+		if (s_vend) { pthread_mutex_unlock(&s_vm); return NULL; }
+		int k = s_show; s_show = s_ready; s_ready = -1 - k - 1; pthread_mutex_unlock(&s_vm);      /* -2-k: free again, nothing new */
+		struct pic *p = &s_pic[s_show];
+		if (!s_surf || s_sw != p->w || s_sh != p->h) {
+			if (s_surf) papp_disp_surface_destroy(s_surf);
+			papp_surface_cfg_t c = { .width = s_sw = p->w, .height = s_sh = p->h, .format = PAPP_PIXFMT_RGB565, .scale = PAPP_SCALE_FIT_ASPECT, .buffers = 2 };
+			if (!(s_surf = papp_disp_surface_create(&c))) { papp_log("no surface of %dx%d\n", p->w, p->h); return NULL; }
+		}
+		papp_disp_present_ext(s_surf, p->px);
+	}
+}
+/* The display makes square pixels of ours: a picture meant for 4:3 gets as many columns as that takes */
+static int wide(int w, int h)
+{
+	float a = s_av.geometry.aspect_ratio; int n = a > 0.1f ? (int)(h * (s_rot & 1 ? 1 / a : a) + 0.5f) : w;
+	return EMU_SQUARE || n <= w || n > 4 * w ? w : n;
+}
+static uint16_t s_line[4096];
+static const uint16_t *line565(const uint8_t *s, int w)
+{
+	if (s_fmt == RETRO_PIXEL_FORMAT_RGB565) return (const uint16_t *)s;
+	if (s_fmt == RETRO_PIXEL_FORMAT_XRGB8888) { const uint32_t *p = (const uint32_t *)s; for (int x = 0; x < w; x++) { uint32_t c = p[x]; s_line[x] = (c >> 8 & 0xF800) | (c >> 5 & 0x7E0) | (c >> 3 & 31); } }
+	else { const uint16_t *p = (const uint16_t *)s; for (int x = 0; x < w; x++) { uint16_t c = p[x]; s_line[x] = (c << 1 & 0xFFC0) | (c >> 4 & 32) | (c & 31); } }
+	return s_line;
+}
+static void picture(const void *data, unsigned w, unsigned h, size_t pitch)
+{
+	s_pictures++;
+	if (!data) { s_doubles++; return; }                /* the same picture again */
+	if (data == RETRO_HW_FRAME_BUFFER_VALID) {
+		if (!s_gl) return;
+		if ((int)w != s_shown_w || (int)h != s_shown_h) papp_log("picture: %ux%u\n", s_shown_w = w, s_shown_h = h);
+		int r = papp_gpu()->present(s_gl, 0); if (r == PAPP_E_EXIT) s_quit = true; else if (r) papp_log("present: %d\n", r);
+		if (EMU_GL_RESIZE && w && h && w <= 2048 && h <= 2048) papp_gpu()->resize(s_gl, w, h);
+		return;
+	}
+	if (!w || !h || w > 2048 || h > 2048) return;
+	int ow = s_rot & 1 ? h : w, oh = s_rot & 1 ? w : h, dw = wide(ow, oh); struct pic *p = &s_pic[s_draw];
+	if ((int)w != s_shown_w || (int)h != s_shown_h) papp_log("picture: %ux%u, shown as %dx%d\n", s_shown_w = w, s_shown_h = h, dw, oh);
+	if (p->room < (size_t)dw * oh) { free(p->px); p->room = (size_t)dw * oh; if (!(p->px = malloc(p->room * 2))) { p->room = 0; return; } }
+	p->w = dw; p->h = oh;
+	static uint16_t col[4096]; static int cw, cd; if (cw != ow || cd != dw) { cw = ow; cd = dw; for (int x = 0; x < dw; x++) col[x] = x * ow / dw; }
+	if (!(s_rot & 1)) for (int y = 0; y < oh; y++) {
+		const uint16_t *s = line565((const uint8_t *)data + pitch * (s_rot ? h - 1 - y : y), w); uint16_t *d = p->px + (size_t)y * dw;
+		if (s_rot) for (int x = 0; x < dw; x++) d[x] = s[w - 1 - col[x]]; else if (dw == (int)w) memcpy(d, s, w * 2); else for (int x = 0; x < dw; x++) d[x] = s[col[x]];
+	} else for (int y = 0; y < (int)h; y++) {            /* turned by a quarter, against the clock: a cabinet with its screen on end */
+		const uint16_t *s = line565((const uint8_t *)data + pitch * y, w); int c = s_rot == 1 ? y : (int)h - 1 - y;
+		for (int x = 0; x < (int)w; x++) p->px[(size_t)(s_rot == 1 ? (int)w - 1 - x : x) * dw + c * dw / ow] = s[x];
+	}
+	if ((s_rot & 1) && dw != ow) for (int y = 0; y < oh; y++) { uint16_t *d = p->px + (size_t)y * dw; for (int x = dw - 1; x >= 0; x--) d[x] = d[col[x] * dw / ow]; }
+	pthread_mutex_lock(&s_vm);
+	int spare = s_ready >= 0 ? s_ready : s_ready <= -2 ? -2 - s_ready : 2; s_ready = s_draw; s_draw = spare; pthread_cond_signal(&s_vc);
+	pthread_mutex_unlock(&s_vm);
+}
+
+/* -- sound -- */
+static papp_audio_stream_t *s_au; static uint32_t s_au_rate; static uint64_t s_sound;
+static void sound_open(void)
+{
+	uint32_t r = s_av.timing.sample_rate + 0.5; if (s_au && r == s_au_rate) return;
+	if (s_au) papp_audio_close(s_au);
+	papp_audio_cfg_t c = { .rate = s_au_rate = r, .channels = 2, .format = PAPP_AUDIO_S16, .latency_ms = EMU_LATENCY };
+	s_au = papp_audio_open(&c); if (!s_au) papp_log("no sound at %u Hz\n", r);
+}
+static size_t sound(const int16_t *d, size_t n) { s_sound += n; if (!s_mute && s_au) papp_audio_write(s_au, d, n, 200); return n; }
+static void sound1(int16_t l, int16_t r)
+{
+	static int16_t b[512][2]; static int n; b[n][0] = l; b[n][1] = r;
+	if (++n == 512) { n = 0; sound(b[0], 512); }
+}
+
+/* -- pads -- */
+static papp_gamepad_t s_pad[PLAYERS]; static bool s_on[PLAYERS]; static uint32_t s_was; static int s_want_menu;
+static const struct { uint32_t papp; uint8_t retro, swapped; } k_btn[] = {      /* by where they are; swapped: by what is written on them, for Nintendo's */
+	{ PAPP_BTN_A, RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A }, { PAPP_BTN_B, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_B },
+	{ PAPP_BTN_X, RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X }, { PAPP_BTN_Y, RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_Y },
+	{ PAPP_BTN_L1, RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_L }, { PAPP_BTN_R1, RETRO_DEVICE_ID_JOYPAD_R, RETRO_DEVICE_ID_JOYPAD_R },
+	{ PAPP_BTN_L2, RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_ID_JOYPAD_L2 }, { PAPP_BTN_R2, RETRO_DEVICE_ID_JOYPAD_R2, RETRO_DEVICE_ID_JOYPAD_R2 },
+	{ PAPP_BTN_L3, RETRO_DEVICE_ID_JOYPAD_L3, RETRO_DEVICE_ID_JOYPAD_L3 }, { PAPP_BTN_R3, RETRO_DEVICE_ID_JOYPAD_R3, RETRO_DEVICE_ID_JOYPAD_R3 },
+	{ PAPP_BTN_SELECT, RETRO_DEVICE_ID_JOYPAD_SELECT, RETRO_DEVICE_ID_JOYPAD_SELECT }, { PAPP_BTN_START, RETRO_DEVICE_ID_JOYPAD_START, RETRO_DEVICE_ID_JOYPAD_START },
+	{ PAPP_BTN_UP, RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_UP }, { PAPP_BTN_DOWN, RETRO_DEVICE_ID_JOYPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_DOWN },
+	{ PAPP_BTN_LEFT, RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_LEFT }, { PAPP_BTN_RIGHT, RETRO_DEVICE_ID_JOYPAD_RIGHT, RETRO_DEVICE_ID_JOYPAD_RIGHT } };
+static uint16_t s_bits[PLAYERS];
+static void pads_read(void)
+{
+	for (int p = 0; p < PLAYERS; p++) {
+		s_bits[p] = 0; if (!(s_on[p] = papp_input_gamepad(p, &s_pad[p]))) continue;
+		uint32_t b = s_pad[p].buttons; const papp_gamepad_t *g = &s_pad[p];
+		if (!p) {
+			uint32_t hit = b & ~s_was; s_was = b;
+			if (EMU_XY_MENU) { if (hit & PAPP_BTN_X) s_want_menu = 1; if (hit & PAPP_BTN_Y) s_want_menu = 2; b &= ~(PAPP_BTN_X | PAPP_BTN_Y); }
+			else if (b & PAPP_BTN_SELECT && b & PAPP_BTN_START) { if (hit) s_want_menu = 1; b &= ~(PAPP_BTN_SELECT | PAPP_BTN_START); }
+		}
+		for (unsigned i = 0; i < sizeof k_btn / sizeof *k_btn; i++) if (b & k_btn[i].papp) s_bits[p] |= 1 << (EMU_BY_LABEL ? k_btn[i].swapped : k_btn[i].retro);
+		if (g->lt > 20000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_L2;
+		if (g->rt > 20000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_R2;
+		if (EMU_STICK_IS_PAD) {
+			if (g->lx < -16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_LEFT; if (g->lx > 16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_RIGHT;
+			if (g->ly < -16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_UP; if (g->ly > 16000) s_bits[p] |= 1 << RETRO_DEVICE_ID_JOYPAD_DOWN;
+		}
+	}
+}
+static int16_t pad(unsigned p, unsigned dev, unsigned i, unsigned id)
+{
+	if (p >= PLAYERS || !s_on[p]) return 0;
+	const papp_gamepad_t *g = &s_pad[p]; dev &= RETRO_DEVICE_MASK;
+	if (dev == RETRO_DEVICE_JOYPAD) return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)s_bits[p] : id < 16 ? s_bits[p] >> id & 1 : 0;
+	if (dev != RETRO_DEVICE_ANALOG) return 0;
+	if (i == RETRO_DEVICE_INDEX_ANALOG_LEFT) return id == RETRO_DEVICE_ID_ANALOG_X ? g->lx : g->ly;
+	if (i == RETRO_DEVICE_INDEX_ANALOG_RIGHT) return id == RETRO_DEVICE_ID_ANALOG_X ? g->rx : g->ry;
+	if (i == RETRO_DEVICE_INDEX_ANALOG_BUTTON) return id == RETRO_DEVICE_ID_JOYPAD_L2 && g->lt ? g->lt >> 1 : id == RETRO_DEVICE_ID_JOYPAD_R2 && g->rt ? g->rt >> 1 : id < 16 && s_bits[p] >> id & 1 ? 32767 : 0;
+	return 0;
+}
+static uint16_t s_motor[PLAYERS][2];
+static bool shake(unsigned p, enum retro_rumble_effect e, uint16_t v)
+{
+	if (p >= PLAYERS) return false;
+	int k = e == RETRO_RUMBLE_WEAK; if (s_motor[p][k] == v) return true;
+	s_motor[p][k] = v; return papp_input_rumble(p, s_motor[p][0], s_motor[p][1], v ? 2000 : 0);
+}
+
+/* -- what the core asks -- */
+static uintptr_t fb(void) { return 0; }                /* the frame that the display shows: no copy */
+void *emu_gl_proc(const char *n) { return papp_gpu() ? (void *)papp_gpu()->get_proc(n) : NULL; }      /* include/EGL/egl.h too */
+static retro_proc_address_t gl_proc(const char *n) { return (retro_proc_address_t)emu_gl_proc(n); }
+static retro_time_t usec(void) { return papp_time_us(); }
+static retro_perf_tick_t tick(void) { return papp_time_us() * 1000; }
+static uint64_t cpu(void) { return RETRO_SIMD_NEON | RETRO_SIMD_ASIMD; }
+static void perf(struct retro_perf_counter *c) { (void)c; }
+static void perf_log(void) {}
+static bool gl_new(void)
+{
+	const papp_if_gpu_t *g = papp_gpu(); papp_gpu_info_t in; if (!g || g->info(&in)) return false;
+	papp_gpu_cfg_t c = { .width = s_av.geometry.base_width, .height = s_av.geometry.base_height, .api = PAPP_GL_ES2, .format = PAPP_PIXFMT_RGB565, .depth_bits = 24, .stencil_bits = 8, .scale = PAPP_SCALE_FIT_ASPECT, .buffers = 3, .swap_interval = 0 };
+	if (g->create(&c, NULL, &s_gl)) { c.depth_bits = 16; c.stencil_bits = 0; if (g->create(&c, NULL, &s_gl)) return false; }
+	papp_log("GPU: %s, %ux%u, depth %u stencil %u\n", in.renderer, c.width, c.height, c.depth_bits, c.stencil_bits);
+	return true;
+}
+static bool env(unsigned cmd, void *d)
+{
+	switch (cmd) {
+	case RETRO_ENVIRONMENT_GET_CAN_DUPE: *(bool *)d = true; return true;
+	case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: s_fmt = *(enum retro_pixel_format *)d; return s_fmt <= RETRO_PIXEL_FORMAT_RGB565;
+	case RETRO_ENVIRONMENT_SET_ROTATION: s_rot = *(unsigned *)d & 3; return true;
+	case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY: case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY: *(const char **)d = s_sys; return true;
+	case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY: *(const char **)d = s_save_dir; return true;
+	case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback *)d)->log = say; return true;
+	case RETRO_ENVIRONMENT_GET_VARIABLE: {
+		struct retro_variable *v = d; v->value = NULL;
+		for (int i = 0; v->key && i < s_opts; i++) if (!strcmp(s_opt[i].key, v->key)) v->value = s_opt[i].val;
+		return v->value != NULL; }
+	case RETRO_ENVIRONMENT_SET_VARIABLES: opts_told(d); return true;
+	case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: *(bool *)d = s_opt_new; s_opt_new = false; return true;
+	case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION: *(unsigned *)d = 0; return true;      /* then it tells them the old way */
+	case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+		struct retro_hw_render_callback *h = d; papp_gpu_info_t in;
+		if (h->context_type != RETRO_HW_CONTEXT_OPENGLES2 || !papp_gpu() || papp_gpu()->info(&in)) return false;
+		h->get_current_framebuffer = fb; h->get_proc_address = gl_proc; s_hw = *h; s_is_gl = true; return true; }
+	case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER: *(unsigned *)d = RETRO_HW_CONTEXT_OPENGLES2; return true;
+	case RETRO_ENVIRONMENT_SET_GEOMETRY: s_av.geometry = *(struct retro_game_geometry *)d; return true;
+	case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: s_av = *(struct retro_system_av_info *)d; sound_open(); papp_log("now %.3f pictures a second\n", s_av.timing.fps); return true;
+	case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS: return true;
+	case RETRO_ENVIRONMENT_GET_INPUT_DEVICE_CAPABILITIES: *(uint64_t *)d = 1 << RETRO_DEVICE_JOYPAD | 1 << RETRO_DEVICE_ANALOG; return true;
+	case RETRO_ENVIRONMENT_GET_INPUT_MAX_USERS: *(unsigned *)d = PLAYERS; return true;
+	case RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE: ((struct retro_rumble_interface *)d)->set_rumble_state = shake; return true;
+	case RETRO_ENVIRONMENT_GET_PERF_INTERFACE: *(struct retro_perf_callback *)d = (struct retro_perf_callback){ usec, cpu, tick, perf, perf, perf, perf_log }; return true;
+	case RETRO_ENVIRONMENT_GET_LANGUAGE: *(unsigned *)d = RETRO_LANGUAGE_ENGLISH; return true;
+	case RETRO_ENVIRONMENT_GET_USERNAME: *(const char **)d = NULL; return false;
+	case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE: *(int *)d = 3; return true;
+	case RETRO_ENVIRONMENT_SET_MESSAGE: papp_log("%s\n", ((struct retro_message *)d)->msg); return true;
+	case RETRO_ENVIRONMENT_SHUTDOWN: s_quit = true; return true;
+	case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL: case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS: case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+	case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO: case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE: case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS: case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS: return true;
+	default: return false;
+	}
+}
+
+/* -- saves -- */
+static bool file_write(const char *p, const void *d, size_t n)      /* all or nothing: the old one stays until the new one is there */
+{
+	char t[340]; snprintf(t, sizeof t, "%s.new", p); FILE *f = fopen(t, "wb"); if (!f) return false;
+	bool ok = fwrite(d, 1, n, f) == n && !fflush(f) && !fsync(fileno(f)); ok &= !fclose(f);
+	if (!ok || rename(t, p)) { unlink(t); return false; }
+	return true;
+}
+static uint8_t *file_read(const char *p, size_t *n, size_t max)
+{
+	FILE *f = fopen(p, "rb"); if (!f) return NULL;
+	fseek(f, 0, SEEK_END); long k = ftell(f); rewind(f); uint8_t *b = k > 0 && (size_t)k <= max ? malloc(k) : NULL;
+	if (b && fread(b, 1, k, f) != (size_t)k) { free(b); b = NULL; }
+	fclose(f); *n = b ? k : 0; return b;
+}
+static uint8_t *s_sram_was;
+static void sram(bool load)                            /* the battery of the cartridge */
+{
+	size_t n = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM), k; void *m = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM); if (!n || !m) return;
+	if (load) { uint8_t *b = file_read(s_sram, &k, 16 << 20); if (b) memcpy(m, b, k < n ? k : n); free(b); if ((s_sram_was = malloc(n))) memcpy(s_sram_was, m, n); return; }
+	if (!s_sram_was || !memcmp(s_sram_was, m, n)) return;
+	if (file_write(s_sram, m, n)) memcpy(s_sram_was, m, n); else papp_log("%s: %s\n", s_sram, strerror(errno));
+}
+static bool state(bool load)
+{
+	size_t n = retro_serialize_size(); bool ok = false; if (!n) return false;
+	if (load) { size_t k; uint8_t *b = file_read(s_state, &k, 512u << 20); ok = b && retro_unserialize(b, k); free(b); }
+	else { uint8_t *b = malloc(n); ok = b && retro_serialize(b, n) && file_write(s_state, b, n); free(b); }
+	papp_log("state %s: %s\n", load ? "loaded" : "saved", ok ? "yes" : "no"); return ok;
+}
+
+/* -- the menu, as in the other emulators -- */
+static void released(void) { for (int i = 0; i < 100; i++) { pads_read(); if (!s_on[0] || !(s_pad[0].buttons & ~PAPP_BTN_HOME)) break; papp_delay_ms(10); } s_want_menu = 0; }
+static bool menu(void)                                 /* false: leave the game */
+{
+	enum { M_RESUME, M_SAVE, M_LOAD, M_RESTART, M_DELETE, M_VOLUME, M_EXIT }; const char *t[8], *note = NULL; int id[8], at = 0; char h[60]; bool stay = true, can = EMU_STATES && retro_serialize_size() > 0;
+	released(); if (s_au) papp_audio_pause(s_au, true);
+	for (bool again = true; again;) {
+		struct stat st; bool have = can && !stat(s_state, &st); int n = 0; again = false;
+		t[n] = "Resume game"; id[n++] = M_RESUME; if (can) { t[n] = "Save game"; id[n++] = M_SAVE; } if (have) { t[n] = "Load saved game"; id[n++] = M_LOAD; }
+		t[n] = "Restart game"; id[n++] = M_RESTART; if (have) { t[n] = "Delete save"; id[n++] = M_DELETE; } t[n] = "Volume"; id[n++] = M_VOLUME; t[n] = "Exit game"; id[n++] = M_EXIT;
+		snprintf(h, sizeof h, note ? "Game menu - %s" : "Game menu", note); int k = papp_ui_menu(h, t, n, at); at = k < 0 ? 0 : k; note = NULL;
+		switch (k < 0 ? M_RESUME : id[k]) {
+		case M_SAVE: note = state(false) ? "saved" : "could not save"; again = true; break;
+		case M_LOAD: if (!state(true)) { note = "could not load"; again = true; } break;
+		case M_RESTART: retro_reset(); break;
+		case M_DELETE: unlink(s_state); note = "save deleted"; again = true; break;
+		case M_VOLUME: papp_ui_volume(); again = true; break;
+		case M_EXIT: stay = false; break;
+		}
+		if (papp_exit_requested()) again = false;
+	}
+	released(); if (s_au) papp_audio_pause(s_au, false);
+	return stay;
+}
+
+static bool load(const char *game)
+{
+	struct retro_system_info in = {0}; struct retro_game_info g = { .path = game }; struct stat st; size_t n = 0;
+	if (stat(game, &st)) { papp_log("%s: %s\n", game, strerror(errno)); return false; }
+	retro_set_environment(env); retro_get_system_info(&in);
+	retro_set_video_refresh(picture); retro_set_audio_sample(sound1); retro_set_audio_sample_batch(sound); retro_set_input_poll(pads_read); retro_set_input_state(pad);
+	retro_init();
+	if (!in.need_fullpath && !(g.data = file_read(game, &n, 256u << 20))) { papp_log("%s cannot be read\n", game); return false; }
+	g.size = n;
+	int64_t t = papp_time_us(); if (!retro_load_game(&g)) return false;
+	retro_get_system_av_info(&s_av); papp_log("%s %s: %s, %ux%u, %.3f pictures a second, sound %.0f Hz, loaded in %lld ms\n", in.library_name, in.library_version, base(game), s_av.geometry.base_width, s_av.geometry.base_height, s_av.timing.fps, s_av.timing.sample_rate, (long long)(papp_time_us() - t) / 1000);
+	if (s_is_gl) { if (!gl_new()) { papp_log("no GPU context\n"); return false; } s_hw.context_reset(); }
+	for (int i = 0; i < PLAYERS; i++) retro_set_controller_port_device(i, EMU_DEVICE);
+	return true;
+}
+static long cpu_ms(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+static int play(const char *game, bool resume, bool fast, int seconds)
+{
+	s_game = game; s_mute = fast;
+	snprintf(s_save_dir, sizeof s_save_dir, "/sd/odroid/data/%s", EMU_DIR); make_dirs(s_save_dir);
+	snprintf(s_state, sizeof s_state, "%s/%.90s.sav", s_save_dir, base(game)); snprintf(s_sram, sizeof s_sram, "%s/%.90s.srm", s_save_dir, base(game));
+	snprintf(s_sys, sizeof s_sys, "/sd/bios"); mkdir(s_sys, 0777);
+	if (!load(game)) return 1;
+	sram(true); if (!fast) sound_open();
+	if (!s_is_gl) pthread_create(&s_vt, NULL, video, NULL);
+	int64_t t0 = papp_time_us(), t1 = t0, now, longest = 0, saved = t0; long c1 = cpu_ms(); uint64_t n = 0, p1 = 0, d1 = 0, a1 = s_sound; uint32_t under = 0;
+	while (!s_quit && !papp_exit_requested()) {
+		int64_t a = papp_time_us(); retro_run(); now = papp_time_us(); n++; if (now - a > longest) longest = now - a;
+		if (resume && n == EMU_STATE_AFTER) state(true);
+		if (now - t1 >= 5000000) {                         /* how it goes, for the log */
+			papp_audio_stats_t as = {0}; if (s_au) papp_audio_stats(s_au, &as); long c = cpu_ms();
+			papp_log("speed %.1f%%  %.1f pictures a second (%.1f new)  longest %.1f ms  processor %.0f%%  sound gaps %u\n", (s_sound - a1) * 1e8 / (now - t1) / s_av.timing.sample_rate, (s_pictures - p1) * 1e6 / (now - t1), (s_pictures - p1 - s_doubles + d1) * 1e6 / (now - t1), longest / 1e3, (c - c1) * 1e5 / (now - t1), as.underruns - under);
+			t1 = now; a1 = s_sound; p1 = s_pictures; d1 = s_doubles; longest = 0; under = as.underruns; c1 = c;
+		}
+		if (now - saved > 10000000) { sram(false); saved = now; }
+		if (seconds && now - t0 > seconds * 1000000LL) break;
+		if (s_want_menu == 2) { released(); if (s_au) papp_audio_pause(s_au, true); papp_ui_volume(); if (s_au) papp_audio_pause(s_au, false); released(); }
+		else if (s_want_menu == 1 && !menu()) break;
+	}
+	sram(false);
+	if (!s_is_gl) { pthread_mutex_lock(&s_vm); s_vend = true; pthread_cond_signal(&s_vc); pthread_mutex_unlock(&s_vm); pthread_join(s_vt, NULL); }
+	if (s_is_gl && s_hw.context_destroy && EMU_UNLOAD) s_hw.context_destroy();
+	if (EMU_UNLOAD) retro_unload_game();
+	return 0;
+}
+
+int main(int argc, char **argv)
+{
+	if (argc > 1) {
+		bool fast = argc > 2 && !strcmp(argv[2], "speed"), timed = fast || (argc > 2 && !strcmp(argv[2], "play"));
+		if (timed && argc > 4) s_opt_arg = argv + 4;
+		return play(argv[1], argc > 2 && !strcmp(argv[2], "resume"), fast, timed ? argc > 3 ? atoi(argv[3]) : 30 : 0);
+	}
+	const char *root = emu_roots[0]; for (int i = 0; emu_roots[i]; i++) if (!access(emu_roots[i], R_OK)) { root = emu_roots[i]; break; }
+	papp_pick_cfg_t c = { .title = EMU_NAME, .root = root, .extensions = EMU_EXT, .save_dir = EMU_STATES ? "/sd/odroid/data/" EMU_DIR : NULL, .save_ext = ".sav", .flags = PAPP_PICK_EXCLUDE_F, .exclude = EMU_EXCLUDE };
+	static papp_pick_result_t r; int a = papp_ui_pick_file(&c, &r);
+	if (a == PAPP_PICK_CANCEL || papp_exit_requested()) return 0;
+	if (play(r.path, a == PAPP_PICK_RESUME, false, 0) && !papp_exit_requested()) papp_ui_message("This game cannot be played", EMU_HELP[0] ? EMU_HELP : base(r.path));
+	/* A core is made for one game per process: the next one is chosen in a new process of this app */
+	if (!papp_exit_requested()) papp_ui_open_app(EMU_ID, NULL);
+	return 0;
+}
