@@ -89,6 +89,17 @@ def v1_game(name, sources):
         [os.path.join(v1, f) for f in ["v1_linux.c"] + extra], flags
 
 
+def e3d_game(sources):
+    """An app built with the e3d engine draws with the GPU: sdk/e3d/e3d_gl.c takes the place of the engine's own drawing
+    (docs/E3D.md). PAPP_E3D=cpu leaves the engine as it is. -> sources, {source: flags}"""
+    if os.environ.get("PAPP_E3D") == "cpu" or not any(os.path.basename(s) == "e3d_render.c" for s in sources):
+        return sources, {}
+    e3d = os.path.join(SDK, "e3d")
+    engine = ("e3d.c", "e3d_render.c")
+    flags = {s: ["-include", os.path.join(e3d, "soft_names.h" if os.path.basename(s) in engine else "game.h")] for s in sources}
+    return list(sources) + [os.path.join(e3d, "e3d_gl.c")], flags
+
+
 def calls_gl(obj):
     """Does it name a function like glClear? One too many does no harm: the linker drops what is not called."""
     with open(obj, "rb") as f:
@@ -111,6 +122,7 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
     runtime = [os.path.join(SDK, "runtime", f) for f in ("sdk_module.c", "libc_extra.c")]
     sources, quirks = v1_game(name, sources)
     version = app_version(sources, version_dir)
+    sources, e3d_flags = e3d_game(sources)
     own = [f'-DPAPP_APP_VERSION="{version}"'] if version else []
     per_file_cflags = per_file_cflags or {}
 
@@ -125,7 +137,7 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
         obj = os.path.join(obj_dir, f"{i:04d}_" + os.path.splitext(os.path.basename(src))[0] + ".o")
         flags = CFLAGS + maps + ["-I" + d for d in includes] + clean(extra_cflags)
         if src not in runtime:
-            flags += clean(app_cflags) + own + quirks.get(os.path.basename(src), []) + clean(per_file_cflags.get(src, []))
+            flags += clean(app_cflags) + own + quirks.get(os.path.basename(src), []) + e3d_flags.get(src, []) + clean(per_file_cflags.get(src, []))
         # the last -Dmain wins, without a warning about the others
         last = max(k for k, f in enumerate(flags) if f.startswith("-Dmain="))
         flags = [f for k, f in enumerate(flags) if not f.startswith("-Dmain=") or k == last]

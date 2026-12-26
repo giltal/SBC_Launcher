@@ -427,3 +427,16 @@ the emulator, but was not on the board yet, so the start-up time from power is n
 - The first four apps for the Store (Doom 1.0.2, Calculator 1.0.0, Clock 2.0.0, Files 1.2.9), as built for it: each starts, draws and ends with exit 0. Their list, signed with a test key, is shown right.
 - The list signed by the owner, with the keys as in the image: all four apps installed from it (into a folder in memory), each the signed file, started from the Store and ended with exit 0.
 - From GitHub, with the image's own `store.conf`, wired network: the list in 0.5 s, each of the four apps installed (into a folder in memory) in about 1 s, the signed file, started and ended with exit 0.
+
+## The e3d engine on the GPU
+
+2026-12-26, same board, programs run from memory as above.
+
+- 7272 triangles in 49 objects with fog and glow over a painted sky: 60 fps at 400x240, 800x480 and 1200x720, 50 fps at 1600x960.
+- Demo show, main scene, all three styles: 60 fps at 1200x720.
+- Space Karting: a whole race of two laps, 60.0 fps on average and in the worst second, about 3 ms of the processor a frame for the GPU, the longest 6.8 ms.
+  Memory rises from 40 to 50 MB while the track is seen for the first time, then stays.
+- With the engine's CPU drawing the same two apps also hold 60 fps, at 400x240.
+- Carrot Peak, Cinderhorn, Driftrock, Dustline, Gorgewing, Shardwall, Skyguard, Skyrift, Voidmarch, Whack-a-Mole 3D and the engine's three examples:
+  started for 9 seconds each, 60 fps, the picture is right by eye on a screenshot, exit 0. Not played by a person.
+- HOME opens its menu over Space Karting in 34 ms.

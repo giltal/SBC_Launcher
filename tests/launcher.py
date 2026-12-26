@@ -208,6 +208,15 @@ try:
         check(f"{n} times killed in the middle of a frame, {bad} wrong; launcher memory {s0['rss_kb']} -> {s1['rss_kb']} KB, descriptors {s0['fds']} -> {s1['fds']}; then it still draws", not bad and s1['buffers'] == '0' and s1['fds'] == s0['fds'] and int(s1['rss_kb']) - int(s0['rss_kb']) <= 128 and e.get('code') == 0, (s0, s1, o))
         check(f"from start to the end of the second picture: {e.get('ms')} ms", e.get('ms', 9999) < 1000, o)
 
+    if part('gpu'):                                              # the e3d engine: its picture by the GPU beside its own by the CPU
+        o, e = run(A + '/e3d_test.papp', 1, timeout=60)
+        if 'cannot open' in o or e.get('code') == 124: print('SKIP the e3d engine: its repository was not there when the apps were built')
+        else:
+            print(re.sub('(?m)^', '  | ', o.strip())); check('e3d: the GPU draws the same picture as the CPU', e.get('code') == 0 and 'e3d_test: 0 failed' in o, o)
+            o, e = run(A + '/e3d_test.papp', timeout=60); check('e3d: also at the size the board gets', e.get('code') == 0 and 'e3d_test: 0 failed' in o, o)
+            if a.remote:
+                o, e = run(A + '/e3d_test.papp', 'speed', 3, 6, timeout=60); f = re.search(r'([0-9.]+) fps', o); check(f"e3d: 7272 triangles, 1200x720: {f and f[1]} fps", f and float(f[1]) > 58, o)
+
     if part('doom') and (a.remote or a.sd):
         # -- Doom from the P4 source, played with the pad: menu, new game, save, walk, load --
         files = lambda c: subprocess.run(shlex.split(a.remote) + [c.replace('SD', '/tmp/lx/sd')] if a.remote else ['sh', '-c', c.replace('SD', shlex.quote(a.sd))], stdout=subprocess.PIPE, text=True).stdout

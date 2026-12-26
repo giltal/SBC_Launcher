@@ -38,6 +38,8 @@ On the ROCK 2F: draw at 640x480 and let the display enlarge it. A frame at 60 Hz
 
 In C++ write `int main(int argc, char **argv)`; `int main()` is not found.
 
+3D games made with the owner's e3d engine are drawn by the GPU without a change: `docs/E3D.md`.
+
 ## Send and run
 
 The dev image starts `lx-devlink`; Settings shows the board's address and the PIN (also in `/data/devlink/pin`).

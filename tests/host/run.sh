@@ -45,9 +45,11 @@ python3 tests/host/check_test.py $B/check > $B/log 2>&1 || { cat $B/log; exit 1;
 echo "PASS papp_build and papp_check: good apps pass, bad ones are named"
 
 P4=${P4:-$PWD/../ESP32_P4_Launcher}; export P4
+E3D=${E3D:-$PWD/../ESP32_P4_3D_Engine}; export E3D
 if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
   cmake -S . -B $B/pc -DLVGL_DIR="${LVGL:-$HOME/lvgl}" > $B/cmake.log && make -C $B/pc -j"$(nproc)" >> $B/cmake.log 2>&1 || { tail -30 $B/cmake.log; exit 1; }
   sh tests/build-apps.sh $B/apps gcc
+  [ -f $B/apps/e3d_test.papp ] || echo "SKIP the e3d engine on the GPU: no ESP32_P4_3D_Engine beside this repository (or E3D=<folder>)"
   SD=
   if [ -f $B/apps/doom.wad ] && unshare -rm true 2>/dev/null; then
     SD=$PWD/$B/sd; mkdir -p $SD/roms/doom $SD/saves/doom; cp $B/apps/doom.wad $SD/roms/doom/

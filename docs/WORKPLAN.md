@@ -3,7 +3,7 @@
 Generated from the architecture document. A phase is done when its gate passes, not when its code
 exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
 
-**Current phase: 2. Started: 2026-12-26**, on the owner's word. Phase 3 was done before it and waits for the new image to be flashed. Phase 1: open gate items
+**Current phase: 4. Started: 2026-12-26**, on the owner's word. Phases 2 and 3 and the Store of Phase 5 are built and wait for the new image to be flashed. Phase 1: open gate items
 below (4 s start, CI, the Orange Pi 4 Pro). Phase 0: S0 to S5 passed; two of its gate items stay open
 (idle memory on a 1 GB board, boot times from a serial log) until the hardware is there.
 
@@ -105,15 +105,15 @@ One of each kind, before breadth.
 
 ### Build
 
-- [ ] e3d GL backend, then the demo show and Space Karting
+- [x] e3d GL backend, then the demo show and Space Karting (`docs/E3D.md`; the engine's nine other games run with it too)
 - [ ] Quake with a GL renderer, then Descent
 - [ ] NES, SNES and Genesis from P4 source
 - [ ] GBA and PlayStation, with their cores' ARM JITs replacing the RISC-V ones
 
 ### Gate
 
-- [ ] e3d main scene and Quake demo at 640x480: 60 fps target
-- [ ] e3d picture matches the software renderer side by side
+- [ ] e3d main scene and Quake demo at 640x480: 60 fps target (e3d: 60 fps, at 1200x720; Quake not yet)
+- [x] e3d picture matches the software renderer side by side (eleven scenes: at most 0.01 % of the pixels differ, 0.5 % for edges only)
 - [ ] Emulators hold full speed with no audio dropouts for 20 minutes
 
 ## Phase 5: Store and image

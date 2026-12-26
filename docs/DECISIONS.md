@@ -72,6 +72,10 @@
 | 2026-12-26 | All icons are one file | A release holds 1000 files, and one download is quicker than fifty |
 | 2026-12-26 | libcurl with OpenSSL, not mbedTLS | OpenSSL is in the image already, for Wi-Fi |
 | 2026-12-26 | An app opens the Store with UI `open_store`; it is no longer "unsupported" | As on the P4 |
+| 2026-12-26 | Phase 4 starts with the e3d engine, on the owner's word; flashing waits | |
+| 2026-12-26 | e3d's GPU drawing lives here, in `sdk/e3d/`, and `papp_build.py` puts it under the engine's own calls. No `e3d_begin_gl` as in the architecture | Every e3d game gets it with not one line changed, start-up and frame call included, and the engine's repository stays as it is |
+| 2026-12-26 | A game's texts and menus stay 2D drawing by the CPU, laid over the GPU's scene; one colour (0xE81E) marks where the scene shows | Games draw and darken directly in the picture's memory. The alternative was to rewrite each game's texts |
+| 2026-12-26 | e3d draws three times the board's `safe_size` in pixels | It has no textures. Measured: 60 fps at 1200x720, 50 at 1600x960 |
 
 ## Proposed changes to interfaces shared with the P4
 
