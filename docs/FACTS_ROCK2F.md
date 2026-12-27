@@ -570,5 +570,7 @@ The home screen's number is the clock at that moment. Changed every 10 s within 
 a26 a78 a800 arcade dc fba gb gba gbc genesis gg n64 neogeo nes pce psp psx sgx sms snes spectrum. Doom: its own menu. The board suite: 105 checks, none failed.
 
 - Not tried, no game for them here: col, gw, lynx, ngp. They are built and on the card.
-- **Advance Wars 2 crashes GBA** at the first picture (signal BUS), 12 of 12 starts, with the emulator from before this change too. Not looked into. The other five GBA games run.
+- **Advance Wars 2 crashes GBA** at the first picture, also with the emulator from before this change: the game file is damaged, not the emulator. The game's code (0803ca94) takes addresses
+  from a table at 08522038; the file has rubbish there, and no such table anywhere else, so it jumps to a845cd38. With `gpsp_drc=disabled` (interpreter) the same file "runs" at 100 % with a white screen only:
+  a picture count alone does not show that a game works. MD5 of the file: 854f09b208feba40e7664e2fd9395c70. The other five GBA games run.
 - The same evening system 2026.12.27-1423 was installed with `lx-update install --unsigned` into b; it started at once and was made the good one within 28 s of the start. `/sd` and `/data` as before.
