@@ -628,3 +628,12 @@ On an empty card the 11 e3d games come on the main page, not into Games: `lx-sto
 | Sun Mesa | 59.7 | 57.5 |
 
 What the parts of a picture cost, from `dustline_hd parts` standing still in Pine Valley (40 ms with nothing left out; drawing and showing one after the other, so more than in play): plants 15 ms, car and other models 4 ms, of the plants those beyond 140 m 6 ms and the grass 3 ms. On the snow stage: land 7 ms, plants 6 to 9 ms, road 4 ms, car and models 4 ms, dust and shadow 2 ms.
+
+## Bluetooth controllers
+
+2026-12-27, system 1423. The adapter was on and found devices, but no controller, keyboard or mouse could have been used: Buildroot builds BlueZ without `hid` and `hog`
+unless asked (`BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_HID`). `bluetoothd` had neither `input-hid` (classic) nor `input-hog` (low energy) in it.
+
+With both, the new `bluetoothd` run from the board's memory: it starts, powers the adapter, 9 devices heard in 10 s (none a controller). A pad made through `/dev/uhid` on the
+Bluetooth bus, as BlueZ makes one, reached lx-core as a pad. Not tried: a real one. `hid-microsoft` and `hid-apple` are built into the kernel now, since nothing here loads a module when a device connects.
+`check-image.sh` looks for all this.

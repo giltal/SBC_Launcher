@@ -88,7 +88,7 @@ From test rig to product.
 - [x] Controller mapping in the settings, in the P4's file format (on the board since 2026-12-25). Missing: a wheel's rotation and force strength
 - [x] Crash screen with the report and "Start it again"; an app that starts at boot (tried on the board 2026-12-25, not yet from power-on)
 - [x] Wi-Fi in the settings: list, join, forget, on and off. The list was seen on the board 2026-12-25, a WPA2 network joined on the TV 2026-12-27
-- [x] Bluetooth controllers, keyboards and mice in the settings: pair, connect, forget. Looking for devices works on the board (2026-12-25); pairing a real one is not tried yet
+- [x] Bluetooth controllers, keyboards and mice in the settings: pair, connect, forget. Looking for devices works on the board (2026-12-25); pairing a real one is not tried yet. Until 2026-12-27 none could have worked: BlueZ was built without its input parts (`docs/FACTS_ROCK2F.md`); fixed in system 2026.12.27-2030, not yet installed
 
 ### Gate
 

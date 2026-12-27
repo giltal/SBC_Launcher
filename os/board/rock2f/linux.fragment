@@ -79,3 +79,6 @@ CONFIG_DEBUG_INFO_NONE=y
 # CONFIG_CEPH_FS is not set
 # CONFIG_BLK_DEV_RBD is not set
 # CONFIG_CEPH_LIB is not set
+# Bluetooth controllers and keyboards: built in, because nothing here loads a module when one connects
+CONFIG_HID_MICROSOFT=y
+CONFIG_HID_APPLE=y

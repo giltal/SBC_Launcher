@@ -105,6 +105,8 @@ Decided: only apps that were played on a board, and no community apps at first. 
   or a card that is sold. Their licences are inside the apps.
 - **Descent II** was played with its free demo; same licence as Descent, so the same rule. In the Store since 2026-12-27 (list 1798386824).
 
+- **Space Karting HD** and **Dustline HD**: list 1798396209 is made (`build/store-out-hd`), not signed, not published. Played by the computer and with a simulated pad only; the owner plays them first.
+
 Open:
 
 - **Master System**: its core is GPL, the Z80 part in it forbids commercial use. These two do not go together, whoever publishes it. Better replace that part first.
