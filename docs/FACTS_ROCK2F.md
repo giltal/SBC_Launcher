@@ -467,6 +467,8 @@ emulator handed over, which for a game that draws fewer itself includes repeats.
 - Dreamcast's sound runs on a clock of its own and stays even when the game falls behind; the game is then slower, not the sound. The speeds of the last three
   were measured with `reicast_threaded_audio=disabled`, where both run together.
 - What the driver patch and Flycast's new buffers do, Jet Grind Radio, same scene: 12.7 pictures a second before, 19.2 with the driver patch, 25.9 with both.
+- Mario Kart 64 left alone for 20 minutes: 99.9 % on average, sound gaps only in one stretch of 5 s while it loaded at the start, memory 172 to 183 MB, 48 °C,
+  no GPU fault. The other emulators were not run that long.
 - Saving and loading from the game menu works on Nintendo 64, PlayStation and Dreamcast (17, 4 and 28 MB).
 - The Neo Geo games need a complete `neogeo.zip`. One of the owner's two has only four files; with it Metal Slug 3 and Garou do not start.
 - `lima ... mmu page fault` in the kernel's log comes when a game is ended by force in mid-picture. The unpatched driver does it as well, and the GPU carries on.

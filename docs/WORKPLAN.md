@@ -116,7 +116,7 @@ One of each kind, before breadth.
 
 - [ ] e3d main scene and Quake demo at 640x480: 60 fps target (e3d: 60 fps, at 1200x720; Quake not yet)
 - [x] e3d picture matches the software renderer side by side (eleven scenes: at most 0.01 % of the pixels differ, 0.5 % for edges only)
-- [ ] Emulators hold full speed with no audio dropouts for 20 minutes
+- [ ] Emulators hold full speed with no audio dropouts for 20 minutes (Nintendo 64 does; the others not run that long)
 
 ## Phase 5: Store and image
 
