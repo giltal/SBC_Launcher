@@ -103,7 +103,7 @@ Decided: only apps that were played on a board, and no community apps at first. 
 
 - **Duke Nukem 3D** and **Descent** may be given away only free of charge (BUILD licence, Parallax licence). In this Store they are; they must not be on a board
   or a card that is sold. Their licences are inside the apps.
-- **Descent II** builds, but was not played: `descent2.ham` is missing from the game data here. So it is not in the list.
+- **Descent II** was played with its free demo; same licence as Descent, so the same rule. Ready for the Store, not published yet (2026-12-27).
 
 Open:
 

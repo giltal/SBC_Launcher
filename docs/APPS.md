@@ -78,7 +78,7 @@ build does not say that they run: the ones in the tests do, and
 clock, calc, files and fast_bench were tried on the ROCK 2F. NES, Game Boy
 and Master System play a small game made by `tests/tiny_roms.py`, on the board too. 13 more emulators open their file picker there and
 have not played a game: a78, a800, col, gbc, genesis, gg, gw, lynx, neogeo, ngp, pce, snes, spectrum. Later ones: `docs/EMULATORS.md`.
-Doom, Quake, Duke Nukem 3D, OpenTyrian and Descent are played on the board (2026-12-27), Descent II builds; what they need is below.
+Doom, Quake, Duke Nukem 3D, OpenTyrian, Descent and Descent II (its demo) are played on the board (2026-12-27); what they need is below.
 
 | Not yet | Because |
 |---|---|

@@ -591,7 +591,8 @@ a26 a78 a800 arcade dc fba gb gba gbc genesis gg n64 neogeo nes pce psp psx sgx 
 - Duke saved a game; Quake saved one and loaded it. Saving in OpenTyrian and Descent was not tried; Descent saves with Alt+F2, so only with a keyboard. Sound was not listened to.
 - Quake passes over the first A in its menu after "New game", on the P4 too by its source.
 - Runs of 12 to 35 seconds, with no person playing.
-- Descent II: says that its game data is missing (`descent2.ham`).
+- Descent II with the free demo's three files: 60 in the level, 45 to 57 in the briefing; START opens its game menu, and so does "Game menu" in the HOME menu; it saved a game and
+  listed it for loading. The full game was not tried. A `descent2.hog` without its `descent2.ham` next to the demo stops the demo ("Not enough strings"): the game opens it first.
 
 2026-12-27, the Store with these 15 games is public (list 1798378204). The board's own `lx-store`, started outside of the launcher with a folder in memory
 as its card, read the list and installed all 19 apps: each file is the signed one, each has its icon. Not looked at: the Store's screen with 19 apps.

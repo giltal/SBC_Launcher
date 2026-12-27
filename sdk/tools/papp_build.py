@@ -37,9 +37,9 @@ CFLAGS = ["-O2", "-g", "-fPIC", "-fvisibility=hidden", "-ffunction-sections", "-
 DROP = re.compile(r"-march=.*|-mabi=.*|-mcmodel=.*|-mtune=.*|-msave-restore|-lstdc\+\+|-lsupc\+\+|-lgcc|-fno-tree-.*|-g0|-Wl,--allow-multiple-definition|-lGL|-lGLESv2|-lEGL")
 CXX = (".cpp", ".cc", ".cxx", ".C")
 SCRIPTED = False     # running an app's own build.py
-MENU, X = 1 << 31, 1 << 2                # PAPP_BTN_MENU, PAPP_BTN_X
+MENU, X, START = 1 << 31, 1 << 2, 1 << 9     # PAPP_BTN_MENU, PAPP_BTN_X, PAPP_BTN_START
 # P4 apps with a menu of their own and what opens it. MENU also is a touch at the left edge, which the P4's odroid layer knows
-MENUS = {"nes": MENU, "gw": X, "ngp": X, "ws": X, "doom": X, "opentyrian": X, "quake": MENU, "duke3d": MENU}
+MENUS = {"nes": MENU, "gw": X, "ngp": X, "ws": X, "doom": X, "opentyrian": X, "quake": MENU, "duke3d": MENU, "descent2": START}
 CLOCKS = ("auto", "steady", "full")      # PAPP_CLOCK_*
 ICON_SIZE = 88       # what the home screen shows; other sizes are scaled to it
 
