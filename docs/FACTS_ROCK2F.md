@@ -513,3 +513,18 @@ The gap between holds remains of an earlier system on this card; no partition co
   installed again with the Store's own buttons, 198 kB over `wlan0`, checksum that of the release, and it starts.
 - By reading the settings: `ignore_routes_with_linkdown` was 0, so with only the cable pulled out the board would have gone on using it. Set by `sbc-ethernet` from the next system on; `tests/two_networks.sh`.
 - Not tried on the board: the cable really pulled out, 5 GHz, Wi-Fi joining by itself after a restart.
+
+## Clocks while Dreamcast runs
+
+2026-12-27, version 2026.12.27-1000. CPU 408 to 2016 MHz (`ondemand`), GPU 300 to 800 MHz (`simple_ondemand`), memory always 1056 MHz. At the home screen 816 and 300 MHz.
+The home screen's number is the clock at that moment. Changed every 10 s within one run, `reicast_threaded_audio=disabled`:
+
+| Scene | Clocks as they are | CPU held at 2016 MHz (and GPU at 800) |
+|---|---|---|
+| Crazy Taxi 2, city | CPU 2001 to 2016, GPU 787 to 800: 83, 83, 81, 86 % | 81, 83, 78 % |
+| Sega Rally 2, title and demo | CPU 2016, GPU 717 to 800: 51, 53, 55 % | 51 to 62 %, the scene changes |
+| Crazy Taxi 2, menu | CPU 1510 to 1555: 99 pictures/s, not held back | 100 pictures/s |
+
+- So the two slow games already have the full clocks, and holding them there gains nothing measurable. Up to 58 °C, no throttling seen.
+- RetroArch-PI's nine Flycast patches and its six options are all in our build. Its own log has Sega Rally 2 at 67 % on the Zero 3 (stopwatch), 77 % with the SH4 at 250 MHz and frame skip 3.
+- Not measured: whether held clocks give fewer sound gaps, as RetroArch-PI found with `schedutil` and Mario Kart 64.
