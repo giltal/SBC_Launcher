@@ -111,7 +111,8 @@ static void relief_row(int y, void *ctx)
 static void surface(int t)
 {
     surf_t s = { t, malloc(TN * TN * 3), malloc(TN * TN * 4), malloc(TN * TN * 4), malloc(TN * TN * 4), malloc(TN * TN * 4) };
-    par_for(TN, surf_row, &s); par_for(TN, relief_row, &s);
+    par_for(TN, surf_row, &s); double m = 0; for (int i = 0; i < TN * TN; i++) m += s.b[i]; m /= TN * TN; papp_log("spacekarting: ground %d: brightness %.3f\n", t, m); for (int i = 0; i < TN * TN; i++) s.b[i] /= (float)m;      /* from afar it is drawn without its relief: as bright on average, or an edge goes along with the camera */
+    par_for(TN, relief_row, &s);
     g_tex[t] = gl_tex(TX_RGB, TN, TN, s.a, true, true); g_tex[t + 1] = gl_tex(TX_RGBA, TN, TN, s.d, true, true);
     free(s.a); free(s.d); free(s.h); free(s.b); free(s.e);
 }

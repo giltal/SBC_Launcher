@@ -31,6 +31,7 @@ Measured on the ROCK 2F, 2026-12-27 (`docs/FACTS_ROCK2F.md`). It began at 44 pic
 - `GL_LINEAR_MIPMAP_NEAREST` for plants and reliefs: 1.5 ms a picture less, and nobody sees it.
 - The land is drawn nearest first, so that hills hide what is behind them before it is coloured in.
 - Dust too thin to be seen is not drawn: it costs as much as thick dust.
+- What comes into view must not jump into it: the road is drawn to 1100 m, trees and grass rise from the ground where they begin, and the road is filtered along its length (`g_aniso`, 0.5 ms).
 - What is left over: `g_far`. Each late picture brings the view distances in a little, down to half; they go out again by themselves.
 
 ## For tests

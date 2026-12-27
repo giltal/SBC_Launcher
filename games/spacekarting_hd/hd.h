@@ -18,11 +18,11 @@ static inline void rgbf(uint32_t c, float o[3]) { o[0] = (float)(c >> 16 & 255) 
 
 /* ── gl.c ───────────────────────────────────────────────────────────────── */
 typedef struct { float p[3]; int8_t n[4]; uint8_t c[4], m[4]; } mv_t;           /* a model's corner; m: shine, light of its own, stays lit in the shade */
-typedef struct { float p[3]; int8_t n[4]; uint8_t c[4]; float t[2]; } wv_t;      /* the canyon's; n[3]: open to the sky, c[3]: sun */
+typedef struct { float p[3]; int8_t n[4]; uint8_t c[4]; float t[2]; int16_t q[4]; int8_t qn[4]; uint8_t qc[4]; } wv_t;      /* the canyon's; n[3]: open to the sky, c[3]: sun; q, qn, qc: way (1/256 m), normal and colour in the next coarser fineness */
 typedef struct { float p[3], t[2]; uint8_t c[4]; } fv_t;                         /* effects and texts: colours times alpha; alpha 0 = adds light */
 typedef struct { GLuint vb, ib; int ni; } mesh_t;
 enum { PR_WORLD, PR_MODEL, PR_GLOW, PR_TEX, PR_WATER, PR_SKY, PR_POST, PR_TUNNEL, PR_FAR, PR_COUNT };
-enum { U_VP, U_M, U_OFF, U_CAM, U_SUN, U_SUNC, U_SKY, U_GND, U_SCALE, U_FOG, U_FOGC, U_FLOOR, U_EMIS, U_TINT, U_VIS, U_TIME, U_ALPHA, U_T0, U_T1, U_COUNT };
+enum { U_VP, U_M, U_OFF, U_CAM, U_SUN, U_SUNC, U_SKY, U_GND, U_SCALE, U_FOG, U_FOGC, U_FLOOR, U_EMIS, U_TINT, U_VIS, U_TIME, U_ALPHA, U_T0, U_T1, U_MORPH, U_COUNT };
 extern GLint g_u[PR_COUNT][U_COUNT];
 bool gl_open(void);
 void gl_scene(bool on);                             /* on: what follows is drawn smoothed, into a picture; off: that picture to the screen, with its glow */
@@ -39,7 +39,7 @@ enum { TX_RGB, TX_RGBA, TX_LA };
 GLuint gl_tex(int kind, int w, int h, const uint8_t *px, bool repeat, bool mips);
 GLuint gl_cube(int n, uint8_t *const face[6]);
 void gl_bind(int unit, GLenum kind, GLuint tex);
-extern int g_tris, g_calls, g_samples; extern bool g_cull, g_hud; extern int g_by[PR_COUNT], g_near, g_fine, g_off, g_swap;   /* g_off: programs left out (1 << PR_*), 64 the display, 128 no pixels; to measure */
+extern int g_tris, g_calls, g_samples; extern bool g_cull, g_hud; extern float g_aniso; extern int g_by[PR_COUNT], g_near, g_fine, g_mid, g_off, g_swap;   /* g_off: programs left out (1 << PR_*), 64 the display, 128 no pixels; to measure */
 
 /* ── geo.c: shapes. Normals point away from each shape's middle, or from `inside`. ── */
 typedef void (*paint_t)(const float p[3], float u, float v);      /* calls g_mat() by the place on the shape (before its transform) */

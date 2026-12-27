@@ -198,7 +198,7 @@ typedef struct { float p[3]; int8_t n[4]; uint8_t c[4]; float t[2]; } wv_t;     
 typedef struct { float p[3], t[2]; uint8_t c[4]; } fv_t;                               /* effects and texts: colours times alpha; alpha 0 = adds light */
 typedef struct { GLuint vb, ib; int ni; } mesh_t;
 enum { PR_ROAD, PR_ROADFAR, PR_GROUND, PR_GROUNDFAR, PR_CARD, PR_MODEL, PR_GLOW, PR_TEX, PR_WATER, PR_SKY, PR_SHADOW, PR_POST, PR_COUNT };
-enum { U_VP, U_M, U_CAM, U_SUN, U_SUNC, U_SKY, U_GND, U_LMAP, U_SCALE, U_FOG, U_FOGC, U_EMIS, U_TINT, U_VIS, U_TIME, U_ALPHA, U_DIRT, U_T0, U_T1, U_T2, U_T3, U_COUNT };
+enum { U_VP, U_M, U_CAM, U_SUN, U_SUNC, U_SKY, U_GND, U_LMAP, U_SCALE, U_FOG, U_FOGC, U_EMIS, U_TINT, U_VIS, U_TIME, U_ALPHA, U_DIRT, U_T0, U_T1, U_T2, U_T3, U_MORPH, U_COUNT };
 extern GLint g_u[PR_COUNT][U_COUNT];
 bool gl_open(void);
 void gl_scene(bool on);                                /* on: what follows is drawn smoothed, into a picture; off: that picture to the screen */
@@ -217,7 +217,7 @@ enum { TX_RGB, TX_RGBA, TX_LA };
 GLuint gl_tex(int kind, int w, int h, const uint8_t *px, bool repeat, bool mips);
 GLuint gl_cube(int n, uint8_t *const face[6]);
 void gl_bind(int unit, GLenum kind, GLuint tex);
-extern int g_tris, g_calls, g_samples, g_by[PR_COUNT], g_off, g_swap; extern bool g_cull, g_hud;      /* g_off: programs left out (1 << PR_*), to measure */
+extern int g_tris, g_calls, g_samples, g_by[PR_COUNT], g_off, g_swap; extern bool g_cull, g_hud; extern int g_aniso, g_an_now;      /* pictures made to be seen at a low angle: how low (1, 2, 4), one digit each for the road's colours, its relief, the land */      /* g_off: programs left out (1 << PR_*), to measure */
 
 /* ── geo.c: shapes. Normals point away from each shape's middle, or from `inside`. ── */
 typedef void (*paint_t)(const float p[3], float u, float v);      /* calls g_mat() by the place on the shape (before its transform) */

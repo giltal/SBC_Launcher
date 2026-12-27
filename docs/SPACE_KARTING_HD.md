@@ -28,7 +28,10 @@ Measured on the ROCK 2F, 2026-12-27 (`docs/FACTS_ROCK2F.md`). Good for any game 
 - **Throw the depth buffer away** (`glDiscardFramebufferEXT`) before leaving a framebuffer of your own. Without it the driver writes it to memory, 4 samples a point: 4 ms a picture.
 - Smooth edges come from `EXT_multisampled_render_to_texture`, not from a display with 4 samples.
 - A triangle costs about 0.15 us, so 40,000 to 50,000 a picture is the limit beside everything else.
-- Relief only near the camera: farther away nobody sees it.
+- Relief only near the camera: farther away nobody sees it. Its picture must then be as bright on average as no relief at all (`surface()` in `tex.c`), or an edge travels ahead of the camera over the sand.
+- Nothing may change its shape at once. Each piece of canyon exists in three finenesses, and every corner knows its place in the next coarser one; the vertex shader moves it there
+  before the coarser piece takes over (`q`, `qn`, `qc`, `U_MORPH`). In the vertex shader this costs nearly nothing; the same per point cost 1 to 2 ms a picture.
+- The view ends where the haze has covered all, 900 m, not before.
 - 16 bits of depth are too few for a view from 0.35 to 1200 m.
 
 ## For tests

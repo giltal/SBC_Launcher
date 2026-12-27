@@ -152,7 +152,7 @@ static void surface(int t, int road)
 {
     surf_t s = { road, malloc(TN * TN * 4), malloc(TN * TN * 4), malloc(TN * TN * 4), malloc(TN * TN * 4) };
     par_for(TN, surf_row, &s); par_for(TN, relief_row, &s);
-    g_tex[t] = gl_tex(road >= 0 ? TX_RGBA : TX_RGB, TN, TN, s.a, true, true); g_tex[t + 1] = gl_tex(TX_RGBA, TN, TN, s.d, true, true);
+    g_an_now = road >= 0 ? g_aniso / 100 : g_aniso % 10; g_tex[t] = gl_tex(road >= 0 ? TX_RGBA : TX_RGB, TN, TN, s.a, true, true); g_an_now = road >= 0 ? g_aniso / 10 % 10 : g_aniso % 10; g_tex[t + 1] = gl_tex(TX_RGBA, TN, TN, s.d, true, true); g_an_now = 1;
     free(s.a); free(s.d); free(s.h); free(s.b);
 }
 static void water(void)

@@ -26,7 +26,7 @@ Read first: `docs/architecture.html` (the design), then `docs/WORKPLAN.md` (wher
 ## Layout
 - `abi/` interfaces; `sdk/` app SDK (headers and runtime from the P4 repo, plus the module record and OpenGL: standard headers, and `runtime/gl_calls.c` made by `tools/gl_calls.py`; `v1compat/` for the P4's own games, `games.py` says what each needs; `e3d/` draws the e3d engine's 3D with the GPU, `docs/E3D.md`; `libretro/` makes an app of a libretro emulator core, `docs/EMULATORS.md`)
 - `boards/` board profiles; `os/` Buildroot external tree, with Buildroot as a submodule; `os/patches/` our changes to its packages
-- `games/` games made for this launcher: `spacekarting_hd/`, the P4's Space Karting drawn anew for the GPU (`docs/SPACE_KARTING_HD.md`); `dustline_hd/`, the same for Dustline (`docs/DUSTLINE_HD.md`)
+- `games/` games made for this launcher: `spacekarting_hd/`, the P4's Space Karting drawn anew for the GPU (`docs/SPACE_KARTING_HD.md`); `dustline_hd/`, the same for Dustline (`docs/DUSTLINE_HD.md`); `gorgewing_hd/`, the same for Gorgewing (`docs/GORGEWING_HD.md`)
 - `prototypes/` throwaway proofs, not product code: replace them, do not grow them
 - `spikes/` Phase 0 experiments; `tests/` tests
 - `sdk/tools/` `papp_build.py`, `papp_check.py`, `papp_dev.py`: how to use them is in `docs/APPS.md`

@@ -28,6 +28,7 @@
 | 2026-12-25 | HOME, or Select+Start for 1 s, ends the app until Phase 3 has the menu | There must be a way out with a pad alone |
 | 2026-12-25 | What is pressed while an app is frozen never reaches it, also not when it is let go later | Menus must not leak presses into the game |
 | 2026-12-25 | Later: wheel force feedback, `analog()` | No such device here to test with; the functions answer "not there" |
+| 2026-12-28 | Wheels (Logitech G25 and its relatives) with force, as on the P4: the kernel's `hid-logitech`, rotation and strength per model in `gamepads_mine.txt` (`range=`, `spring=`) | The owner asked for it. The wheel itself was not here: tried with one made by uinput |
 | 2026-12-25 | The P4's v1 games build with `sdk/v1compat/` in place of their `papp_syscalls.c` | That file is the P4's C library glue; glibc does the same here |
 | 2026-12-25 | Doom's 32-bit music handle and its busy wait are put right by renaming functions at build time | The P4 source stays as it is |
 | 2026-12-25 | DevLink is a program of its own, `lx-devlink`, and speaks the P4's protocol | lx-core stays small and never waits for a network; it is asked over the same socket as `lx-ctl` uses. Screenshots are a new format (2, PNG), so the P4's own tool cannot show them |

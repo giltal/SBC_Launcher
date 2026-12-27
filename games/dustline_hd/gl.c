@@ -5,9 +5,9 @@
 #include <stdlib.h>
 
 GLint g_u[PR_COUNT][U_COUNT];
-int g_tris, g_calls, g_samples = 4; bool g_cull = true, g_hud; int g_by[PR_COUNT], g_off, g_swap = 1;
+int g_tris, g_calls, g_samples = 4; bool g_cull = true, g_hud; int g_aniso = 411, g_an_now; int g_by[PR_COUNT], g_off, g_swap = 1;
 static GLuint s_prog[PR_COUNT], s_quads; static int s_now = -1; static papp_gl_t *s_gl;
-static const char *const k_un[U_COUNT] = { "uVP", "uM", "uCam", "uSun", "uSunC", "uSky", "uGnd", "uLmap", "uScale", "uFog", "uFogC", "uEmis", "uTint", "uVis", "uTime", "uAlpha", "uDirt", "uT0", "uT1", "uT2", "uT3" };
+static const char *const k_un[U_COUNT] = { "uVP", "uM", "uCam", "uSun", "uSunC", "uSky", "uGnd", "uLmap", "uScale", "uFog", "uFogC", "uEmis", "uTint", "uVis", "uTime", "uAlpha", "uDirt", "uT0", "uT1", "uT2", "uT3", "uMorph" };
 
 /* ── matrices, colours ── */
 m4 m4_id(void) { return (m4){ { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 } }; }
@@ -59,16 +59,18 @@ uint32_t shade_rgb(uint32_t c, float f)
 /* Hills and road. uT0: colours, uT1: x and y of the relief's normal and its brightness, uT2: the ground beside the road, uT3: the whole stage from above: open sky, sun.
    aC: a tint; for the road the way to its right (x, z), brightness, cover. Each picture has a varying of its own: only so does its place keep all its bits here. */
 #define VS_LAND \
-    "attribute vec3 aP; attribute vec4 aN, aC; attribute vec2 aT; uniform mat4 uVP; uniform vec3 uCam, uSun, uSky, uGnd, uSunC, uFogC; uniform vec4 uLmap, uScale; uniform vec2 uFog; uniform float uVis;\n" \
+    "attribute vec3 aP; attribute vec4 aN, aC; attribute vec2 aT; uniform mat4 uVP; uniform vec3 uCam, uSun, uSky, uGnd, uSunC, uFogC; uniform vec4 uLmap, uScale; uniform vec2 uFog; uniform float uVis; uniform vec4 uMorph;\n" \
     "varying vec2 vS, vG, vM; varying vec3 vL, vA, vB; varying vec4 vF; varying vec4 vC;\n" \
     "void main() {\n" \
-    "  vec3 n = normalize(aN.xyz); gl_Position = uVP * vec4(aP, 1.0); vM = aP.xz * uLmap.xy + uLmap.zw; float d = distance(aP, uCam), f = clamp(exp2(-d * d * uFog.x - d * uFog.y), 0.0, 1.0);\n" \
+    "  vec3 n = normalize(aN.xyz), P = aP; float d = distance(aP, uCam); P.y += LIFT; gl_Position = uVP * vec4(P, 1.0); vM = aP.xz * uLmap.xy + uLmap.zw; float f = clamp(exp2(-d * d * uFog.x - d * uFog.y), 0.0, 1.0);\n" \
+    "  float k = clamp((d - uMorph.z) * uMorph.w, 0.0, 1.0); vec3 FL = vec3(1.0 - k, 0.5 * k, 1.0);\n" \
     "  float nv = clamp(dot(n, (uCam - aP) / d), 0.0, 1.0); nv = 1.0 - nv; nv *= nv; vF = vec4(uFogC * (1.0 - f) + uSky * (uVis * nv * nv * f), f);\n"
-static const char k_vs_ground[] = VS_LAND
-    "  vS = aP.xz * uScale.xy; vG = aP.xz * uScale.zw; vec3 T = normalize(vec3(n.y, -n.x, 0.0)), B = cross(T, n), l = vec3(dot(uSun, T), dot(uSun, B), dot(uSun, n)); vL = vec3(l.xy * 2.0, l.z - l.x - l.y);\n"
+/* the land far away has moved to where its coarser self lies (aT.x: by how much) before that one is drawn: nothing jumps */
+static const char k_vs_ground[] = "#define LIFT aT.x * clamp((d - uMorph.x) * uMorph.y, 0.0, 1.0)\n" VS_LAND
+    "  vS = aP.xz * uScale.xy; vG = aP.xz * uScale.zw; vec3 T = normalize(vec3(n.y, -n.x, 0.0)), B = cross(T, n), l = vec3(dot(uSun, T), dot(uSun, B), dot(uSun, n)); vL = vec3(l.xy * 2.0, l.z - l.x - l.y); vL = vec3(vL.xy * FL.x, vL.z + FL.y * (vL.x + vL.y));\n"
     "  vec3 c = aC.rgb * 2.0 * f; vA = mix(uGnd, uSky, n.y * 0.5 + 0.5) * c; vB = uSunC * c; vC = vec4(1.0);\n}\n";
-static const char k_vs_road[] = VS_LAND
-    "  vS = aT; vG = aP.xz * uScale.xy; vec3 T = vec3(aC.x * 2.0 - 1.0, 0.0, aC.y * 2.0 - 1.0); T = normalize(T - n * dot(T, n)); vec3 B = cross(n, T), l = vec3(dot(uSun, T), dot(uSun, B), dot(uSun, n)); vL = vec3(l.xy * 2.0, l.z - l.x - l.y);\n"
+static const char k_vs_road[] = "#define LIFT 0.0\n" VS_LAND
+    "  vS = aT; vG = aP.xz * uScale.xy; vec3 T = vec3(aC.x * 2.0 - 1.0, 0.0, aC.y * 2.0 - 1.0); T = normalize(T - n * dot(T, n)); vec3 B = cross(n, T), l = vec3(dot(uSun, T), dot(uSun, B), dot(uSun, n)); vL = vec3(l.xy * 2.0, l.z - l.x - l.y); vL = vec3(vL.xy * FL.x, vL.z + FL.y * (vL.x + vL.y));\n"
     "  float c = aC.b * 2.0 * f; vA = mix(uGnd, uSky, n.y * 0.5 + 0.5) * c; vB = uSunC * c; vC = vec4(aN.w * 2.0 * vec3(1.0), aC.a);\n}\n";
 #define FS_LAND "precision mediump float; varying vec2 vS, vG, vM; varying vec3 vL, vA, vB; varying vec4 vF, vC; uniform sampler2D uT0, uT1, uT2, uT3;\nvoid main() { vec4 l = texture2D(uT3, vM); "
 static const char k_fs_ground[] = FS_LAND "vec4 d = texture2D(uT1, vG); gl_FragColor = vec4(texture2D(uT0, vS).rgb * (vA * l.r + vB * (l.a * max(dot(vec3(d.xy, 1.0), vL), 0.0))) * (d.z * 1.5) + vF.rgb, 1.0); }\n";
@@ -79,10 +81,10 @@ static const char k_fs_roadfar[] = FS_LAND "vec4 r = texture2D(uT0, vS); vec3 c 
     "  gl_FragColor = vec4(c * (vA * l.r + vB * (l.a * max(vL.z + 0.5 * (vL.x + vL.y), 0.0))) * 0.75 + vF.rgb, vC.a); }\n";
 /* Plants: pictures on crossed sheets; the four samples of a point make their edges soft (alpha to coverage). aN.w: sun, aC.a: how much it sways */
 static const char k_vs_card[] =
-    "attribute vec3 aP; attribute vec4 aN, aC; attribute vec2 aT; uniform mat4 uVP; uniform vec3 uCam, uSun, uSky, uGnd, uSunC, uFogC; uniform vec2 uFog; uniform float uTime; uniform vec4 uEmis; varying vec2 vT; varying vec3 vC, vF;\n"
+    "attribute vec3 aP; attribute vec4 aN, aC; attribute vec2 aT; uniform mat4 uVP; uniform vec3 uCam, uSun, uSky, uGnd, uSunC, uFogC; uniform vec2 uFog; uniform float uTime; uniform vec4 uEmis, uMorph; varying vec2 vT; varying vec3 vC, vF;\n"
     "void main() {\n"
-    "  vec3 p = aP, n = vec3(aN.x * uEmis.z, aN.y, aN.z * uEmis.z) + vec3(uEmis.x, 0.0, uEmis.y) * (aN.x * 2.0) + vec3(-uEmis.y, 0.0, uEmis.x) * 0.35; p.xz += uEmis.xy * (aN.x * 8.0); float w = aC.a * 0.22; p.x += w * sin(uTime * 1.9 + aP.x * 0.31 + aP.z * 0.17); p.z += w * sin(uTime * 1.5 + aP.z * 0.29); gl_Position = uVP * vec4(p, 1.0); vT = aT;\n"
-    "  float d = distance(p, uCam), f = clamp(exp2(-d * d * uFog.x - d * uFog.y), 0.0, 1.0); vF = uFogC * (1.0 - f);\n"
+    "  vec3 p = aP, n = vec3(aN.x * uEmis.z, aN.y, aN.z * uEmis.z) + vec3(uEmis.x, 0.0, uEmis.y) * (aN.x * 2.0) + vec3(-uEmis.y, 0.0, uEmis.x) * 0.35; p.xz += uEmis.xy * (aN.x * 8.0); float w = aC.a * 0.22; p.x += w * sin(uTime * 1.9 + aP.x * 0.31 + aP.z * 0.17); p.z += w * sin(uTime * 1.5 + aP.z * 0.29); float d = distance(p, uCam); p.y -= uMorph.x * clamp((d - uMorph.z) * uMorph.w, 0.0, 1.0); gl_Position = uVP * vec4(p, 1.0); vT = aT;\n"
+    "  float f = clamp(exp2(-d * d * uFog.x - d * uFog.y), 0.0, 1.0); vF = uFogC * (1.0 - f);\n"      /* far away they rise from the ground, small in the haze, instead of being there at once */
     "  float s = dot(n, uSun), b = max(dot(normalize(p - uCam), uSun), 0.0); vC = aC.rgb * 2.0 * f * (mix(uGnd, uSky, n.y * 0.5 + 0.5) + uSunC * (aN.w * (max(s * 0.6 + 0.4, 0.0) + 0.5 * b * b * b)));\n}\n";
 static const char k_fs_card[] = "precision mediump float; varying vec2 vT; varying vec3 vC, vF; uniform sampler2D uT0;\n"
     "void main() { vec4 t = texture2D(uT0, vT); if (t.a < 0.2) discard; gl_FragColor = vec4(t.rgb * vC + vF, clamp(t.a * 2.4 - 0.7, 0.0, 1.0)); }\n";
@@ -219,7 +221,9 @@ GLuint gl_tex(int kind, int w, int h, const uint8_t *px, bool rep, bool mips)
         if (q) { for (int i = 0; i < w * h; i++) { int e = di[(i & 1) | (i / w & 1) << 1], a[3]; for (int k = 0; k < 3; k++) { a[k] = px[i * 3 + k] + (k == 1 ? e / 2 : e); if (a[k] > 255) a[k] = 255; } q[i] = (uint16_t)(a[0] >> 3 << 11 | a[1] >> 2 << 5 | a[2] >> 3); } glPixelStorei(GL_UNPACK_ALIGNMENT, 2); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, q); free(q); }
     }
     if (mips) glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? (kind != TX_RGB && rep && w == h ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR) : GL_LINEAR);      /* reliefs: one step of size is enough, and twice as fast */ glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? (kind != TX_RGB && rep && w == h ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR) : GL_LINEAR);      /* reliefs: one step of size is enough, and twice as fast */
+    if (mips && rep && g_an_now > 1 && strstr((const char *)glGetString(GL_EXTENSIONS), "GL_EXT_texture_filter_anisotropic")) glTexParameterf(GL_TEXTURE_2D, 0x84FE, (float)g_an_now);      /* the road stays sharp far ahead, though it is seen at a low angle */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
     return t;
 }

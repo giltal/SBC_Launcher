@@ -85,7 +85,7 @@ From test rig to product.
 - [x] HOME overlay with freeze, volume, screenshot
 - [x] File picker, message, menu, volume, one app opening another (UI v6; on the board since 2026-12-25). Missing: the picker's
   switch to a USB drive, accented letters in the font, and UI's Wi-Fi and Store calls, which come with those parts
-- [x] Controller mapping in the settings, in the P4's file format (on the board since 2026-12-25). Missing: a wheel's rotation and force strength
+- [x] Controller mapping in the settings, in the P4's file format (on the board since 2026-12-25). A wheel's rotation and force strength since 2026-12-28, tried with a made-up wheel only
 - [x] Crash screen with the report and "Start it again"; an app that starts at boot (tried on the board 2026-12-25, not yet from power-on)
 - [x] Wi-Fi in the settings: list, join, forget, on and off. The list was seen on the board 2026-12-25, a WPA2 network joined on the TV 2026-12-27
 - [x] Bluetooth controllers, keyboards and mice in the settings: pair, connect, forget. Until 2026-12-27 none could have worked: BlueZ was built without its input parts (`docs/FACTS_ROCK2F.md`); fixed in system 2026.12.27-2030, on the board since that evening. A real 8BitDo pad is paired and connects by itself after a restart; keyboards and mice are not tried

@@ -64,7 +64,7 @@ const int k_ntracks = (int)(sizeof(k_tracks) / sizeof(k_tracks[0]));
 const track_def_t *g_trk = &k_tracks[0];
 track_rt_t g_tr;
 const float k_laser_y[LASER_YS] = { 6.f, 18.f, 31.f };
-float g_view_d = 660.f;
+float g_view_d = 900.f;                               /* the haze has all but swallowed the canyon there: 8 % are left */
 
 /* ── Shape ───────────────────────────────────────────────────────────────── */
 void trk_canyon(float x, float *zc, float *hw, float *nx, float *nz)

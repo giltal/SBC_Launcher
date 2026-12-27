@@ -5,9 +5,9 @@
 #include <stdlib.h>
 
 GLint g_u[PR_COUNT][U_COUNT];
-int g_tris, g_calls, g_samples = 4; bool g_cull = true, g_hud; int g_by[PR_COUNT], g_near = 2, g_fine = 2, g_off, g_swap = 1;
+int g_tris, g_calls, g_samples = 4; bool g_cull = true, g_hud; float g_aniso = 1; int g_by[PR_COUNT], g_near = 2, g_fine = 3, g_mid = 6, g_off, g_swap = 1;
 static GLuint s_prog[PR_COUNT], s_quads; static int s_now = -1; static papp_gl_t *s_gl;
-static const char *const k_un[U_COUNT] = { "uVP", "uM", "uOff", "uCam", "uSun", "uSunC", "uSky", "uGnd", "uScale", "uFog", "uFogC", "uFloor", "uEmis", "uTint", "uVis", "uTime", "uAlpha", "uT0", "uT1" };
+static const char *const k_un[U_COUNT] = { "uVP", "uM", "uOff", "uCam", "uSun", "uSunC", "uSky", "uGnd", "uScale", "uFog", "uFogC", "uFloor", "uEmis", "uTint", "uVis", "uTime", "uAlpha", "uT0", "uT1", "uMorph" };
 
 /* ── matrices, colours ── */
 m4 m4_id(void) { return (m4){ { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 } }; }
@@ -27,12 +27,12 @@ m4 m4_rot(int ax, float a)
     o.m[i * 4 + i] = c; o.m[i * 4 + j] = s; o.m[j * 4 + i] = -s; o.m[j * 4 + j] = c;
     return o;
 }
-/* heading goes from +x to +z, which is against the rule for y; roll above 0 lifts the left side, as in the original */
+/* heading goes from +x to +z, which is against the rule for y; roll below 0 lowers the right side, as in the original */
 m4 m4_pose(float x, float y, float z, float h, float p, float roll)
 {
     m4 m = m4_move(x, y, z), r = m4_rot(1, -h); m = m4_mul(&m, &r);
     r = m4_rot(2, p); m = m4_mul(&m, &r);
-    r = m4_rot(0, roll); return m4_mul(&m, &r);
+    r = m4_rot(0, -roll); return m4_mul(&m, &r);
 }
 void m4_apply(const m4 *m, const float v[3], float o[3])
 {
@@ -59,17 +59,18 @@ uint32_t shade_rgb(uint32_t c, float f)
 /* ── shaders ── */
 /* The canyon, tunnels, decks. uT0: colours, uT1: x and y of the normal, brightness, light of its own. */
 static const char k_vs_world[] =
-    "attribute vec3 aP; attribute vec4 aN, aC; attribute vec2 aT;\n"
+    "attribute vec3 aP; attribute vec4 aN, aC, aM, aO, aK; attribute vec2 aT; uniform vec4 uMorph;\n"
     "uniform mat4 uVP; uniform vec3 uOff, uCam, uSun, uSky, uGnd; uniform vec4 uScale; uniform vec2 uFog; uniform float uFloor;\n"
     "uniform vec3 uSunC, uFogC; varying vec2 vS, vD; varying vec3 vL, vA, vB; varying vec4 vF;\n"
     "void main() {\n"
-    "  vec3 p = aP + uOff, n = normalize(aN.xyz); gl_Position = uVP * vec4(p, 1.0);\n"
+    /* far from the camera every corner has moved to where the coarser piece has it, before that one takes over: nothing jumps */
+    "  vec3 p = aP + uOff; float e = distance(p, uCam), m = clamp((e - uMorph.x) * uMorph.y, 0.0, 1.0); p += aM.xyz * (m / 256.0); vec4 N = mix(aN, aO, m), C = mix(aC, aK, m); vec3 n = normalize(N.xyz); gl_Position = uVP * vec4(p, 1.0);\n"
     "  vS = aT * uScale.xy; vD = aT * uScale.zw;\n"
     "  vec3 T = mix(normalize(vec3(n.z, 1e-4, -n.x)), vec3(1.0, 0.0, 0.0), uFloor); T *= T.x < 0.0 ? -1.0 : 1.0;\n"
     "  vec3 B = cross(T, n); B *= mix(B.y, B.z, uFloor) < 0.0 ? -1.0 : 1.0;\n"
-    "  vec3 l = vec3(dot(uSun, T), dot(uSun, B), dot(uSun, n)) * aC.a; vL = vec3(l.xy * 2.0, l.z - l.x - l.y);\n"   /* the normal in the picture goes from 0 to 1 */
-    "  float d = distance(p, uCam); float f = clamp(exp2(-d * d * uFog.x - d * uFog.y), 0.0, 1.0); vF = vec4(uFogC * (1.0 - f), f); vec3 c = aC.rgb * 2.0 * f;\n"
-    "  vA = mix(uGnd, uSky, n.y * 0.5 + 0.5) * aN.w * c; vB = uSunC * c;\n"
+    "  vec3 l = vec3(dot(uSun, T), dot(uSun, B), dot(uSun, n)) * C.a; float k = clamp((e - uMorph.z) * uMorph.w, 0.0, 1.0); vL = vec3(l.xy * 2.0, l.z - l.x - l.y); vL = vec3(vL.xy * (1.0 - k), vL.z + 0.5 * k * (vL.x + vL.y));\n"   /* the normal in the picture goes from 0 to 1 */
+    "  float d = distance(p, uCam); float f = clamp(exp2(-d * d * uFog.x - d * uFog.y), 0.0, 1.0); vF = vec4(uFogC * (1.0 - f), f); vec3 c = C.rgb * 2.0 * f;\n"
+    "  vA = mix(uGnd, uSky, n.y * 0.5 + 0.5) * N.w * c; vB = uSunC * c;\n"
     "}\n";
 #define FS_WORLD "precision mediump float; varying vec2 vS, vD; varying vec3 vL, vA, vB; varying vec4 vF; uniform sampler2D uT0, uT1; uniform vec3 uEmis;\n" \
     "void main() { vec4 d = texture2D(uT1, vD); gl_FragColor = vec4(texture2D(uT0, vS).rgb * (vA + vB * max(dot(vec3(d.xy, 1.0), vL), 0.0)) * d.z + vF.rgb"
@@ -127,7 +128,7 @@ static const char k_fs_sky[] = "precision mediump float; varying vec2 vT; unifor
 static const char k_vs_post[] = "attribute vec3 aP; attribute vec2 aT; varying vec2 vT; void main() { gl_Position = vec4(aP, 1.0); vT = aT; }\n";
 static const char k_fs_post[] = "precision mediump float; varying vec2 vT; uniform sampler2D uT0; void main() { gl_FragColor = vec4(texture2D(uT0, vT).rgb, 1.0); }\n";
 
-enum { A_P, A_N, A_C, A_T, A_M };
+enum { A_P, A_N, A_C, A_T, A_M, A_O, A_K };
 static GLuint shader(GLenum kind, const char *src)
 {
     GLint ok; char log[600]; GLuint h = glCreateShader(kind);
@@ -141,7 +142,7 @@ static bool programs(void)
     for (int i = 0; i < PR_COUNT; i++) {
         GLint ok; GLuint p = s_prog[i] = glCreateProgram(), a = shader(GL_VERTEX_SHADER, k[i][0]), b = shader(GL_FRAGMENT_SHADER, k[i][1]);
         glAttachShader(p, a); glAttachShader(p, b); glDeleteShader(a); glDeleteShader(b);
-        glBindAttribLocation(p, A_P, "aP"); glBindAttribLocation(p, A_N, "aN"); glBindAttribLocation(p, A_C, "aC"); glBindAttribLocation(p, A_T, "aT"); glBindAttribLocation(p, A_M, "aM");
+        glBindAttribLocation(p, A_P, "aP"); glBindAttribLocation(p, A_N, "aN"); glBindAttribLocation(p, A_C, "aC"); glBindAttribLocation(p, A_T, "aT"); glBindAttribLocation(p, A_M, "aM"); glBindAttribLocation(p, A_O, "aO"); glBindAttribLocation(p, A_K, "aK");
         glLinkProgram(p); glGetProgramiv(p, GL_LINK_STATUS, &ok);
         if (!ok) { char log[600]; glGetProgramInfoLog(p, sizeof log, NULL, log); papp_log("spacekarting: program %d: %s\n", i, log); return false; }
         glUseProgram(p);
@@ -169,14 +170,15 @@ void gl_draw_model(const mesh_t *m)
 {
     if (!m->ni) return;
     glBindBuffer(GL_ARRAY_BUFFER, m->vb); attr(A_P, 3, GL_FLOAT, false, sizeof(mv_t), 0); attr(A_N, 4, GL_BYTE, true, sizeof(mv_t), offsetof(mv_t, n));
-    attr(A_C, 4, GL_UNSIGNED_BYTE, true, sizeof(mv_t), offsetof(mv_t, c)); attr(A_M, 4, GL_UNSIGNED_BYTE, true, sizeof(mv_t), offsetof(mv_t, m)); attrs_off(A_T, A_T);
+    attr(A_C, 4, GL_UNSIGNED_BYTE, true, sizeof(mv_t), offsetof(mv_t, c)); attr(A_M, 4, GL_UNSIGNED_BYTE, true, sizeof(mv_t), offsetof(mv_t, m)); attrs_off(A_T, A_T); attrs_off(A_O, A_K);
     draw(m);
 }
 void gl_draw_world(const mesh_t *m)
 {
     if (!m->ni) return;
     glBindBuffer(GL_ARRAY_BUFFER, m->vb); attr(A_P, 3, GL_FLOAT, false, sizeof(wv_t), 0); attr(A_N, 4, GL_BYTE, true, sizeof(wv_t), offsetof(wv_t, n));
-    attr(A_C, 4, GL_UNSIGNED_BYTE, true, sizeof(wv_t), offsetof(wv_t, c)); attr(A_T, 2, GL_FLOAT, false, sizeof(wv_t), offsetof(wv_t, t)); attrs_off(A_M, A_M);
+    attr(A_C, 4, GL_UNSIGNED_BYTE, true, sizeof(wv_t), offsetof(wv_t, c)); attr(A_T, 2, GL_FLOAT, false, sizeof(wv_t), offsetof(wv_t, t));
+    attr(A_M, 4, GL_SHORT, false, sizeof(wv_t), offsetof(wv_t, q)); attr(A_O, 4, GL_BYTE, true, sizeof(wv_t), offsetof(wv_t, qn)); attr(A_K, 4, GL_UNSIGNED_BYTE, true, sizeof(wv_t), offsetof(wv_t, qc));
     draw(m);
 }
 #define QUADS 4096
@@ -193,7 +195,7 @@ void gl_fx(const fv_t *v, int nq)
     }
     glBindBuffer(GL_ARRAY_BUFFER, vb[k = (k + 1) % 3]); glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(nq * 4 * sizeof *v), v, GL_STREAM_DRAW);
     attr(A_P, 3, GL_FLOAT, false, sizeof *v, 0); attr(A_T, 2, GL_FLOAT, false, sizeof *v, offsetof(fv_t, t)); attr(A_C, 4, GL_UNSIGNED_BYTE, true, sizeof *v, offsetof(fv_t, c));
-    attrs_off(A_N, A_N); attrs_off(A_M, A_M);
+    attrs_off(A_N, A_N); attrs_off(A_M, A_K);
     if (left_out()) return;
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_quads); glDrawElements(GL_TRIANGLES, nq * 6, GL_UNSIGNED_SHORT, NULL); g_tris += nq * 2; g_by[s_now] += nq * 2; g_calls++;
 }
@@ -210,6 +212,7 @@ GLuint gl_tex(int kind, int w, int h, const uint8_t *px, bool rep, bool mips)
         if (q) { for (int i = 0; i < w * h; i++) { int e = di[(i & 1) | (i / w & 1) << 1], a[3]; for (int k = 0; k < 3; k++) { a[k] = px[i * 3 + k] + (k == 1 ? e / 2 : e); if (a[k] > 255) a[k] = 255; } q[i] = (uint16_t)(a[0] >> 3 << 11 | a[1] >> 2 << 5 | a[2] >> 3); } glPixelStorei(GL_UNPACK_ALIGNMENT, 2); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, q); free(q); }
     }
     if (mips) glGenerateMipmap(GL_TEXTURE_2D);
+    if (mips && rep && g_aniso > 1 && strstr((const char *)glGetString(GL_EXTENSIONS), "GL_EXT_texture_filter_anisotropic")) glTexParameterf(GL_TEXTURE_2D, 0x84FE, g_aniso);      /* the ground stays sharp far ahead, though it is seen at a low angle */
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
     return t;

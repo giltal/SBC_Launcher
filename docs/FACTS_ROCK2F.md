@@ -629,6 +629,21 @@ On an empty card the 11 e3d games come on the main page, not into Games: `lx-sto
 
 What the parts of a picture cost, from `dustline_hd parts` standing still in Pine Valley (40 ms with nothing left out; drawing and showing one after the other, so more than in play): plants 15 ms, car and other models 4 ms, of the plants those beyond 140 m 6 ms and the grass 3 ms. On the snow stage: land 7 ms, plants 6 to 9 ms, road 4 ms, car and models 4 ms, dust and shadow 2 ms.
 
+## Nothing drawn late: what it costs
+
+2026-12-27, system 2030, as above, before -> after the pieces pass into each other and the view reaches farther:
+
+| | Average | Slowest 2 s |
+|---|---|---|
+| Space Karting HD, track 0 | 59.8 -> 58.6 | 58.0 -> 53.0 |
+| Space Karting HD, track 1 | 59.1 -> 58.4 | 54.5 -> 51.5 |
+| Dustline HD, Pine Valley | 57.2 -> 56.2 | 54.0 -> 52.5 |
+| Dustline HD, Frost Pass | 56.7 -> 55.6 | 51.0 -> 49.5 |
+| Dustline HD, Sun Mesa | 59.3 -> 59.0 | 55.0 -> 52.0 |
+| Gorgewing HD, 64 s, the computer flying | 59.4 | 54.0 |
+
+Filtering along the slope (`GL_EXT_texture_filter_anisotropic`) works on lima: 4x on a road 0.5 ms a picture, 2x on canyon walls 1.7 ms.
+
 ## Bluetooth controllers
 
 2026-12-27, system 1423. The adapter was on and found devices, but no controller, keyboard or mouse could have been used: Buildroot builds BlueZ without `hid` and `hog`
@@ -640,3 +655,15 @@ Bluetooth bus, as BlueZ makes one, reached lx-core as a pad. Not tried: a real o
 
 The same evening system 2026.12.27-2030 was installed with `lx-update install --unsigned` into a: made the good one within 29 s of the start, first picture of lx-core at 5.62 s on the kernel clock.
 The owner had paired an 8BitDo Ultimate 2C Wireless (2dc8:301b, low energy). After the restart it connected by itself: input device at 9.3 s, player 1 in lx-core, driver `hid-generic`.
+
+**Sticks that keep going.** 2026-12-27, the same pad, system 2030. It sends 137 reports a second. From the radio to the input device they took 11.65 ms in the middle and up to 89 ms; the system wrote 210 times
+a second to the card, 550 MB in 50 minutes, and the log filled. With `/var/lib/bluetooth` in memory: 0.4 to 0.6 ms, at most 2.4 ms, no writes. Cause: kernel 6.1.118 tells
+bluetoothd "connected" with every packet, and it stores "last used" each time. `os/patches/linux/0001-bluetooth-say-connected-once.patch`; `check-image.sh` looks for it.
+
+## Wheels with force
+
+2026-12-28, system 2030, a Logitech G25 made through uinput (`vpad wheel`), as the kernel's `hid-lg4ff` would show it: steering, pedals and paddle arrive, the spring of the user holds outside
+apps and comes back after them, a steady push and a shake on top of it reach the motor. Not tried: a real wheel, and with it the change from its start-up mode to the native one, which the kernel driver does.
+That driver is in system 2026.12.28 and later; `check-image.sh` looks for it. With system 2030 a G25 has no force.
+
+A joystick or wheel without a driver's name (uinput) lost its counted buttons: it was taken for a gamepad whose driver names them. Fixed in `core/pad.c`, test in `pad_test.c`.

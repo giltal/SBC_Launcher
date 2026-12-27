@@ -151,6 +151,13 @@ try:
             check('rumble: a buzz when it arrives, then what the app asks', 'rumble on strong 5000 weak 5000 for 120 ms' in ff and 'rumble on strong 8000 weak 8000 for 200 ms' in ff, ff)
             check('keyboard state and events', 'key A 1 mods 2' in o and re.search(r'event 2 device 255 code 4 ', o), o)
             check('unplugging is an event, and the players are gone', len(re.findall(r'event 6 device [0-3] ', o)) >= 2 and 'X-Box 360' not in st and 'DualShock' not in st, (st, o))
+            # a Logitech wheel with its motor: the spring outside apps, a shake when it arrives, what the app asks, and the user's settings again
+            p = ctl('run', A + '/selftest.papp', 'pads', 3500, background=True); time.sleep(0.6)
+            v = subprocess.Popen(shlex.split(a.remote) + ['/tmp/lx/bin/vpad wheel 7'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); time.sleep(5); ctl('stop', 1000); o = p.communicate()[0]; ff = v.communicate()[0]
+            check('wheel: steering, pedals, paddle; a gear is not the HOME button', re.search(r'G25 Racing Wheel 046d:c299 buttons 00010 L 32767 0 R 0 0 T 3\d{4} 65535 \| kind 3 axes 4 of 19 flags 21', o), o)
+            w = ff.split('\n'); check("wheel: the user's spring, then the app's, then the user's again", [x for x in w if 'spring' in x] == ['spring 16383', 'spring 20000', 'spring 16383'], ff)
+            n = [int(x) for x in re.findall(r'^force (-?\d+) type 52 direction 4000', ff, re.M)]
+            check('wheel: a shake as it arrives, a steady push, a shake on top of it, and nothing at the end', n[:2] == [10240, -10240] and -12000 in n and 16384 - 12000 in n and -28384 in n and n[-1] == 0 and ff.count('force on') == 1, ff)
             # Settings -> Controller with a real event device; its A and B are pressed the other way round
             for k in [0x29] * 2 + [0x52] * 6 + [0x4F] * 8 + [0x28] + [0x51] * 3 + [0x4F]: ctl('input', 'key', k, 1); ctl('input', 'key', k, 0)
             s0 = ctl('screen'); subprocess.run(shlex.split(a.remote) + ['/tmp/lx/bin/vpad press 304 . 304 . u d l r 305 304 307 308 310 311 2 5 314 315 317 318 . . 305 . 304 .'], stdout=subprocess.PIPE); s1 = ctl('screen')
@@ -227,6 +234,11 @@ try:
             o, e = run(A + '/dustline_hd.papp', 'auto', 'stage', st, *(('laps', 1, 'skip', 92) if st == 2 else ('skip', 12)), 'secs', 3, 'nosound', timeout=60); n = [int(x) for x in re.findall(r'(\d+) triangles, \d+ calls', o)]
             check(f'Dustline HD, stage {st}: {n[-1] if n else 0} triangles a picture, no more than the board can draw', e.get('code') == 0 and n and 8000 < max(n) < 60000 and 'shader:' not in o, o)
             if st == 2: check('Dustline HD: the race is driven to its end', 'finished in' in o, o)
+
+    if part('gpu'):                                              # Gorgewing HD: by day and in the evening; the computer flies until the game is over
+        for how in ('god', 'skip', 45), ('evening', 'skip', 20), ('seed', 9, 'skip', 72):
+            o, e = run(A + '/gorgewing_hd.papp', 'auto', *how, 'log', 'secs', 5, 'nosound', timeout=60); n = [int(x) for x in re.findall(r'(\d+) triangles, \d+ calls', o)]; km = [float(x) for x in re.findall(r'([0-9.]+) km, state', o)]
+            check(f"Gorgewing HD, {how[0]}: {n[-1] if n else 0} triangles a picture, no more than the board can draw; {km[-1] if km else 0} km flown", e.get('code') == 0 and n and 10000 < max(n) < 60000 and km and max(km) > 0.1 and 'shader:' not in o, o)
 
     if part('doom') and (a.remote or a.sd):
         # -- Doom from the P4 source, played with the pad: menu, new game, save, walk, load --

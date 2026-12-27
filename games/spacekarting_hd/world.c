@@ -1,9 +1,9 @@
-/* Space Karting HD: the canyon. 128 pieces of 32 m, each in two finenesses; the light of the sun is worked out once per corner. */
+/* Space Karting HD: the canyon. 128 pieces of 32 m, each in three finenesses that pass into each other; the light of the sun is worked out once per corner. */
 #include "hd.h"
 #include <stdlib.h>
 
-#define ROWS 15                                        /* up a wall, and two more over the edge */
-typedef struct { mesh_t rock[2], sand[2], metal, neon, water; float zc; } chunk_t;
+#define ROWS 16                                        /* up a wall, and two more over the edge */
+typedef struct { mesh_t rock[3], sand[3], metal, neon, water; float zc; } chunk_t;
 static chunk_t s_c[NCH]; static float s_river[NCH + 1];
 
 /* ── shapes ── */
@@ -73,7 +73,17 @@ float tunnel_k(float x)
 typedef struct { wv_t *v; uint16_t *ix; int nv, ni; } wb_t;
 static __thread wb_t *B;
 static void b_clear(void) { B->nv = B->ni = 0; }
-static wv_t *vert(void) { return &B->v[B->nv++]; }
+static wv_t *vert(void) { wv_t *v = &B->v[B->nv++]; memset(v->q, 0, sizeof v->q); return v; }
+/* what has no coarser self stays as it is */
+static void still(int a) { for (; a < B->nv; a++) { memcpy(B->v[a].qn, B->v[a].n, 4); memcpy(B->v[a].qc, B->v[a].c, 4); } }
+/* where each corner of a grid lies in the grid of half as many: on that one's corners, edges or diagonal */
+static void morph(int b0, int nu, int nv)
+{
+    for (int i = 0; i <= nu; i++) for (int j = 0; j <= nv; j++) {
+        int a = i & 1, b = j & 1, w = nv + 1; wv_t *v = B->v + b0 + i * w + j; const wv_t *p = v - a * w - b, *q = v + a * w + b;
+        for (int k = 0; k < 3; k++) v->q[k] = (int16_t)lrintf(clampf(((p->p[k] + q->p[k]) * 0.5f - v->p[k]) * 256, -32000, 32000)); for (int k = 0; k < 4; k++) { v->qn[k] = (int8_t)((p->n[k] + q->n[k]) / 2); v->qc[k] = (uint8_t)((p->c[k] + q->c[k]) / 2); }
+    }
+}
 static void quad(int a, int b, int c, int d) { uint16_t *i = B->ix + B->ni; i[0] = (uint16_t)a; i[1] = (uint16_t)b; i[2] = (uint16_t)c; i[3] = (uint16_t)a; i[4] = (uint16_t)c; i[5] = (uint16_t)d; B->ni += 6; }
 static void set_n(wv_t *v, const float n[3], float open) { float l = 127.f / (sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) + 1e-9f); for (int k = 0; k < 3; k++) v->n[k] = (int8_t)lrintf(n[k] * l); v->n[3] = (int8_t)(127.f * clampf(open, 0, 1)); }
 static void set_c(wv_t *v, uint32_t c, float sun) { v->c[0] = (uint8_t)(c >> 16); v->c[1] = (uint8_t)(c >> 8); v->c[2] = (uint8_t)c; v->c[3] = (uint8_t)(255.f * clampf(sun, 0, 1)); }
@@ -91,6 +101,7 @@ static void sheet(shape_t f, const at_t *a, int nu, int nv, float v1, float sg, 
         set_c(w, rock_rgb(p[0], p[1]), ls > 0 ? sun_at(p[0], p[1], p[2]) : 0);
     }
     for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++) { int k = b0 + i * (nv + 1) + j; if (sg > 0) quad(k, k + nv + 1, k + nv + 2, k + 1); else quad(k, k + 1, k + nv + 2, k + nv + 1); }
+    still(b0); if (!(nu & 1) && !(nv & 1)) morph(b0, nu, nv);
 }
 /* edges of a piece hang back a little, so that no gap shows between a fine and a coarse one */
 static void skirts(int b0, int nu, int nv, float side)
@@ -105,6 +116,7 @@ static void stone(int c, float x, float lat, float r, int nu, int nv, uint32_t s
         w->p[0] = x - org + d[0] * k * 1.2f; w->p[1] = d[1] * k * 0.8f + r * 0.25f; w->p[2] = cz + d[2] * k; set_n(w, d, 0.35f + 0.3f * (d[1] + 1)); w->t[0] = w->p[0] + w->p[2]; w->t[1] = w->p[1] + d[0]; set_c(w, mix_rgb(g_trk->scree[0], g_trk->band[seed % 6], 0.5f), sun);
     }
     for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++) { int k = b0 + i * (nv + 1) + j; quad(k, k + nv + 1, k + nv + 2, k + 1); }
+    still(b0); if (nu == 4 && r < 1.3f) for (int k = b0; k < B->nv; k++) { wv_t *w = B->v + k; w->q[0] = (int16_t)((x - org - w->p[0]) * 256); w->q[1] = (int16_t)((-0.3f - w->p[1]) * 256); w->q[2] = (int16_t)((cz - w->p[2]) * 256); }      /* pebbles sink into the sand */
 }
 /* the ground */
 static void ground(int c, int nu, int nv)
@@ -120,7 +132,7 @@ static void ground(int c, int nu, int nv)
         }
     }
     for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++) { int k = b0 + i * (nv + 1) + j; quad(k, k + 1, k + nv + 2, k + nv + 1); }
-    skirts(b0, nu, nv, 0);
+    still(b0); if (!(nu & 1)) morph(b0, nu, nv); skirts(b0, nu, nv, 0);
 }
 static void river(int c)
 {
@@ -178,33 +190,33 @@ static void post(int c)                                /* the lamp posts' stems 
 {
     for (int s = -1; s <= 1; s += 2) { float x = 16, hw, X = (float)c * CH_LEN + x; trk_canyon(X, NULL, &hw, NULL, NULL); float z = trk_z(X, (hw - 1.2f) * (float)s), sun = sun_at(X, 1.5f, z); int q = B->nv; for (int i = 0; i < 2; i++) for (int j = 0; j <= 8; j++) { float a = PI2 * (float)j / 8.f, n[3] = { cosf(a), 0, sinf(a) }; wv_t *v = vert(); v->p[0] = x + n[0] * (i ? 0.11f : 0.24f); v->p[1] = i ? 2.95f : -0.5f; v->p[2] = z + n[2] * (i ? 0.11f : 0.24f); set_n(v, n, 0.8f); v->t[0] = 0.15f; v->t[1] = 0.2f; set_c(v, 0xA0A8B4, sun); } for (int j = 0; j < 8; j++) quad(q + j, q + 9 + j, q + 10 + j, q + 1 + j); }
 }
-typedef struct { wb_t b[4]; int c; } job_t;
+typedef struct { wb_t b[6]; int c; } job_t;
 static void piece(int i, void *ctx)
 {
     job_t *J = ctx; int c = J->c, k = g_tr.chunk_kind[c]; float x0 = (float)c * CH_LEN; B = &J->b[i]; b_clear();
-    if (i < 2 && k != CK_TUBE) {
-        int nu = i ? 5 : 12, nv = i ? 7 : ROWS; float v1 = k == CK_MOUTH ? 1.f : 1.9f;
+    if (i < 3 && k != CK_TUBE) {
+        int nu = 12 >> i, nv = ROWS >> i; float v1 = k == CK_MOUTH ? 1.f : 1.9f;
         for (int s = -1; s <= 1; s += 2) { at_t a = { c, s, x0 }; int b0 = B->nv; sheet(wall_f, &a, nu, nv, v1, s > 0 ? -1.f : 1.f, 1, false); skirts(b0, nu, nv, (float)s); }
         if (k == CK_MOUTH) { at_t a = { c, 1, x0 }; sheet(roof_f, &a, 10, 12, 1, 1, 0.45f, false); sheet(face_f, &a, 14, 7, 1, -1, 1, false); }
-        for (int n = 0; n < g_tr.narch; n++) if (g_tr.arch[n].chunk == c) { s_arch = &g_tr.arch[n]; at_t a = { c, 1, x0 }; sheet(arch_f, &a, i ? 16 : 36, i ? 8 : 16, 1, 1, 0.9f, true); }
+        for (int n = 0; n < g_tr.narch; n++) if (g_tr.arch[n].chunk == c) { s_arch = &g_tr.arch[n]; at_t a = { c, 1, x0 }; sheet(arch_f, &a, i ? 16 : 32, i ? 8 : 16, 1, 1, 0.9f, true); }
         if (k == CK_OPEN) for (uint32_t n = 0; n < 8; n++) { uint32_t h = (uint32_t)c * 7919u + n * 104729u; h ^= h >> 7; h *= 2654435761u; h ^= h >> 13; float x = x0 + 2.f + 28.f * (float)(h & 255) / 255.f, r = 0.45f + 1.5f * powf((float)(h >> 8 & 255) / 255.f, 3), hw; if (i && r < 1.3f) continue; trk_canyon(x, NULL, &hw, NULL, NULL); stone(c, x, (h >> 16 & 1 ? 1.f : -1.f) * (hw - 2.6f + r + 1.5f * (float)(h >> 17 & 127) / 127.f), r, r > 1.1f && !i ? 6 : 4, r > 1.1f && !i ? 9 : 6, h >> 4); }
-    } else if (i >= 2) {
-        if (k == CK_TUBE) { if (i == 2) deck(c); } else ground(c, i == 3 ? 4 : 14, i == 3 ? 10 : 22);
+    } else if (i >= 3) {
+        if (k == CK_TUBE) { if (i == 3) { deck(c); still(0); } } else ground(c, 12 >> (i - 3), 20 >> (i - 3));
     }
 }
 bool world_build(void)
 {
-    static job_t J; for (int i = 0; i < 4; i++) if (!J.b[i].v) { J.b[i].v = malloc(8192 * sizeof(wv_t)); J.b[i].ix = malloc(8192 * 12); if (!J.b[i].v || !J.b[i].ix) return false; }
+    static job_t J; for (int i = 0; i < 6; i++) if (!J.b[i].v) { J.b[i].v = malloc(8192 * sizeof(wv_t)); J.b[i].ix = malloc(8192 * 12); if (!J.b[i].v || !J.b[i].ix) return false; }
     for (int c = 0; c < NCH; c++) s_river[c] = g_tr.chunk_kind[c] == CK_OPEN && g_tr.chunk_kind[(c + NCH - 1) % NCH] == CK_OPEN && (c + 1) % NCH != 1 ? 1.f : 0.f;
     s_river[NCH] = s_river[0]; int tri = 0;
     for (int c = 0; c < NCH; c++) {
-        chunk_t *q = &s_c[c]; J.c = c; par_for(4, piece, &J); trk_canyon(((float)c + 0.5f) * CH_LEN, &q->zc, NULL, NULL, NULL);
-        for (int i = 0; i < 2; i++) { B = &J.b[i]; q->rock[i] = w_end(); B = &J.b[2 + i]; q->sand[i] = w_end(); } tri += (q->rock[0].ni + q->sand[0].ni) / 3;
-        B = &J.b[0]; b_clear(); if (g_tr.chunk_kind[c] == CK_TUBE) tunnel(c); else if (g_tr.chunk_kind[c] == CK_OPEN) post(c); q->metal = w_end(); b_clear(); river(c); q->water = w_end(); neon(q, c);
+        chunk_t *q = &s_c[c]; J.c = c; par_for(6, piece, &J); trk_canyon(((float)c + 0.5f) * CH_LEN, &q->zc, NULL, NULL, NULL);
+        for (int i = 0; i < 3; i++) { B = &J.b[i]; q->rock[i] = w_end(); B = &J.b[3 + i]; q->sand[i] = w_end(); } tri += (q->rock[0].ni + q->sand[0].ni) / 3;
+        B = &J.b[0]; b_clear(); if (g_tr.chunk_kind[c] == CK_TUBE) tunnel(c); else if (g_tr.chunk_kind[c] == CK_OPEN) post(c); still(0); q->metal = w_end(); b_clear(); river(c); q->water = w_end(); neon(q, c);
     }
     papp_log("spacekarting: %s: %d triangles of ground and rock\n", g_trk->name, tri); return true;
 }
-void world_free(void) { for (int c = 0; c < NCH; c++) { chunk_t *q = &s_c[c]; for (int i = 0; i < 2; i++) { gl_mesh_free(&q->rock[i]); gl_mesh_free(&q->sand[i]); } gl_mesh_free(&q->metal); gl_mesh_free(&q->neon); gl_mesh_free(&q->water); } }
+void world_free(void) { for (int c = 0; c < NCH; c++) { chunk_t *q = &s_c[c]; for (int i = 0; i < 3; i++) { gl_mesh_free(&q->rock[i]); gl_mesh_free(&q->sand[i]); } gl_mesh_free(&q->metal); gl_mesh_free(&q->neon); gl_mesh_free(&q->water); } }
 
 /* ── drawing ── */
 uint32_t hue_rgb(float h) { h -= floorf(h); float r = clampf(fabsf(h * 6 - 3) - 1, 0, 1), g = clampf(2 - fabsf(h * 6 - 2), 0, 1), b = clampf(2 - fabsf(h * 6 - 4), 0, 1); return (uint32_t)(255 * r) << 16 | (uint32_t)(255 * g) << 8 | (uint32_t)(255 * b); }
@@ -216,10 +228,10 @@ void light_at(float x, float y, float z)
 }
 void model_put(const mesh_t *m, const m4 *a) { gl_use(PR_MODEL); glUniformMatrix4fv(UN(PR_MODEL, U_M), 1, GL_FALSE, a->m); gl_draw_model(m); }
 void glow_put(const mesh_t *m, const m4 *a, uint32_t rgb, float white, float k) { float c[3]; rgbf(rgb, c); gl_use(PR_GLOW); glUniformMatrix4fv(UN(PR_GLOW, U_M), 1, GL_FALSE, a->m); glUniform4f(UN(PR_GLOW, U_TINT), c[0] * k, c[1] * k, c[2] * k, white); gl_draw_model(m); }
-static float s_h, s_cx, s_cz;
+static float s_h, s_cx, s_cz, s_tan = 0.8f;
 static bool seen(float x, float z, float r)            /* x already near the camera */
 {
-    float dx = x - s_cx, dz = z - s_cz, f = dx * cosf(s_h) + dz * sinf(s_h), l = fabsf(-dx * sinf(s_h) + dz * cosf(s_h)); return f > -r && f < g_view_d && l < f * 0.80f + r * 1.35f + 4.f;
+    float dx = x - s_cx, dz = z - s_cz, f = dx * cosf(s_h) + dz * sinf(s_h), l = fabsf(-dx * sinf(s_h) + dz * cosf(s_h)); return f > -r && f < g_view_d && l < f * s_tan + r * 1.35f + 4.f;
 }
 static float near_x(float x) { return s_cx + wrapx(x - s_cx); }
 static void emis(float k, float r, float g, float b) { glUniform4f(UN(PR_MODEL, U_EMIS), k, r, g, b); }
@@ -234,7 +246,7 @@ void sky_draw(const m4 *vp, const float cam[3], float turn)
 }
 void world_draw(const m4 *vp, const float cam[3], float h, float t)
 {
-    (void)vp; int c0 = (int)floorf(cam[0] / CH_LEN), n = (int)(g_view_d / CH_LEN) + 1, vis[64], nv = 0; s_h = h; s_cx = cam[0]; s_cz = cam[2];
+    s_tan = 1.05f / sqrtf(vp->m[0] * vp->m[0] + vp->m[4] * vp->m[4] + vp->m[8] * vp->m[8]) + 0.03f; int c0 = (int)floorf(cam[0] / CH_LEN), n = (int)(g_view_d / CH_LEN) + 1, vis[64], nv = 0; s_h = h; s_cx = cam[0]; s_cz = cam[2];
     for (int i = -2; i <= n && nv < 64; i++) { int c = ((c0 + i) % NCH + NCH) % NCH; if (seen((float)(c0 + i) * CH_LEN + 16, s_c[c].zc, 46)) vis[nv++] = i; }
     /* inside a tunnel, what lies beyond its end is hidden by the bend or seen through the hole: drawn all the same */
     float glow[3], ts[3], tg[3]; rgbf(g_trk->tun_glow, glow); for (int k = 0; k < 3; k++) { ts[k] = 0.80f + 0.10f * glow[k]; tg[k] = 0.42f + 0.25f * glow[k]; }
@@ -242,7 +254,9 @@ void world_draw(const m4 *vp, const float cam[3], float h, float t)
     /* far away the relief is not to be seen, and costs */
 #define FAR(k, fl, sc) int pr = vis[k] > g_near ? PR_FAR : PR_WORLD; gl_use(pr); if (pr == PR_FAR) { glUniform1f(UN(pr, U_FLOOR), fl); glUniform4f(UN(pr, U_SCALE), 1.f / sc, 1.f / sc, 1, 1); }
     /* tunnels first: from inside, they hide the canyon */
-    gl_use(PR_TUNNEL);
+#define MORPH(P, k) do { bool fine_ = vis[k] <= g_fine; float e_ = CH_LEN * (float)(fine_ ? g_fine : g_mid), l_ = e_ * (fine_ ? 0.5f : 0.35f), n_ = CH_LEN * (float)g_near; if (vis[k] > g_mid) e_ = 1e6f; glUniform4f(UN(P, U_MORPH), e_ - l_, 1.f / l_, n_ * 0.45f, 1.f / (n_ * 0.55f)); } while (0)
+#define LOD(k) (vis[k] <= g_fine ? 0 : vis[k] <= g_mid ? 1 : 2)
+    gl_use(PR_TUNNEL); glUniform4f(UN(PR_TUNNEL, U_MORPH), 1e6f, 1, 1e6f, 1);
     glUniform1f(UN(PR_TUNNEL, U_FLOOR), 1);
     glUniform3fv(UN(PR_TUNNEL, U_SKY), 1, ts); glUniform3fv(UN(PR_TUNNEL, U_GND), 1, tg); glUniform3f(UN(PR_TUNNEL, U_EMIS), glow[0] * 0.9f, glow[1] * 0.9f, glow[2] * 0.9f); glUniform4f(UN(PR_TUNNEL, U_SCALE), 1.f / 16, 1.f / 16, 1.f / 8, 1.f / 8); gl_bind(0, GL_TEXTURE_2D, g_tex[T_DECK_A]); gl_bind(1, GL_TEXTURE_2D, g_tex[T_DECK_D]);
     for (int k = 0; k < nv; k++) { int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (g_tr.chunk_kind[c] == CK_TUBE) { OFF(PR_TUNNEL, vis[k]); gl_draw_world(&s_c[c].sand[0]); } }
@@ -250,28 +264,28 @@ void world_draw(const m4 *vp, const float cam[3], float h, float t)
     for (int k = 0; k < nv; k++) { int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (g_tr.chunk_kind[c] == CK_TUBE) { OFF(PR_TUNNEL, vis[k]); gl_draw_world(&s_c[c].metal); } }
     gl_use(PR_WORLD);
     glUniform1f(UN(PR_WORLD, U_FLOOR), 0); glUniform4f(UN(PR_WORLD, U_SCALE), 1.f / 64, 1.f / 64, 1.f / 8, 1.f / 8); gl_bind(0, GL_TEXTURE_2D, g_tex[T_ROCK_A]); gl_bind(1, GL_TEXTURE_2D, g_tex[T_ROCK_D]);
-    for (int k = 0; k < nv; k++) { chunk_t *q = &s_c[((c0 + vis[k]) % NCH + NCH) % NCH]; mesh_t *m = &q->rock[vis[k] > g_fine]; if (m->ni) { FAR(k, 0, 64); OFF(pr, vis[k]); gl_draw_world(m); } }
+    for (int k = 0; k < nv; k++) { chunk_t *q = &s_c[((c0 + vis[k]) % NCH + NCH) % NCH]; mesh_t *m = &q->rock[LOD(k)]; if (m->ni) { FAR(k, 0, 64); MORPH(pr, k); OFF(pr, vis[k]); gl_draw_world(m); } }
     gl_use(PR_WORLD); glUniform1f(UN(PR_WORLD, U_FLOOR), 1); glUniform4f(UN(PR_WORLD, U_SCALE), 1.f / 32, 1.f / 32, 1.f / 4, 1.f / 4); gl_bind(0, GL_TEXTURE_2D, g_tex[T_SAND_A]); gl_bind(1, GL_TEXTURE_2D, g_tex[T_SAND_D]);
-    for (int k = 0; k < nv; k++) { int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (g_tr.chunk_kind[c] == CK_TUBE) continue; FAR(k, 1, 32); OFF(pr, vis[k]); gl_draw_world(&s_c[c].sand[vis[k] > g_fine]); }
+    for (int k = 0; k < nv; k++) { int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (g_tr.chunk_kind[c] == CK_TUBE) continue; FAR(k, 1, 32); MORPH(pr, k); OFF(pr, vis[k]); gl_draw_world(&s_c[c].sand[LOD(k)]); }
     gl_use(PR_TUNNEL); glUniform1f(UN(PR_TUNNEL, U_FLOOR), 0); glUniform4f(UN(PR_TUNNEL, U_SCALE), 1.f / 16, 1.f / 16, 1.f / 8, 1.f / 8); gl_bind(0, GL_TEXTURE_2D, g_tex[T_PANEL_A]); gl_bind(1, GL_TEXTURE_2D, g_tex[T_PANEL_D]);
     glUniform3fv(UN(PR_TUNNEL, U_SKY), 1, g_look.sky); glUniform3fv(UN(PR_TUNNEL, U_GND), 1, g_look.gnd); glUniform3f(UN(PR_TUNNEL, U_EMIS), 0, 0, 0);
-    for (int k = 0; k < nv; k++) { int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (vis[k] < 10 && g_tr.chunk_kind[c] == CK_OPEN) { OFF(PR_TUNNEL, vis[k]); gl_draw_world(&s_c[c].metal); } }
-    for (int k = 0; k < nv; k++) { int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (s_c[c].neon.ni && (vis[k] < 12)) { m4 m = m4_move((float)(c0 + vis[k]) * CH_LEN, 0, 0); glow_put(&s_c[c].neon, &m, g_trk->tun_glow, 0.75f, 1.f); } }
+    for (int k = 0; k < nv; k++) { int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (vis[k] < 12 && g_tr.chunk_kind[c] == CK_OPEN) { OFF(PR_TUNNEL, vis[k]); gl_draw_world(&s_c[c].metal); } }
+    for (int k = 0; k < nv; k++) { int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (s_c[c].neon.ni && (vis[k] < 18)) { m4 m = m4_move((float)(c0 + vis[k]) * CH_LEN, 0, 0); glow_put(&s_c[c].neon, &m, g_trk->tun_glow, 0.75f, 1.f); } }
 
     /* what stands in the canyon */
     gl_use(PR_MODEL); emis(1, 0, 0, 0);
     { float x = near_x(0), z = trk_z(0, 0), hw; if (seen(x, z, 40)) { trk_canyon(0, NULL, &hw, NULL, NULL); m4 m = m4_pose(x, 0, z, trk_dir(0), 0, 0), s = m4_scale(1, 1, hw / 29.f); m = m4_mul(&m, &s); light_at(0, 20, z); model_put(&g_m_gantry, &m); } }
     for (int i = 0; i < g_tr.nring; i++) {
-        const ring_t *r = &g_tr.ring[i]; float x = near_x(r->x); if (!seen(x, r->z, 8) || x - s_cx > 330) continue; m4 m = m4_pose(x, r->y, r->z, trk_dir(r->x), 0, 0), s = m4_rot(0, t * 0.25f + (float)i); s = m4_mul(&m, &s); light_at(r->x, r->y, r->z); if (x - s_cx < 34) model_put(&g_m_frame, &s); glow_put(x - s_cx < 90 ? &g_m_hoop : &g_m_hoop2, &m, hue_rgb(0.52f + 0.07f * (float)i), 0.8f, 1.15f);
+        const ring_t *r = &g_tr.ring[i]; float x = near_x(r->x); if (!seen(x, r->z, 8) || x - s_cx > 460) continue; m4 m = m4_pose(x, r->y, r->z, trk_dir(r->x), 0, 0), s = m4_rot(0, t * 0.25f + (float)i); s = m4_mul(&m, &s); light_at(r->x, r->y, r->z); if (x - s_cx < 34) model_put(&g_m_frame, &s); glow_put(x - s_cx < 90 ? &g_m_hoop : &g_m_hoop2, &m, hue_rgb(0.52f + 0.07f * (float)i), 0.8f, 1.15f * stepf(460, 330, x - s_cx));
     }
     for (int i = 0; i < g_tr.npod; i++) {
         const pod_t *p = &g_tr.pod[i]; float x = near_x(p->x), k = g_w.pod_t[i] > 0 ? clampf(1 - g_w.pod_t[i] * 2.f, 0, 1) : 1; if (k <= 0 || !seen(x, p->z, 4)) continue; float c[3]; rgbf(hue_rgb((float)i * 0.21f + 0.1f), c); m4 m = m4_pose(x, p->y + 0.25f * sinf(t * 2 + (float)i), p->z, t * 1.6f + (float)i, 0, 0), s = m4_scale(k, k, k); m = m4_mul(&m, &s); light_at(p->x, p->y, p->z); emis(1, c[0] * 0.55f, c[1] * 0.55f, c[2] * 0.55f); model_put(&g_m_gem, &m); emis(1, 0, 0, 0);
     }
-    for (int i = 0; i < g_tr.ndoor; i++) { const door_t *d = &g_tr.door[i]; float x = near_x(d->x); if (!seen(x, d->z, 16) || x - s_cx > 260) continue; float g = trk_door_gap(d, t); m4 m = m4_pose(x, 0, d->z, trk_dir(d->x), 0, 0), o = m4_move(0, 0, g), a = m4_mul(&m, &o); light_at(d->x, 6, d->z); model_put(&g_m_door, &a); o = m4_scale(1, 1, -1); m = m4_mul(&m, &o); o = m4_move(0, 0, g); a = m4_mul(&m, &o); glFrontFace(GL_CW); model_put(&g_m_door, &a); glFrontFace(GL_CCW); }     /* mirrored: its triangles turn the other way */
-    for (int i = 0; i < g_tr.nlaser; i++) { const laser_t *l = &g_tr.laser[i]; float x = near_x(l->x); if (!seen(x, l->z, 34) || x - s_cx > 260) continue; for (int b = 0; b < LASER_YS; b++) for (int s = -1; s <= 1; s += 2) { float lat = l->hw + k_laser_y[b] * LEAN - 0.2f; m4 m = m4_pose(x, k_laser_y[b], trk_z(l->x, (float)s * lat), trk_dir(l->x) + (s > 0 ? PI_F : 0), 0, 0); light_at(l->x, k_laser_y[b], trk_z(l->x, (float)s * lat * 0.95f)); model_put(&g_m_emit, &m); } }
+    for (int i = 0; i < g_tr.ndoor; i++) { const door_t *d = &g_tr.door[i]; float x = near_x(d->x); if (!seen(x, d->z, 16) || x - s_cx > 420) continue; float g = trk_door_gap(d, t); m4 m = m4_pose(x, 0, d->z, trk_dir(d->x), 0, 0), o = m4_move(0, 0, g), a = m4_mul(&m, &o); light_at(d->x, 6, d->z); model_put(&g_m_door, &a); o = m4_scale(1, 1, -1); m = m4_mul(&m, &o); o = m4_move(0, 0, g); a = m4_mul(&m, &o); glFrontFace(GL_CW); model_put(&g_m_door, &a); glFrontFace(GL_CCW); }     /* mirrored: its triangles turn the other way */
+    for (int i = 0; i < g_tr.nlaser; i++) { const laser_t *l = &g_tr.laser[i]; float x = near_x(l->x); if (!seen(x, l->z, 34) || x - s_cx > 420) continue; for (int b = 0; b < LASER_YS; b++) for (int s = -1; s <= 1; s += 2) { float lat = l->hw + k_laser_y[b] * LEAN - 0.2f; m4 m = m4_pose(x, k_laser_y[b], trk_z(l->x, (float)s * lat), trk_dir(l->x) + (s > 0 ? PI_F : 0), 0, 0); light_at(l->x, k_laser_y[b], trk_z(l->x, (float)s * lat * 0.95f)); model_put(&g_m_emit, &m); } }
     for (int i = 0; i < g_tr.nvent; i++) { const vent_t *v = &g_tr.vent[i]; float x = near_x(v->x), hw; if (!seen(x, v->z, 5)) continue; trk_canyon(v->x, NULL, &hw, NULL, NULL); m4 m = m4_pose(x, 0.05f, v->z, 0, 0, 0); light_at(v->x, 1, v->z); model_put(&g_m_vent, &m); }
     if (g_trk != &k_tracks[0]) for (int k = 0; k < nv; k++) {        /* crystals grow in the rift */
-        int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (g_tr.chunk_kind[c] != CK_OPEN || (c * 7) % 3 == 0 || vis[k] > 12) continue; float x = ((float)c + 0.18f + 0.6f * (float)((c * 37) % 17) / 17.f) * CH_LEN, hw; trk_canyon(x, NULL, &hw, NULL, NULL); float sd = (c * 13) & 1 ? 1.f : -1.f, z = trk_z(x, sd * (hw + 0.4f)), s = 0.8f + 0.09f * (float)((c * 29) % 11), cc[3]; rgbf(hue_rgb(0.48f + 0.42f * (float)((c * 5) % 7) / 7.f), cc);
+        int c = ((c0 + vis[k]) % NCH + NCH) % NCH; if (g_tr.chunk_kind[c] != CK_OPEN || (c * 7) % 3 == 0 || vis[k] > 18) continue; float x = ((float)c + 0.18f + 0.6f * (float)((c * 37) % 17) / 17.f) * CH_LEN, hw; trk_canyon(x, NULL, &hw, NULL, NULL); float sd = (c * 13) & 1 ? 1.f : -1.f, z = trk_z(x, sd * (hw + 0.4f)), s = 0.8f + 0.09f * (float)((c * 29) % 11), cc[3]; rgbf(hue_rgb(0.48f + 0.42f * (float)((c * 5) % 7) / 7.f), cc);
         m4 m = m4_pose(near_x(x), 0, z, (float)c, 0, sd * 0.22f), q = m4_scale(s, s, s); m = m4_mul(&m, &q); light_at(x, 3, z); emis(0, cc[0] * 0.55f, cc[1] * 0.55f, cc[2] * 0.55f); model_put(&g_m_cryst, &m); emis(1, 0, 0, 0);
     }
     sky_draw(vp, cam, 0);
@@ -284,14 +298,14 @@ void world_fx(const float cam[3], float h, float t)
 {
     (void)cam; (void)h;
     for (int i = 0; i < g_tr.nring; i++) {
-        const ring_t *r = &g_tr.ring[i]; float x = near_x(r->x); if (!seen(x, r->z, 8) || x - s_cx > 330) continue; float d = trk_dir(r->x), sx = -sinf(d), cz = cosf(d), q[4][3]; uint32_t c = hue_rgb(0.52f + 0.07f * (float)i);
-        for (int pass = 0; pass < 2; pass++) { float R = pass ? 5.2f : 7.7f, a = pass ? t * 1.3f + (float)i : 0; for (int k = 0; k < 4; k++) { float b = a + PI_F / 4 + PI_F / 2 * (float)k, u = R * 1.4142f * cosf(b), v = R * 1.4142f * sinf(b); q[k][0] = x + sx * u; q[k][1] = r->y + v; q[k][2] = r->z + cz * u; } float far = stepf(6, 40, x - s_cx); fx_quad((const float (*)[3])q, pass ? FX_SWIRL : FX_HALO, c, (pass ? 0.13f : 0.55f) * (0.15f + 0.85f * far), 1); }
+        const ring_t *r = &g_tr.ring[i]; float x = near_x(r->x); if (!seen(x, r->z, 8) || x - s_cx > 460) continue; float d = trk_dir(r->x), sx = -sinf(d), cz = cosf(d), q[4][3]; uint32_t c = hue_rgb(0.52f + 0.07f * (float)i);
+        for (int pass = 0; pass < 2; pass++) { float R = pass ? 5.2f : 7.7f, a = pass ? t * 1.3f + (float)i : 0; for (int k = 0; k < 4; k++) { float b = a + PI_F / 4 + PI_F / 2 * (float)k, u = R * 1.4142f * cosf(b), v = R * 1.4142f * sinf(b); q[k][0] = x + sx * u; q[k][1] = r->y + v; q[k][2] = r->z + cz * u; } float far = stepf(6, 40, x - s_cx) * stepf(460, 330, x - s_cx); fx_quad((const float (*)[3])q, pass ? FX_SWIRL : FX_HALO, c, (pass ? 0.13f : 0.55f) * (0.15f + 0.85f * far), 1); }
     }
     for (int i = 0; i < g_tr.npod; i++) { const pod_t *p = &g_tr.pod[i]; float x = near_x(p->x); if (g_w.pod_t[i] > 0.5f || !seen(x, p->z, 4)) continue; uint32_t c = hue_rgb((float)i * 0.21f + 0.1f); fx_bill(x, p->y, p->z, 3.4f, FX_GLOW, c, 0.55f, 1); fx_bill(x, p->y, p->z, 2.1f + 0.15f * sinf(t * 5 + (float)i), FX_HALO, c, 0.35f, 1); }
     for (int i = 0; i < g_tr.nlaser; i++) {
-        const laser_t *l = &g_tr.laser[i]; float x = near_x(l->x); if (!seen(x, l->z, 34) || x - s_cx > 260) continue; for (int b = 0; b < LASER_YS; b++) { bool on = trk_laser_on(l, b, t); float y = k_laser_y[b], lat = l->hw + y * LEAN - 0.7f, p[3] = { x, y, trk_z(l->x, -lat) }, q[3] = { x, y, trk_z(l->x, lat) }, j = 0.92f + 0.08f * sinf(t * 90 + (float)b); if (on) { fx_line(p, q, 2.4f * j, FX_STREAK, 0xFF1828, 0.75f); fx_line(p, q, 0.6f, FX_STREAK, 0xFFC0B8, 1.0f); fx_bill(p[0], p[1], p[2], 3.2f, FX_STAR, 0xFF4040, 0.9f, 1); fx_bill(q[0], q[1], q[2], 3.2f, FX_STAR, 0xFF4040, 0.9f, 1); } else fx_line(p, q, 0.16f, FX_STREAK, 0xFF3030, 0.28f); }
+        const laser_t *l = &g_tr.laser[i]; float x = near_x(l->x); if (!seen(x, l->z, 34) || x - s_cx > 420) continue; for (int b = 0; b < LASER_YS; b++) { bool on = trk_laser_on(l, b, t); float y = k_laser_y[b], lat = l->hw + y * LEAN - 0.7f, p[3] = { x, y, trk_z(l->x, -lat) }, q[3] = { x, y, trk_z(l->x, lat) }, j = 0.92f + 0.08f * sinf(t * 90 + (float)b); if (on) { fx_line(p, q, 2.4f * j, FX_STREAK, 0xFF1828, 0.75f); fx_line(p, q, 0.6f, FX_STREAK, 0xFFC0B8, 1.0f); fx_bill(p[0], p[1], p[2], 3.2f, FX_STAR, 0xFF4040, 0.9f, 1); fx_bill(q[0], q[1], q[2], 3.2f, FX_STAR, 0xFF4040, 0.9f, 1); } else fx_line(p, q, 0.16f, FX_STREAK, 0xFF3030, 0.28f); }
     }
     for (int i = 0; i < g_tr.nvent; i++) { const vent_t *v = &g_tr.vent[i]; float x = near_x(v->x); if (!seen(x, v->z, 8)) continue; for (int k = 0; k < 6; k++) { float u = t * 0.9f + (float)k / 6.f; u -= floorf(u); float y = 0.5f + 30.f * u, r = 2.6f + 1.6f * u, q[4][3]; for (int e = 0; e < 4; e++) { float a = PI_F / 4 + PI_F / 2 * (float)e + t * 2 + (float)k; q[e][0] = x + r * 1.4f * cosf(a); q[e][1] = y; q[e][2] = v->z + r * 1.4f * sinf(a); } fx_quad((const float (*)[3])q, FX_SWIRL, 0xBFE8FF, 0.30f * (1 - u) * stepf(0, 0.1f, u), 1); } fx_bill(x, 1.f, v->z, 4.5f, FX_GLOW, 0xFFD080, 0.35f, 1); }
-    for (int i = 0; i < g_tr.ntun; i++) for (float x = g_tr.tun[i].x0; x < g_tr.tun[i].x1; x += 16) { float X = near_x(x), z = trk_z(x, 0); if (!seen(X + 8, z, 18) || X - s_cx > 200) continue; for (int s = -1; s <= 1; s += 2) { float p[3] = { X, 3.2f, trk_z(x, 13.5f * (float)s) }, q[3] = { X + 16, 3.2f, trk_z(x + 16, 13.5f * (float)s) }; if (X + 16 > s_cx + 2) fx_line(p, q, 2.6f, FX_STREAK, g_trk->tun_glow, 0.30f); } }
-    for (int i = -1; i < 12; i++) { int c = (((int)floorf(s_cx / CH_LEN) + i) % NCH + NCH) % NCH; if (g_tr.chunk_kind[c] != CK_OPEN) continue; float x = (float)c * CH_LEN + 16, hw, X = near_x(x); trk_canyon(x, NULL, &hw, NULL, NULL); for (int s = -1; s <= 1; s += 2) { float z = trk_z(x, (hw - 1.2f) * (float)s); if (seen(X, z, 2)) fx_bill(X, 3.3f, z, 2.2f, FX_GLOW, g_trk->tun_glow, 0.65f, 1); } }
+    for (int i = 0; i < g_tr.ntun; i++) for (float x = g_tr.tun[i].x0; x < g_tr.tun[i].x1; x += 16) { float X = near_x(x), z = trk_z(x, 0); if (!seen(X + 8, z, 18) || X - s_cx > 420) continue; for (int s = -1; s <= 1; s += 2) { float p[3] = { X, 3.2f, trk_z(x, 13.5f * (float)s) }, q[3] = { X + 16, 3.2f, trk_z(x + 16, 13.5f * (float)s) }; if (X + 16 > s_cx + 2) fx_line(p, q, 2.6f, FX_STREAK, g_trk->tun_glow, 0.30f * stepf(420, 200, X - s_cx)); } }
+    for (int i = -1; i < 18; i++) { int c = (((int)floorf(s_cx / CH_LEN) + i) % NCH + NCH) % NCH; if (g_tr.chunk_kind[c] != CK_OPEN) continue; float x = (float)c * CH_LEN + 16, hw, X = near_x(x); trk_canyon(x, NULL, &hw, NULL, NULL); for (int s = -1; s <= 1; s += 2) { float z = trk_z(x, (hw - 1.2f) * (float)s); if (seen(X, z, 2)) fx_bill(X, 3.3f, z, 2.2f, FX_GLOW, g_trk->tun_glow, 0.65f * stepf(560, 260, X - s_cx), 1); } }
 }

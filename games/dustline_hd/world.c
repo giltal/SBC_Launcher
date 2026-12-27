@@ -102,13 +102,21 @@ static void tint(float x, float z, float h, const float n[3], float gap, uint8_t
 }
 static float sink(float g) { return 0.5f * (1 - stepf(1.5f, 5.5f, g)); }
 typedef struct { float x0, z0, size; int cells; wv_t *v[2]; int nv[2], ni[2]; uint16_t *ix[2]; float lo, hi; } land_t;
+/* the two halves of a square of the grid: which way its diagonal goes */
+#define SPLIT(a, b) (((a) + (b)) & 1)
 static void land_job(int i, void *ctx)
 {
     land_t *L = (land_t *)ctx + i; L->lo = 1e9f; L->hi = -1e9f;
     for (int l = 0; l < 2; l++) {
-        int n = L->cells >> l, w = n + 1, nv = 0, ni = 0; float c = L->size / (float)n; wv_t *v = L->v[l] = malloc((size_t)(w * w + 4 * w) * sizeof *v); uint16_t *ix = L->ix[l] = malloc((size_t)(n * n + 4 * n) * 12);
+        int n = L->cells >> l, w = n + 1, nv = 0; float c = L->size / (float)n; wv_t *v = L->v[l] = malloc((size_t)(w * w + 4 * w) * sizeof *v); L->ix[l] = malloc((size_t)(n * n + 4 * n) * 12);
         for (int b = 0; b < w; b++) for (int a = 0; a < w; a++) { float x = L->x0 + c * (float)a, z = L->z0 + c * (float)b, g = gap_at(x, z), nn[3], h = ground_h(x, z); ground_n(x, z, nn); wv_t *q = &v[nv++]; *q = (wv_t){ { x, h - sink(g) - (l ? 0.03f : 0), z }, { s8(nn[0]), s8(nn[1]), s8(nn[2]), 127 }, { 0 }, { 0, 0 } }; tint(x, z, h, nn, g, q->c); L->lo = fminf(L->lo, h); L->hi = fmaxf(L->hi, h); }
-        for (int b = 0; b < n; b++) for (int a = 0; a < n; a++) { int k = b * w + a; const uint16_t q[2][6] = { { (uint16_t)k, (uint16_t)(k + w), (uint16_t)(k + 1), (uint16_t)(k + 1), (uint16_t)(k + w), (uint16_t)(k + w + 1) }, { (uint16_t)k, (uint16_t)(k + w), (uint16_t)(k + w + 1), (uint16_t)k, (uint16_t)(k + w + 1), (uint16_t)(k + 1) } }; memcpy(ix + ni, q[(a + b) & 1], 12); ni += 6; }
+        L->nv[l] = nv;
+    }
+    { int n = L->cells, w = n + 1, W2 = n / 2 + 1; const wv_t *q = L->v[1]; for (int b = 0; b < w; b++) for (int a = 0; a < w; a++) {      /* the way to the coarser land */
+        int k = (b >> 1) * W2 + (a >> 1), p = k, r = k; if (a & 1 && b & 1) { if (SPLIT(a >> 1, b >> 1)) r = k + W2 + 1; else { p = k + 1; r = k + W2; } } else if (a & 1) r = k + 1; else if (b & 1) r = k + W2; L->v[0][b * w + a].t[0] = (q[p].p[1] + q[r].p[1]) * 0.5f - L->v[0][b * w + a].p[1]; } }
+    for (int l = 0; l < 2; l++) {
+        int n = L->cells >> l, w = n + 1, nv = L->nv[l], ni = 0; float c = L->size / (float)n; wv_t *v = L->v[l]; uint16_t *ix = L->ix[l];
+        for (int b = 0; b < n; b++) for (int a = 0; a < n; a++) { int k = b * w + a; const uint16_t q[2][6] = { { (uint16_t)k, (uint16_t)(k + w), (uint16_t)(k + 1), (uint16_t)(k + 1), (uint16_t)(k + w), (uint16_t)(k + w + 1) }, { (uint16_t)k, (uint16_t)(k + w), (uint16_t)(k + w + 1), (uint16_t)k, (uint16_t)(k + w + 1), (uint16_t)(k + 1) } }; memcpy(ix + ni, q[SPLIT(a, b)], 12); ni += 6; }
         for (int e = 0; e < 4; e++) {                  /* an apron downwards hides the cracks between fine and coarse */
             int s = nv; for (int a = 0; a < w; a++) { int k = e == 0 ? a : e == 1 ? n * w + n - a : e == 2 ? (n - a) * w : a * w + n; v[nv] = v[k]; v[nv++].p[1] -= c * 0.5f; if (a) { int k0 = e == 0 ? a - 1 : e == 1 ? n * w + n - a + 1 : e == 2 ? (n - a + 1) * w : (a - 1) * w + n; const uint16_t q[6] = { (uint16_t)k0, (uint16_t)k, (uint16_t)(s + a), (uint16_t)k0, (uint16_t)(s + a), (uint16_t)(s + a - 1) }; memcpy(ix + ni, q, 12); ni += 6; } }
         }
@@ -293,23 +301,26 @@ static void planes(const m4 *v) { for (int i = 0; i < 5; i++) { float s = i & 1 
 static bool seen(float x, float y, float z, float r) { for (int i = 0; i < 5; i++) if (s_pl[i][0] * x + s_pl[i][1] * y + s_pl[i][2] * z + s_pl[i][3] < -r) return false; return true; }
 static float flat(const piece_t *p, const float c[3]) { return hypotf(p->x - c[0], p->z - c[2]) - p->near_; }
 float g_far = 1;
+#define ROADREL 90.f                                   /* stones, ruts and ripples of the road up to here: they must not appear in front of the car */
+#define TREES 340.f
 void world_draw(const m4 *vp, const float cam[3], float heading, float t)
 {
     (void)heading; planes(vp); static const float tile = 1 / 5.f; const float lm[4] = { 1 / s_lw, 1 / s_lh, -s_lx / s_lw, -s_lz / s_lh }; gl_bind(3, GL_TEXTURE_2D, g_tex[T_LIGHT]);
     /* the road first: it hides much of the land. Near pieces with relief */
     gl_bind(2, GL_TEXTURE_2D, g_tex[T_GROUND_A]); for (int far = 0; far < 2; far++) {
-        int p = far ? PR_ROADFAR : PR_ROAD, tex = -1; gl_use(p); glUniform4fv(UN(p, U_LMAP), 1, lm); glUniform4f(UN(p, U_SCALE), tile, tile, 0, 0);
-        for (int lap = 0; lap < 2; lap++) { if (lap) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(-1, -2); } for (int i = 0; i < s_nroad; i++) { const piece_t *q = &s_road[i]; float d = flat(q, cam); if (q->lap != lap || (d > (g_off & 0x2000 ? -99 : 40 * g_far)) != far || d > 520 || !seen(q->x, q->y, q->z, q->r)) continue; if (tex != q->surf) { tex = q->surf; gl_bind(0, GL_TEXTURE_2D, g_tex[T_ROAD0 + 2 * tex]); if (!far) gl_bind(1, GL_TEXTURE_2D, g_tex[T_ROAD0 + 2 * tex + 1]); glUniform1f(UN(p, U_VIS), tex == SURF_ICE ? 1.2f : tex == SURF_TARMAC ? 0.45f : tex == SURF_SNOW ? 0.35f : 0.18f); } gl_draw_world(&q->m[d > 90]); } if (lap) { glDisable(GL_BLEND); glDisable(GL_POLYGON_OFFSET_FILL); } }
+        int p = far ? PR_ROADFAR : PR_ROAD, tex = -1; gl_use(p); glUniform4f(UN(p, U_MORPH), 1e6f, 1, ROADREL * 0.4f, 1.f / (ROADREL * 0.6f)); glUniform4fv(UN(p, U_LMAP), 1, lm); glUniform4f(UN(p, U_SCALE), tile, tile, 0, 0);
+        for (int lap = 0; lap < 2; lap++) { if (lap) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(-1, -2); } for (int i = 0; i < s_nroad; i++) { const piece_t *q = &s_road[i]; float d = flat(q, cam); if (q->lap != lap || (d > (g_off & 0x2000 ? -99 : ROADREL)) != far || d > 1100 || !seen(q->x, q->y, q->z, q->r)) continue; if (tex != q->surf) { tex = q->surf; gl_bind(0, GL_TEXTURE_2D, g_tex[T_ROAD0 + 2 * tex]); if (!far) gl_bind(1, GL_TEXTURE_2D, g_tex[T_ROAD0 + 2 * tex + 1]); glUniform1f(UN(p, U_VIS), tex == SURF_ICE ? 1.2f : tex == SURF_TARMAC ? 0.45f : tex == SURF_SNOW ? 0.35f : 0.18f); } gl_draw_world(&q->m[d > 90]); } if (lap) { glDisable(GL_BLEND); glDisable(GL_POLYGON_OFFSET_FILL); } }
     }
     /* the land, nearest first: what a hill hides is then not coloured in */
-    int nl = 0; static struct { float d; int i; } ol[MAXPIECE]; for (int i = 0; i < s_nland; i++) { const piece_t *q = &s_land[i]; if (!seen(q->x, q->y, q->z, q->r)) continue; float d = flat(q, cam); int k = nl++; while (k && ol[k - 1].d > d) { ol[k] = ol[k - 1]; k--; } ol[k].d = d; ol[k].i = i; }
+    const float fine = 60 + 40 * g_far, rel = 14 + 14 * g_far; int nl = 0; static struct { float d; int i; } ol[MAXPIECE]; for (int i = 0; i < s_nland; i++) { const piece_t *q = &s_land[i]; if (!seen(q->x, q->y, q->z, q->r)) continue; float d = flat(q, cam); int k = nl++; while (k && ol[k - 1].d > d) { ol[k] = ol[k - 1]; k--; } ol[k].d = d; ol[k].i = i; }
     gl_bind(0, GL_TEXTURE_2D, g_tex[T_GROUND_A]); gl_bind(1, GL_TEXTURE_2D, g_tex[T_GROUND_D]); for (int far = 0; far < 2; far++) {
-        int p = far ? PR_GROUNDFAR : PR_GROUND; gl_use(p); glUniform4fv(UN(p, U_LMAP), 1, lm); glUniform4f(UN(p, U_SCALE), tile, tile, tile, tile); glUniform1f(UN(p, U_VIS), g_st->flora == FLORA_SNOW ? 0.3f : 0.12f); for (int i = 0; i < nl; i++) { const piece_t *q = &s_land[ol[i].i]; float d = ol[i].d; if ((d > (g_off & 0x2000 ? -999 : 18 * g_far)) != far) continue; gl_draw_world(&q->m[d > 60 * g_far]); }
+        int p = far ? PR_GROUNDFAR : PR_GROUND; gl_use(p); glUniform4f(UN(p, U_MORPH), fine * 0.55f, 1.f / (fine * 0.45f), rel * 0.4f, 1.f / (rel * 0.6f)); glUniform4fv(UN(p, U_LMAP), 1, lm); glUniform4f(UN(p, U_SCALE), tile, tile, tile, tile); glUniform1f(UN(p, U_VIS), g_st->flora == FLORA_SNOW ? 0.3f : 0.12f); for (int i = 0; i < nl; i++) { const piece_t *q = &s_land[ol[i].i]; float d = ol[i].d; if ((d > (g_off & 0x2000 ? -999 : rel)) != far) continue; gl_draw_world(&q->m[d > fine]); }
     }
+    const float grass = 24 + 24 * g_far;
     /* plants: both sides of a sheet are seen */
     glDisable(GL_CULL_FACE); gl_use(PR_CARD); gl_bind(0, GL_TEXTURE_2D, g_tex[T_CARDS]); glUniform1f(UN(PR_CARD, U_TIME), t); if (g_samples >= 4 && !(g_off & 0x1000)) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    glUniform4f(UN(PR_CARD, U_EMIS), 0, 0, 1, 0); for (int i = 0; i < s_ngrass; i++) { const piece_t *q = &s_grass[i]; if (flat(q, cam) < 42 * g_far && seen(q->x, q->y, q->z, q->r)) gl_draw_world(&q->m[0]); }
-    int n = 0; static struct { float d; int i; } o[MAXPIECE]; for (int i = 0; i < s_ngreen; i++) { const piece_t *q = &s_green[i]; float d = flat(q, cam); if (d > 330 * g_far || !seen(q->x, q->y, q->z, q->r)) continue; int k = n++; while (k && o[k - 1].d > d) { o[k] = o[k - 1]; k--; } o[k].d = d; o[k].i = i; } bool face = false; float rx = vp->m[0], rz = vp->m[8], rl = 1.f / (hypotf(rx, rz) + 1e-6f); for (int i = 0; i < n; i++) { if (!face && o[i].d > 58 * g_far) { face = true; glUniform4f(UN(PR_CARD, U_EMIS), rx * rl, rz * rl, 0, 0); } gl_draw_world(&s_green[o[i].i].m[face]); }
+    glUniform4f(UN(PR_CARD, U_EMIS), 0, 0, 1, 0); glUniform4f(UN(PR_CARD, U_MORPH), 0.9f, 0, grass * 0.6f, 1.f / (grass * 0.4f)); for (int i = 0; i < s_ngrass; i++) { const piece_t *q = &s_grass[i]; if (flat(q, cam) < grass && seen(q->x, q->y, q->z, q->r)) gl_draw_world(&q->m[0]); }
+    glUniform4f(UN(PR_CARD, U_MORPH), 13, 0, TREES * 0.75f * g_far, 4.f / (TREES * g_far)); int n = 0; static struct { float d; int i; } o[MAXPIECE]; for (int i = 0; i < s_ngreen; i++) { const piece_t *q = &s_green[i]; float d = flat(q, cam); if (d > TREES * g_far || !seen(q->x, q->y, q->z, q->r)) continue; int k = n++; while (k && o[k - 1].d > d) { o[k] = o[k - 1]; k--; } o[k].d = d; o[k].i = i; } bool face = false; float rx = vp->m[0], rz = vp->m[8], rl = 1.f / (hypotf(rx, rz) + 1e-6f); for (int i = 0; i < n; i++) { if (!face && o[i].d > 58 * g_far) { face = true; glUniform4f(UN(PR_CARD, U_EMIS), rx * rl, rz * rl, 0, 0); } gl_draw_world(&s_green[o[i].i].m[face]); }
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE); if (g_cull) glEnable(GL_CULL_FACE);
 }
 void light_at(float x, float z) { float s = sun_at(x, z); gl_use(PR_MODEL); glUniform1f(UN(PR_MODEL, U_VIS), s); glUniform4f(UN(PR_MODEL, U_EMIS), 1, 0, 0, 0); glUniform1f(UN(PR_MODEL, U_DIRT), 0); }
