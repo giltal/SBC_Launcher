@@ -563,3 +563,11 @@ The home screen's number is the clock at that moment. Changed every 10 s within 
 - The speed display uses the menu's plane, which then reads 432x36 pixels, not the whole screen; its changes come with a picture of the app.
 - Its FPS are the pictures an app gives to the screen. An N64 game that draws 20 or 30 is still counted as 60: the emulator gives each picture again.
 - `steady` (1200 MHz) is not measured with a real app, and none uses it yet.
+
+## Game menu in the HOME menu
+
+2026-12-27, new lx-core and lx-run started from memory. HOME, Game menu opened the emulator's own menu, and the game went on after it, with a game in each of:
+a26 a78 a800 arcade dc fba gb gba gbc genesis gg n64 neogeo nes pce psp psx sgx sms snes spectrum. Doom: its own menu. The board suite: 105 checks, none failed.
+
+- Not tried, no game for them here: col, gw, lynx, ngp. They are built and on the card.
+- **Advance Wars 2 crashes GBA** at the first picture (signal BUS), 12 of 12 starts, with the emulator from before this change too. Not looked into. The other five GBA games run.
