@@ -9,6 +9,9 @@ ln -sfn /data/ssh "$T/root/.ssh"
 if [ -f "$T/etc/securetty" ]; then
 	for t in console tty1 ttyFIQ0 ttyGS0; do grep -qx $t "$T/etc/securetty" || echo $t >> "$T/etc/securetty"; done
 fi
+# Folder names of the PC it was built on (in messages of the compiler's libraries and of drivers): same length, so nothing moves in a file
+here=$(cd "$(dirname "$0")/../../.." && pwd); new=$(printf '/launcher%200s' '' | tr ' ' _ | cut -c1-${#here})
+grep -rlaF "$here/" "$T" 2>/dev/null | while read -r f; do [ -L "$f" ] || LC_ALL=C sed -i "s|$here/|$new/|g" "$f"; done
 chmod 755 "$T"/etc/init.d/S*
 chmod 755 "$T"/usr/bin/sbc-* "$T"/usr/share/udhcpc/default.script.d/*
 # Which system this is: lx-update compares the number. sdk/tools/firmware.py takes both from here.

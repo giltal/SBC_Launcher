@@ -10,6 +10,8 @@ O=$OS/output/$V
 mkdir -p "$O"
 # WSL adds Windows folders to PATH; Buildroot refuses the spaces in them.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# The kernel keeps who built it, and where: not for everybody to read
+export KBUILD_BUILD_USER=sbc KBUILD_BUILD_HOST=launcher
 export BR2_DL_DIR="${BR2_DL_DIR:-$OS/dl}"
 F=$OS/configs/rock2f_$V.fragment
 # A fragment line "# replaces X" takes X out of the defconfig

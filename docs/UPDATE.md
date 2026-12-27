@@ -43,6 +43,9 @@ Settings -> System update. For a developer: `lx-update status`, `lx-update back`
 Without publishing or signing, from a PC over SSH: copy the files of `make` to a folder in `/tmp` of the board, `system.txt` renamed to `system.lxu`, then
 `lx-update install --unsigned <folder>`. Only root can do that.
 
+What anybody may download must not tell about the PC it was built on: `build.sh` and `post-build.sh` take out names and folders, and
+`check-image.sh` looks for them and for keys. The system is a development one: a login at the board itself needs no password.
+
 ## Tests
 
 `os/test/slots-qemu.py`, started by `os/test/run.sh`: real U-Boot, our boot script, whole image. A card whose boot script knows one system only, two updates in a row, back, a system that cannot start, one whose

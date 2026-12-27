@@ -64,6 +64,8 @@ for f in usr/sbin/lx-update usr/bin/sbc-healthy usr/share/lx/system.txt; do t "s
 t "the update looks for this board, over TLS" sh -c "grep -q '^board rock2f\$' '$R/usr/share/lx/update.conf' && grep -q '^url https://' '$R/usr/share/lx/update.conf'"
 t "the boot script knows two systems, and is the same on both partitions" sh -c "grep -aq lx-slots-1 '$W/boot.scr' && cmp '$W/boot.scr' '$R/usr/share/lx/boot.scr'"
 t "the kernel for an update is the one of the card" sh -c "mcopy -n -i '$I/kernel.vfat' ::Image '$W/k2' && cmp '$W/k2' '$W/Image'"
+t "no names of the PC it was built on" sh -c "! grep -rlaE '/home/[a-z]|/mnt/c/|$(id -un)@' '$R/usr/bin' '$R/usr/sbin' '$R/usr/lib' '$R/usr/libexec' '$R/lib' '$R/etc' '$R/usr/share/lx' && ! strings -a '$W/Image' | grep -qE '/home/[a-z]|$(id -un)@'"
+t "no SSH keys and no Wi-Fi password" sh -c "[ -z \"\$(find '$R' -name 'authorized_keys*' -o -name '*host_key*' -o -name wifi.txt)\" ]"
 t "the Store knows two keys" sh -c "[ \$(grep -cE '^key [A-Za-z0-9+/]{43}=\$' '$R/usr/share/lx/store.conf') = 2 ]"
 t "the GPU is opened to apps" grep -q '= lima ] || chmod 666' "$R/etc/init.d/S45drivers"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.script.d/*; do t "script ${f##*/}" sh -n "$f"; done

@@ -88,6 +88,13 @@ def look(out, key=None):
     return w, files
 
 
+def notes(w):
+    """For who finds the files on GitHub: what it is, and whose code"""
+    return "\n".join([f"System for the board `{w['system']}`, version {w['version']}: {w['text']}", "",
+                      "A board with this launcher installs it by itself: Settings, System update. It is a development system: a login at the board itself (keyboard, serial port, USB cable) has no password; over the network only with a key.", "",
+                      f"The licences are those of its parts: Linux, U-Boot and BusyBox GPL-2.0, Mesa and LVGL MIT, glibc LGPL-2.1, and others. The firmware of the Wi-Fi chip is its maker's, as Radxa gives it out. All versions, patches and build scripts are in https://github.com/{store.REPO} (`os/`); `make legal-info` of Buildroot collects the sources."])
+
+
 def publish(out, yes, run=subprocess.run):
     """The files first and the description last: at every moment a board finds what it names."""
     w, files = look(out)
@@ -102,10 +109,11 @@ def publish(out, yes, run=subprocess.run):
     if there.returncode:
         if "not found" not in there.stderr:
             raise Error(there.stderr.strip())
-        run([*gh, "create", release, "-R", store.REPO, "--prerelease", "--title", f"System for {w['system']}", "--notes", "Files that boards with this launcher install by themselves: Settings, System update."], check=True)
+        run([*gh, "create", release, "-R", store.REPO, "--prerelease", "--title", f"System for {w['system']}", "--notes", notes(w)], check=True)
     if new:
         run([*gh, "upload", release, "-R", store.REPO, *(os.path.join(out, f) for f in new)], check=True)
     run([*gh, "upload", release, "-R", store.REPO, "--clobber", os.path.join(out, "system.lxu")], check=True)
+    run([*gh, "edit", release, "-R", store.REPO, "--notes", notes(w)], check=True)
     print("published")
 
 

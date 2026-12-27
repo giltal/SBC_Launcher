@@ -22,7 +22,7 @@ try:
     refuses('a wrong signature', firmware.look, tmp + '/up', other); refuses('a wrong password', firmware.sign, tmp + '/up', tmp + '/k.pem', 'y'); refuses('no text', firmware.make, tmp + '/no', im, 'rock2f', ' '); refuses('a folder in use', firmware.make, tmp + '/up', im, 'rock2f', 'x')
     calls = []
     def gh(c, **_): calls.append(c); return subprocess.CompletedProcess(c, 0, '{"assets": []}', '')
-    firmware.publish(tmp + '/up', False, gh); check('publish without --yes only looks', [c[2] for c in calls] == ['view'], calls); firmware.publish(tmp + '/up', True, gh); check('the description goes last', calls[-1][-1].endswith('system.lxu') and len(calls) == 4, calls)
+    firmware.publish(tmp + '/up', False, gh); check('publish without --yes only looks', [c[2] for c in calls] == ['view'], calls); firmware.publish(tmp + '/up', True, gh); check('the description goes last', calls[-2][-1].endswith('system.lxu') and len(calls) == 5 and 'GPL-2.0' in calls[-1][-1], calls)
     open(tmp + '/up/' + files[0], 'ab').write(b'x'); refuses('a changed file', firmware.look, tmp + '/up')
     # -- the screen --
     P = subprocess.Popen; subprocess.Popen = lambda c, **o: P(c + ['--update', fake] if isinstance(c, list) and c[-1].endswith('/lx-bt') else c, **o); start(); subprocess.Popen = P
