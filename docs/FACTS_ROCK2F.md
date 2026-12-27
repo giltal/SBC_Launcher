@@ -592,3 +592,7 @@ a26 a78 a800 arcade dc fba gb gba gbc genesis gg n64 neogeo nes pce psp psx sgx 
 - Quake passes over the first A in its menu after "New game", on the P4 too by its source.
 - Runs of 12 to 35 seconds, with no person playing.
 - Descent II: says that its game data is missing (`descent2.ham`).
+
+2026-12-27, the Store with these 15 games is public (list 1798378204). The board's own `lx-store`, started outside of the launcher with a folder in memory
+as its card, read the list and installed all 19 apps: each file is the signed one, each has its icon. Not looked at: the Store's screen with 19 apps.
+On an empty card the 11 e3d games come on the main page, not into Games: `lx-store` goes by the app's id (`game.`), as the P4 does, and theirs start with the author.

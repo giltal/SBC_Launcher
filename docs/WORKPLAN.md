@@ -128,7 +128,7 @@ Someone else can use it.
 
 - [ ] NET, Wi-Fi picker, Bluetooth pads, first-start setup
 - [x] Store with an architecture field per app, checksums and signed catalogue (built 2026-12-26, `docs/STORE.md`; open since
-      2026-12-26 with four apps; 15 games are ready to follow, 2026-12-27)
+      2026-12-26 with four apps, 2026-12-27 with 15 games more)
 - [ ] `release` image with two system slots, for SD and eMMC
 - [ ] Boot tuning: kernel config, Falcon mode experiment
 - [x] System update with rollback: `lx-update` in place of RAUC, brought forward on the owner's word (built 2026-12-27, `docs/UPDATE.md`; passed with a
