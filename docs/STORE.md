@@ -87,13 +87,14 @@ first. Without a spare, no board could install anything until it has a new image
 
 Every time:
 
-    python sdk/tools/store.py make out doom/doom.papp calc/calc.papp ... --previous <apps.lxs of the last time>
+    python sdk/tools/store.py make out doom/doom.papp ... --previous <last time's folder>/apps.lxs --keep
     python sdk/tools/store.py sign out --key store-key.pem
     python sdk/tools/store.py check out --public <key>
     python sdk/tools/store.py publish out                 shows what it would send
     python sdk/tools/store.py publish out --yes           sends it, with gh: the apps first, the list last
 
-`make` takes only apps that `papp_check.py` passes and that have a line in `store/apps.json` with licence and source. It refuses a changed app with the old version.
+`make` takes only apps that `papp_check.py` passes and that have a line in `store/apps.json` with licence and source. It refuses a changed app with the old version,
+and one whose folder or picture is not as before. With `--keep` only new and changed apps are given; the others are taken over from the folder of the list before.
 An app that is left out of the list leaves the Store; it stays on the boards that have it.
 
 ## Which apps
@@ -105,7 +106,8 @@ Decided: only apps that were played on a board, and no community apps at first. 
   or a card that is sold. Their licences are inside the apps.
 - **Descent II** was played with its free demo; same licence as Descent, so the same rule. In the Store since 2026-12-27 (list 1798386824).
 
-- **Space Karting HD** and **Dustline HD**: list 1798396209 is made (`build/store-out-hd`), not signed, not published. Played by the computer and with a simulated pad only; the owner plays them first.
+- **Space Karting HD**, **Dustline HD** and **Gorgewing HD**: to be signed and published. List 1798396209 (`build/store-out-hd`) was signed but never published: its apps had
+  no pictures and other folder names. `make` refuses such a list now.
 
 Open:
 

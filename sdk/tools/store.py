@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Makes the Store: a signed list of apps, and the files that go beside it. docs/STORE.md tells the whole story.
   store.py key   store-key.pem                          once: makes the key (asks for a password) and prints its public half
-  store.py make  OUT app.papp ... [--apps store/apps.json] [--previous apps.lxs]     collects and checks the apps
+  store.py make  OUT app.papp ... [--apps store/apps.json] [--previous apps.lxs [--keep]]     collects and checks the apps
   store.py sign  OUT --key store-key.pem                signs OUT/list.txt -> OUT/apps.lxs
   store.py check OUT [--public KEY]                     looks at it as a board does
   store.py publish OUT [--yes]                          to the GitHub release; without --yes it only shows what it would do
+--keep: the apps of the list before that are not given again stay as they are; their files must lie beside it.
 An app is <folder>/<name>.papp with its icon.png beside it. Licence, source, category and text come from store/apps.json.
 make, check and publish need Python alone; key and sign also the package "cryptography"."""
 import argparse
@@ -16,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -54,6 +56,38 @@ def read_list(body):
 def newer(a, b):
     n = [[int(x) for x in re.findall(r"\d+", v)] for v in (a, b)]
     return n[0] > n[1]
+
+
+def unpack(previous, tmp, given):
+    """The apps of a list made before, without the given ones, as files that make takes: with their folder's name and their picture"""
+    here, (top, apps), files = os.path.dirname(os.path.abspath(previous)), read_list(split(open(previous, "rb").read())[1]), []
+    look(here, listed=os.path.basename(previous))
+    icons = open(os.path.join(here, top["icons"].split()[0]), "rb").read() if "icons" in top else b""
+    for id_, a in apps.items():
+        for arch in papp_check.ARCH.values() if id_ not in given else ():
+            if arch in a:
+                d = os.path.join(tmp, arch, a["dir"])
+                os.makedirs(d)
+                files.append(os.path.join(d, a["dir"] + ".papp"))
+                with open(files[-1], "wb") as f:
+                    f.write(open(os.path.join(here, a[arch].split()[0]), "rb").read())
+                if "icon" in a:
+                    at, n = map(int, a["icon"].split())
+                    with open(os.path.join(d, "icon.png"), "wb") as f:
+                        f.write(icons[at:at + n])
+    return files
+
+
+def app_id(f):
+    try:
+        return papp_check.check(open(f, "rb").read(), "any")[0]["id"]
+    except papp_check.CheckError:
+        return None                                  # make says what is wrong with it
+
+
+def make_kept(out, files, info_file, previous, now=None):
+    with tempfile.TemporaryDirectory() as tmp:
+        return make(out, files + unpack(previous, tmp, {app_id(f) for f in files}), info_file, previous, now)
 
 
 def make(out, files, info_file, previous=None, now=None):
@@ -105,6 +139,12 @@ def make(out, files, info_file, previous=None, now=None):
     serial = int(now or time.time())                 # goes up by itself
     if serial <= int(old_top.get("serial", 0)):
         bad.append("this PC's clock is behind the list before: boards would refuse the new one")
+    for id_, a in apps.items():                      # a board installs into this folder; another one would be a second copy
+        was = old.get(id_, {})
+        if was.get("dir", a["dir"]) != a["dir"]:
+            bad.append(f"{id_}: its folder was {was['dir']}, now {a['dir']}: name the file as before")
+        if "icon" in was and not a["icon"]:
+            bad.append(f"{id_}: it had a picture; there is no icon.png beside the file")
     lines, packed, files_out = [f"serial {serial}"], b"", {}
     for id_, a in sorted(apps.items(), key=lambda x: (CATEGORIES.index(x[1]["info"]["category"]), x[1]["name"].lower())):
         lines += [f"app {id_}", f"dir {a['dir']}", f"name {a['name']}", f"version {a['version']}", f"category {a['info']['category']}",
@@ -140,7 +180,7 @@ def make(out, files, info_file, previous=None, now=None):
         with open(os.path.join(out, name), "wb") as f:
             f.write(data)
     gone = sorted(set(old) - set(apps))
-    return dict(apps=len(apps), files=len(files_out), bytes=sum(map(len, files_out.values())), new=sorted(set(apps) - set(old)), gone=gone,
+    return dict(apps=len(apps), bare=sorted(k for k in apps if not apps[k]["icon"]), files=len(files_out), bytes=sum(map(len, files_out.values())), new=sorted(set(apps) - set(old)), gone=gone,
                 updated=sorted(k for k in apps if k in old and apps[k]["version"] != old[k]["version"]))
 
 
@@ -177,9 +217,9 @@ def sign(out, key, password):
     return public(k)
 
 
-def look(out, key=None):
+def look(out, key=None, listed="apps.lxs"):
     """Everything the list promises is there -> (apps, files). With a public key: and it is signed with it."""
-    sig, body = split(open(os.path.join(out, "apps.lxs"), "rb").read())
+    sig, body = split(open(os.path.join(out, listed), "rb").read())
     if key:
         from cryptography.exceptions import InvalidSignature
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -236,7 +276,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="what", required=True)
     p = sub.add_parser("key"); p.add_argument("file")
-    p = sub.add_parser("make"); p.add_argument("out"); p.add_argument("files", nargs="+"); p.add_argument("--previous")
+    p = sub.add_parser("make"); p.add_argument("out"); p.add_argument("files", nargs="+"); p.add_argument("--previous"); p.add_argument("--keep", action="store_true")
     p.add_argument("--apps", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "store", "apps.json"))
     p = sub.add_parser("sign"); p.add_argument("out"); p.add_argument("--key", required=True)
     p = sub.add_parser("check"); p.add_argument("out"); p.add_argument("--public")
@@ -250,9 +290,11 @@ def main():
             print("key", key_new(a.file, w))
             print(f"This line goes into store/store.conf; it is also in {a.file}.pub. Keep copies of {a.file} and the password away from this PC, and never on GitHub.")
         elif a.what == "make":
-            r = make(a.out, a.files, a.apps, a.previous)
+            if a.keep and not a.previous:
+                raise StoreError("--keep needs --previous")
+            r = (make_kept if a.keep else make)(a.out, a.files, a.apps, a.previous)
             print(f"{r['apps']} apps, {r['files']} files, {r['bytes'] / 1e6:.1f} MB. New: {', '.join(r['new']) or '-'}. "
-                  f"Updated: {', '.join(r['updated']) or '-'}. No longer there: {', '.join(r['gone']) or '-'}")
+                  f"Updated: {', '.join(r['updated']) or '-'}. No longer there: {', '.join(r['gone']) or '-'}. Without a picture: {', '.join(r['bare']) or '-'}")
         elif a.what == "sign":
             print("signed with", sign(a.out, a.key, getpass.getpass("Password of the key: ")))
         elif a.what == "check":
