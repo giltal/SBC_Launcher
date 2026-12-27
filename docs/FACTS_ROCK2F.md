@@ -540,3 +540,11 @@ The home screen's number is the clock at that moment. Changed every 10 s within 
 - `play <seconds> look=1` counts flashes in any emulator that uses the GPU; `tests/emulators.py --part testgl` does it on the PC, and fails without the fix.
 - **The crash is not explained.** No crash report of that day on the card, and the launcher's log has one N64 session, ended without an error. 32 starts of the seven games in 5 minutes, with the
   HOME menu and forced stops: none crashed.
+
+### Speed after the fix
+
+2026-12-27, 45 s a game, START and A pressed, 5 s at a time; the first 5 s are loading.
+
+- 100 % most of the time in all seven. Dips of 5 s: Mario Kart 64 91 %, Super Mario 64 94 %, Zelda 82 %, Star Fox 64 96 %, Yoshi's Story 73 % (one stop of 0.9 s).
+- Wave Race 64 is the slowest: 94, 91 and 96 % for 15 s in a row with 162 sound gaps, then 100 % again. With the processor held at 2016 MHz: 99, 97 and 101 %, 48 gaps. One run each.
+- "Pictures a second" are the ones the core reports, not how many the game draws; many N64 games draw 20 or 30.
