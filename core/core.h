@@ -12,9 +12,12 @@ int64_t now_us(void);
 
 typedef struct {                             /* boards/<name>.toml */
 	char board[32], name[48], app_plane[32], menu_plane[32], mode[32], sound[64];
-	int max_upscale, app_mem_mb, safe_w, safe_h, tier;
+	int max_upscale, app_mem_mb, safe_w, safe_h, tier, steady_mhz;
+	char gpu_clock[48];                  /* its name in /sys/class/devfreq */
 } profile_t;
 extern profile_t g_profile;
+
+typedef struct { int x, y, w, h; } rect_t;
 
 /* -- display.c, with one backend: kms.c or headless.c -- */
 typedef struct fb {
@@ -23,10 +26,10 @@ typedef struct fb {
 	uint32_t kms_fb, kms_handle;
 	uint32_t id;                         /* the app's number */
 	bool from_app, dropped;
+	rect_t part;                         /* lx-core's own, over an app: only this part of it is shown, in its place. w = 0: all */
 	int64_t shown_us;
 	struct fb *next;
 } fb_t;
-typedef struct { int x, y, w, h; } rect_t;
 
 typedef struct {
 	const char *name;
@@ -36,7 +39,7 @@ typedef struct {
 	int  (*import)(fb_t *b, int fd);     /* b has size and format; does not take fd */
 	int  (*alloc)(fb_t *b);              /* a buffer of lx-core's own, mapped, XRGB8888 */
 	void (*release)(fb_t *b);
-	int  (*commit)(fb_t *b, rect_t to, int fence, fb_t *menu);    /* 0 = display_flipped() will follow. menu: over it, the whole screen; NULL = none */
+	int  (*commit)(fb_t *b, rect_t to, int fence, fb_t *menu);    /* 0 = display_flipped() will follow. menu: over it, the whole screen or its part; NULL = none */
 	bool (*has_menu)(void);              /* is there a second plane */
 	int  (*app_fd)(void);                /* a descriptor without display rights for the app, or -1 */
 	void (*close)(void);
@@ -65,6 +68,8 @@ bool  display_has_menu(void);
 bool  display_ui_ready(int which);           /* may ui.c show a new picture now? display_flipped() may change it */
 void  display_ui_frame(int which, const uint32_t *px, rect_t changed);     /* UI_W x UI_H; the menu with alpha, not premultiplied */
 void  display_menu_off(void);
+void  display_menu_part(rect_t part);        /* of the pictures for the menu's plane from now on: the speed display is a small part, and comes with an app's picture so that it delays none. {0} = all */
+void  display_menu_due(void);                /* no picture of the app came: show the part without one */
 extern int64_t g_menu_asked, g_menu_us;      /* when HOME was pressed; how long until the menu was on the screen */
 pid_t display_shot(const char *path, bool with_menu);        /* PNG of what is on the screen now, by a child: ctl_child_ended() */
 int   display_app_fd(void);
@@ -95,6 +100,15 @@ void app_reap(void);                         /* after SIGCHLD */
 int  app_tick(void);                         /* timers; ms until it wants to be called again, -1 = never */
 void app_status(char *buf, size_t n);
 void app_shutdown(void);
+
+/* -- clock.c -- */
+enum { CLOCK_AUTO, CLOCK_STEADY, CLOCK_FULL };       /* PAPP_CLOCK_* */
+void clock_init(const char *sys);            /* "/sys" */
+void clock_app(int level);                   /* what the app that starts now asks for */
+void clock_on(bool on);                      /* false: it is frozen or has ended */
+const char *clock_name(void);
+int  clock_cpu_mhz(void);                    /* now; 0 = not known */
+int  clock_gpu_mhz(void);
 
 /* -- audio.c: the mixer, on a thread of its own; alsa.c: the real output -- */
 enum { AUDIO_RATE = 48000, AUDIO_BLOCK = 240 };

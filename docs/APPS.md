@@ -29,6 +29,9 @@ What differs from the P4:
     #include <papp/gpu.h>
     #include <GLES2/gl2.h>            /* or <GL/gl.h> for OpenGL 2.1, where papp_gpu()->info() offers it */
 
+The processor goes as fast as an app needs by itself. An app that still stutters may ask for more with `papp_build.py --clock steady` (never slow) or `--clock full`
+(always at its fastest), or `clock=` in its own `build.py`. Settings -> Speed display shows the clocks and the pictures a second over the app; use it to see whether that helps.
+
 `papp/gpu.h` shows the whole frame loop; `tests/apps/gpu_test.c` uses every function. No flags or libraries: `papp_build.py` sees that an
 app calls OpenGL. For functions of extensions, look in `glGetString(GL_EXTENSIONS)` first, then ask `papp_gpu()->get_proc()`: it may also answer
 for functions that do not work here.

@@ -9,6 +9,7 @@ app() { n=$1; shift; python3 "$R/sdk/tools/papp_build.py" "$@" > "$O/$n.log" 2>&
 rm -f "$O/failed"
 for a in hello gfx_demo thread_test audio_test input_test libc_test browse_test; do app $a --name $a --src $P4/apps/$a/main.c & done
 for a in selftest padshow uitest crasher gpu_test gpu_bench; do app $a --name $a --src $R/tests/apps/$a.c & done; wait
+app fast --name fast --clock full --src $P4/apps/gfx_demo/main.c; app steady --name steady --clock steady --src $P4/apps/gfx_demo/main.c
 app doom "$P4/apps/doom/build.py"
 E3D=${E3D:-$R/../ESP32_P4_3D_Engine}; e=$E3D/e3d              # the 3D engine's own repository
 if [ -f "$e/src/e3d_render.c" ]; then app e3d_test --name e3d_test --src "$R/tests/apps/e3d_test.c" $e/src/e3d.c $e/src/e3d_render.c $e/src/e3d_simd_pie.c $e/src/e3d_simd_espv.c --inc $e/include $e/src

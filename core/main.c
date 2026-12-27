@@ -3,6 +3,7 @@
  *           [--crashes folder for crash reports] [--home-text file with the board's address, shown in Settings]
  *           [--sd the card, /sd] [--data folder for the settings, /data] [--scan lx-scan]
  *           [--update lx-update]
+ *           [--sys the kernel's /sys, for tests]
  *           [--store lx-store] [--store-conf its address and keys; store.conf in the data folder goes before it]
  *           [--log file, kept below 1 MB] [--ready file to make when the first picture is on the screen]
  * Exit code 3: there is no monitor.
@@ -45,6 +46,8 @@ static int load_profile(const char *path)
 		if (!strcmp(sec, "sound") && !strcmp(k, "device")) snprintf(g_profile.sound, sizeof g_profile.sound, "%.63s", v);
 		if (!*sec && !strcmp(k, "tier")) g_profile.tier = atoi(v);
 		if (!strcmp(sec, "gpu") && !strcmp(k, "safe_size")) sscanf(l, " safe_size = [%d , %d", &g_profile.safe_w, &g_profile.safe_h);
+		if (!strcmp(sec, "clocks") && !strcmp(k, "gpu") && !strchr(v, '/')) snprintf(g_profile.gpu_clock, sizeof g_profile.gpu_clock, "%.47s", v);
+		if (!strcmp(sec, "clocks") && !strcmp(k, "steady_mhz")) g_profile.steady_mhz = atoi(v);
 		if (!strcmp(sec, "memory") && !strcmp(k, "app_mb")) g_profile.app_mem_mb = atoi(v);
 	}
 	fclose(f);
@@ -175,7 +178,7 @@ static void command(int fd, char *b, size_t n)
 	else if (!strcmp(a[0], "info")) reply(fd, "Oboard %s width %d height %d hz %d", g_profile.board, g_disp_w, g_disp_h, g_disp_hz);
 	else if (!strcmp(a[0], "status")) {
 		char s[1200], u[100]; app_status(s, sizeof s); audio_status(u, sizeof u);
-		reply(fd, "O%s %s visible %s buffers %d total_frames %lu replaced %lu present_us %llu rss_kb %ld fds %d", s, u, display_app_visible() ? "app" : "home", display_app_buffers(), g_frames, g_replaced, (unsigned long long)g_present_us, rss_kb(), open_fds());
+		reply(fd, "O%s %s visible %s buffers %d total_frames %lu replaced %lu present_us %llu rss_kb %ld fds %d clock %s", s, u, display_app_visible() ? "app" : "home", display_app_buffers(), g_frames, g_replaced, (unsigned long long)g_present_us, rss_kb(), open_fds(), clock_name());
 	} else if (!strcmp(a[0], "quit")) { s_quit = true; reply(fd, "O"); }
 	else reply(fd, "Xunknown command");
 }
@@ -196,7 +199,7 @@ const char *g_sd = "/sd";
 int main(int argc, char **argv)
 {
 	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL, NULL, "/usr/share/lx/icons" };
-	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant", *bt = "/usr/libexec/lx-bt", *st = "/usr/libexec/lx-store", *stc = "/usr/share/lx/store.conf", *su = "/usr/sbin/lx-update";
+	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant", *bt = "/usr/libexec/lx-bt", *st = "/usr/libexec/lx-store", *stc = "/usr/share/lx/store.conf", *su = "/usr/sbin/lx-update", *sys = "/sys";
 	for (int i = 1; i < argc; i++) {
 		const char *v = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(argv[i], "--headless")) headless = true;
@@ -217,6 +220,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--store") && v) { st = v; i++; }
 		else if (!strcmp(argv[i], "--store-conf") && v) { stc = v; i++; }
 		else if (!strcmp(argv[i], "--update") && v) { su = v; i++; }
+		else if (!strcmp(argv[i], "--sys") && v) { sys = v; i++; }
 		else if (!strcmp(argv[i], "--wifi") && v) { wifi = v; i++; }
 		else if (!strcmp(argv[i], "--crashes") && v) { s_crash_dir = v; i++; }
 		else { fprintf(stderr, "lx-core: unknown option %s\n", argv[i]); return 2; }
@@ -227,6 +231,7 @@ int main(int argc, char **argv)
 	mallopt(M_MMAP_THRESHOLD, 1 << 20);                           /* a freed screenshot goes back to the system, always */
 	for (int i = 0; i < MAX_CLIENTS; i++) s_client[i] = -1;
 	if (prof && load_profile(prof)) return 1;
+	clock_init(sys);
 
 	sigset_t ss; sigemptyset(&ss); sigaddset(&ss, SIGCHLD); sigaddset(&ss, SIGTERM); sigaddset(&ss, SIGINT); sigaddset(&ss, SIGHUP);
 	sigprocmask(SIG_BLOCK, &ss, NULL);

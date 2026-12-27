@@ -42,6 +42,7 @@ rect_t scale_rect(int w, int h, int scale, int max_up)
 static void queue(fb_t *b, rect_t to, int fence, int interval);
 static void kick(void);
 static fb_t own[2][2]; static rect_t stale[2][2]; static int newest[2]; static bool native;      /* native: this display does not scale */
+static rect_t over_part; static int64_t over_since;
 static fb_t *over_now, *over_cur, *over_want;             /* the menu's plane: in the last commit, on the screen, wanted. NULL = off */
 
 static rect_t join(rect_t a, rect_t b)
@@ -116,9 +117,17 @@ void display_ui_frame(int k, const uint32_t *px, rect_t d)
 		}
 	}
 	newest[k] = i;
-	if (k == UI_HOME || native) queue(b, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1, 1); else { over_want = b; kick(); }
+	if (k == UI_HOME || native) queue(b, (rect_t){ 0, 0, g_disp_w, g_disp_h }, -1, 1); else { b->part = over_part; over_want = b; over_since = now_us(); kick(); }
 }
 void display_menu_off(void) { over_want = NULL; kick(); }
+void display_menu_part(rect_t p) { over_part = p; }
+void display_menu_due(void) { kick(); }
+/* The same picture again takes the display for a refresh, and the app's next one would have to wait for it. */
+static bool over_due(void)
+{
+	if (over_want == over_now) return false;
+	return !(over_want && over_now && over_want->part.w && over_now->part.w && now_us() - over_since < 200000);
+}
 
 static bool in_use(const fb_t *b)
 {
@@ -156,9 +165,11 @@ static void kick(void)
 		/* interval 2 and more: the picture before it stays that long. The same one again counts the time */
 		bool held = waiting && cur.b && cur.b->from_app && wait_[0].interval > 1 && now_us() - cur.b->shown_us < (wait_[0].interval * 100 - 125) * 10000LL / g_disp_hz;
 		bool fresh = waiting && !held && done(&wait_[0]); show_t n = cur;             /* only the menu changes: the same picture again */
-		if (!fresh && !held && !(cur.b && over_want != over_now)) break;
+		if (!fresh && !held && !(cur.b && over_due())) break;
 		if (fresh) { n = wait_[0]; memmove(wait_, wait_ + 1, --waiting * sizeof *wait_); } else n.fence = -1;
-		if (be->commit(n.b, n.to, n.fence, over_want) == 0) { pend = n; over_now = over_want; }
+		int r = be->commit(n.b, n.to, n.fence, over_want);
+		if (r && fresh && over_want && over_want->part.w && over_want != over_now) { over_want = over_now; r = be->commit(n.b, n.to, n.fence, over_want); }      /* rather no speed display than no picture */
+		if (r == 0) { pend = n; over_now = over_want; }
 		else if (held) wait_[0].interval = 1;             /* then it does not wait */
 		else if (!fresh) { over_want = over_now; break; } /* no menu, then */
 		else let_go(n.b);                                 /* the picture before it stays */
@@ -173,7 +184,7 @@ void display_flipped(int64_t t)
 	if (!any) { any = true; ctl_first_picture(); }
 	cur = pend; pend = (show_t){0};
 	over_cur = over_now;
-	if (over_cur && g_menu_asked) { g_menu_us = t - g_menu_asked; g_menu_asked = 0; }
+	if (over_cur && !over_cur->part.w && g_menu_asked) { g_menu_us = t - g_menu_asked; g_menu_asked = 0; }
 	if (cur.b && old != cur.b) cur.b->shown_us = t;
 	if (cur.b && old != cur.b && cur.b->from_app) { g_frames++; if (t > cur.asked_us) g_present_us += t - cur.asked_us; }
 	if (old != cur.b) let_go(old);
@@ -268,7 +279,8 @@ static int shot_write(const fb_t *b, const uint8_t *menu, const char *path)
 			} else d[x] = ((const uint32_t *)s)[sx];
 		}
 	}
-	for (int y = 0; menu && y < g_disp_h; y++) for (int x = 0; x < g_disp_w; x++) {
+	rect_t v = menu && over_cur->part.w ? over_cur->part : (rect_t){ 0, 0, UI_W, UI_H };
+	for (int y = v.y * g_disp_h / UI_H; menu && y < (v.y + v.h) * g_disp_h / UI_H; y++) for (int x = v.x * g_disp_w / UI_W; x < (v.x + v.w) * g_disp_w / UI_W; x++) {
 		uint32_t m = ((const uint32_t *)(menu + (size_t)(y * UI_H / g_disp_h) * over_cur->stride))[x * UI_W / g_disp_w], a = 255 - (m >> 24), *d = &o[(size_t)y * g_disp_w + x], c = 0;
 		for (int k = 0; k < 24; k += 8) { uint32_t v = (m >> k & 255) + (*d >> k & 255) * a / 255; c |= (v > 255 ? 255 : v) << k; }
 		*d = c;

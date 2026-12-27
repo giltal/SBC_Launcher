@@ -350,7 +350,8 @@ typedef struct {
     papp_import_t         *imports;        /* same record as on the P4             */
     const papp_manifest_t *manifest;       /* same record as on the P4             */
     int                  (*main)(int argc, char **argv);
-    const void            *reserved[4];
+    uintptr_t              clock;          /* PAPP_CLOCK_AUTO, _STEADY or _FULL    */
+    const void            *reserved[3];
 } papp_module_t;
 
 /* Exported by lx-run. The SDK calls it from its first constructor, so every
@@ -464,7 +465,7 @@ papp_thread_cfg_t n = { .name = "load", .prio = PAPP_PRIO_LOW,  .core = PAPP_COR
 <ul>
 <li>The app's main thread starts on the performance cores, so a P4 app gains without a change. It can move itself.</li>
 <li>lx-core, its audio mixer, Wi-Fi and DevLink stay on the efficiency cores. The fast cores belong to the app.</li>
-<li>While an app runs, the board profile may raise the minimum clock of the performance cores. Pinning chooses the core, not its speed.</li>
+<li>While an app that asks for it runs, lx-core raises the minimum clock of the performance cores; how far "steady" is comes from the board profile. Pinning chooses the core, not its speed.</li>
 <li>If the system takes a core away, the thread runs on another one. A pin never stops an app.</li>
 </ul>
 <p>lx-run ranks the cores from the kernel's <code>cpu_capacity</code>, or from core type and top clock where a vendor kernel leaves that out. <code>cpu_info.features</code> lists only what <em>every</em> core supports, so a JIT stays valid when its thread moves.</p>

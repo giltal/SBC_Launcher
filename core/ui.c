@@ -64,6 +64,7 @@ static const scan_app_t *s_app, *s_recs; static size_t s_app_len; static int s_n
 static lv_image_dsc_t *s_img, s_store_img; static lv_obj_t *s_badge;
 enum { STORE_TILE = -1 }; static const char k_store[] = "store";      /* in place of an app's number and path */
 static char s_folder[40], s_last[224], s_running[224], s_now[224], s_target[224], s_target_name[40]; static bool s_target_move, s_renaming;
+static lv_obj_t *s_meter_scr, *s_meter_sw, *s_meter_val[3]; static bool s_meter, s_meter_up; static int64_t s_meter_at, s_meter_from; static unsigned long s_meter_frames;     /* the speed display; up: it has the plane */
 static int s_volume = 100, s_zone_i = -1; static bool s_show_dev;
 static pid_t s_scan_pid, s_rm_pid, s_shot_pid; static int s_scan_fd = -1, s_watch = -1; static bool s_again, s_scanned; static char s_shot[300];
 static char s_auto[224], s_again_path[224]; static bool s_auto_pick, s_auto_read; static int64_t s_auto_until;      /* the app that starts at boot */
@@ -207,6 +208,7 @@ static void conf_load(void)
 		l[strcspn(l, "\r\n")] = 0;
 		if (!strncmp(l, "volume ", 7)) { int v = atoi(l + 7); if (v >= 0 && v <= 100) audio_volume(s_volume = v); }
 		if (!strncmp(l, "hidden ", 7)) s_show_dev = atoi(l + 7);
+		if (!strncmp(l, "meter ", 6)) s_meter = atoi(l + 6);
 		if (!strncmp(l, "last ", 5)) snprintf(s_last, sizeof s_last, "%.223s", l + 5);
 		if (!strncmp(l, "store ", 6)) store_serial(atoll(l + 6));
 		if (!strncmp(l, "zone ", 5)) for (int i = 0; i < ZONES; i++) if (!strcmp(k_zone[i].name, l + 5)) zone_set(i);
@@ -218,7 +220,7 @@ static void conf_save(void)                            /* by a child: the card m
 	if (fork()) return;
 	char p[300], t[310]; snprintf(p, sizeof p, "%s/launcher.conf", s_path.data); snprintf(t, sizeof t, "%s.new", p);
 	FILE *f = fopen(t, "we"); if (!f) _exit(1);
-	fprintf(f, "volume %d\nhidden %d\nlast %s\n", s_volume, s_show_dev, s_last); if (s_zone_i >= 0) fprintf(f, "zone %s\n", k_zone[s_zone_i].name);
+	fprintf(f, "volume %d\nhidden %d\nmeter %d\nlast %s\n", s_volume, s_show_dev, s_meter, s_last); if (s_zone_i >= 0) fprintf(f, "zone %s\n", k_zone[s_zone_i].name);
 	if (store_state()->serial) fprintf(f, "store %lld\n", store_state()->serial);
 	int bad = fflush(f) || fsync(fileno(f));
 	_exit(bad || rename(t, p));
@@ -696,6 +698,7 @@ static void volume(int v) { char t[8]; s_volume = v; audio_volume(v); snprintf(t
 static void volume_told(void) { int64_t due = s_save_at; volume(s_volume); s_save_at = due; }      /* only shown: nothing new to save, but what waits to be saved still is */
 static void on_volume(lv_event_t *e) { volume(lv_slider_get_value(lv_event_get_target_obj(e))); }
 static void on_dev(lv_event_t *e) { (void)e; s_show_dev = lv_obj_has_state(s_dev, LV_STATE_CHECKED); save_soon(); grid_fill(NULL); }
+static void on_meter(lv_event_t *e) { (void)e; s_meter = lv_obj_has_state(s_meter_sw, LV_STATE_CHECKED); save_soon(); }
 static void pads_told(void);
 static void wifi_told(void);
 static void bt_told(void);
@@ -703,6 +706,7 @@ static void settings_show(void)
 {
 	char t[60]; focus(NULL); volume_told();
 	if (s_show_dev) lv_obj_add_state(s_dev, LV_STATE_CHECKED); else lv_obj_remove_state(s_dev, LV_STATE_CHECKED);
+	if (s_meter) lv_obj_add_state(s_meter_sw, LV_STATE_CHECKED); else lv_obj_remove_state(s_meter_sw, LV_STATE_CHECKED);
 	snprintf(t, sizeof t, "%s", s_zone_i < 0 ? "Not set (UTC)" : k_zone[s_zone_i].name); put(lv_obj_get_child(s_zone, 0), t); pads_told(); auto_told(); wifi_told(); bt_told(); s_auto_pick = false;
 	lv_screen_load(s_set); focus(s_vol); s_status_at = 0;
 }
@@ -1362,6 +1366,38 @@ bool ui_child_ended(pid_t p, int st)
 	return true;
 }
 
+/* -- the speed display: clocks and pictures a second in a corner, over a running app -- */
+static const rect_t k_meter = { 836, 12, 432, 36 };    /* all of it can be divided by 4: whole pixels on every screen */
+static void build_meter(void)
+{
+	static const int w[3] = { 160, 156, 100 };
+	s_meter_scr = lv_obj_create(NULL); lv_obj_remove_style_all(s_meter_scr); lv_obj_remove_flag(s_meter_scr, LV_OBJ_FLAG_SCROLLABLE);
+	for (int i = 0, x = k_meter.x; i < 3; x += w[i++] + 8) {
+		lv_obj_t *b = box(s_meter_scr, x, k_meter.y, w[i], k_meter.h); lv_obj_set_style_bg_color(b, C(0), 0); lv_obj_set_style_bg_opa(b, LV_OPA_40, 0); lv_obj_set_style_radius(b, 10, 0);
+		s_meter_val[i] = label(b, F(20), C_TEXT, ""); lv_obj_center(s_meter_val[i]);
+	}
+}
+static void meter_tick(int64_t now, int64_t *next)
+{
+	bool on = s_meter && app_running() && !app_stopping() && !over() && display_has_menu() && display_app_visible();
+	if (!on && s_meter_up && !over()) display_menu_off();
+	if (on && !s_meter_up) { lv_screen_load(s_meter_scr); lv_obj_invalidate(s_meter_scr); s_meter_at = 0; s_meter_from = 0; }
+	s_meter_up = on;
+	if (!on) return;
+	if (now >= s_meter_at) {
+		char t[24]; int c = clock_cpu_mhz(), g = clock_gpu_mhz();
+		display_menu_due();
+		if (c) snprintf(t, sizeof t, "CPU %d MHz", c); else snprintf(t, sizeof t, "CPU --");
+		put(s_meter_val[0], t);
+		if (g) snprintf(t, sizeof t, "GPU %d MHz", g); else snprintf(t, sizeof t, "GPU --");
+		put(s_meter_val[1], t);
+		if (s_meter_from) snprintf(t, sizeof t, "%d FPS", (int)(((g_frames - s_meter_frames) * 1000000 + (now - s_meter_from) / 2) / (now - s_meter_from))); else snprintf(t, sizeof t, "-- FPS");
+		put(s_meter_val[2], t);
+		s_meter_from = now; s_meter_frames = g_frames; s_meter_at = now + 1000000;
+	}
+	if (s_meter_at < *next) *next = s_meter_at;
+}
+
 static int64_t s_draw_us, s_draw_max; static unsigned s_draws;
 int ui_tick(void)
 {
@@ -1379,12 +1415,13 @@ int ui_tick(void)
 	if (s_mouse_at && now >= s_mouse_at) { s_mouse_at = 0; for (int k = 0; k < 2; k++) lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); }
 	if (s_mb & 1 && mine()) lv_indev_read(s_mouse);             /* a held button may become a long press */
 	wifi_look(); bt_look(); store_look(); sys_look();
-	if (idle || over()) {
+	meter_tick(now, &next);
+	if (idle || over() || s_meter_up) {
 		kb_now();
-		uint32_t t = lv_timer_handler(); int k = over() ? UI_MENU : UI_HOME;
+		uint32_t t = lv_timer_handler(); int k = over() || s_meter_up ? UI_MENU : UI_HOME;
 		if (t != LV_NO_TIMER_READY && now + t * 1000LL < next) next = now + t * 1000LL;
 		if (s_dirty[k] && display_ui_ready(k)) {
-			int64_t a = now_us(); s_dirty[k] = false;
+			int64_t a = now_us(); s_dirty[k] = false; display_menu_part(s_meter_up ? k_meter : (rect_t){0});
 			lv_display_refr_timer(s_refr[k]);
 			s_draw_us = now_us() - a; s_draws++; if (s_draw_us > s_draw_max) s_draw_max = s_draw_us;
 		}
@@ -1418,6 +1455,7 @@ void ui_status(char *b, size_t n)
 	lv_obj_t *s = scr_now();
 	snprintf(b, n, "screen %s draws %u last_us %lld max_us %lld menu_us %lld\n", s_menu_on ? "menu" : s_modal ? "box" : s == s_pk ? "pick" : s == s_volscr ? "volume" : over() ? "loading" : s == s_home ? "home" : s == s_set ? "settings" : s == s_map_scr ? "map" : s == s_auto_scr ? "starting" : s == s_find ? "search" : s == s_wifi_scr ? "wifi" : s == s_bt_scr ? "bluetooth" : s == s_st_scr ? "store" : s_pw ? "password" : "name", s_draws, (long long)s_draw_us, (long long)s_draw_max, (long long)g_menu_us);
 	s_draw_max = 0; tell(root(), b, n);
+	if (s_meter_up) { size_t k = strlen(b); snprintf(b + k, n - k, "over the app: %s, %s, %s\n", lv_label_get_text(s_meter_val[0]), lv_label_get_text(s_meter_val[1]), lv_label_get_text(s_meter_val[2])); }
 }
 
 static uint32_t tick_ms(void) { return now_us() / 1000; }
@@ -1456,7 +1494,7 @@ static void build_home(void)
 }
 static lv_obj_t *row(int y, const char *sym, const char *t)
 {
-	lv_obj_t *r = box(s_set, EDGE, y, UI_W - 2 * EDGE, 68); fill(r, C_PANEL, 14, 1);
+	lv_obj_t *r = box(s_set, EDGE, y, UI_W - 2 * EDGE, 60); fill(r, C_PANEL, 14, 1);
 	lv_obj_align(label(r, F(24), C_ACCENT, sym), LV_ALIGN_LEFT_MID, 22, 0); lv_obj_align(label(r, F(24), C_TEXT, t), LV_ALIGN_LEFT_MID, 72, 0);
 	return r;
 }
@@ -1466,15 +1504,16 @@ static void build_settings(void)
 	button(s_set, EDGE, 24, 64, 64, C_FIELD, LV_SYMBOL_LEFT, A_BACK); lv_obj_set_pos(label(s_set, F(28), C_TEXT, "Settings"), EDGE + 88, 38);
 	button(s_set, UI_W - EDGE - 220, 28, 220, 56, C_RED, LV_SYMBOL_POWER " Shut down", A_OFF);
 	button(s_set, UI_W - EDGE - 220 - 12 - 270, 28, 270, 56, C_BLUE, LV_SYMBOL_REFRESH " System update", A_SYS);
-	r = row(110, LV_SYMBOL_VOLUME_MAX, "Volume"); s_vol = slider(r, 330, 27, UI_W - 2 * EDGE - 330 - 36); lv_obj_add_event_cb(s_vol, on_volume, LV_EVENT_VALUE_CHANGED, NULL); s_vol_val = label(r, F(24), C_DIM, ""); lv_obj_align(s_vol_val, LV_ALIGN_LEFT_MID, 226, 0);
+	r = row(108, LV_SYMBOL_VOLUME_MAX, "Volume"); s_vol = slider(r, 330, 23, UI_W - 2 * EDGE - 330 - 36); lv_obj_add_event_cb(s_vol, on_volume, LV_EVENT_VALUE_CHANGED, NULL); s_vol_val = label(r, F(24), C_DIM, ""); lv_obj_align(s_vol_val, LV_ALIGN_LEFT_MID, 226, 0);
 	enum { HALF = (UI_W - 2 * EDGE - 12) / 2 };
-	r = row(188, LV_SYMBOL_PLAY, "At boot"); lv_obj_set_width(r, HALF); s_auto_btn = button(r, 210, 8, HALF - 232, 50, C_BLUE, "", A_AUTO);
-	r = row(188, LV_SYMBOL_LIST, "Developer apps"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_dev = lv_switch_create(r); lv_obj_set_size(s_dev, 72, 38); lv_obj_align(s_dev, LV_ALIGN_RIGHT_MID, -22, 0); goal(s_dev, 19); lv_obj_add_event_cb(s_dev, on_dev, LV_EVENT_VALUE_CHANGED, NULL);
-	r = row(266, LV_SYMBOL_WIFI, "Wi-Fi"); lv_obj_set_width(r, HALF); s_wifi = button(r, 210, 8, HALF - 232, 50, C_BLUE, "", A_WIFI);
-	r = row(266, LV_SYMBOL_BELL, "Time zone"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_zone = button(r, 230, 8, HALF - 252, 50, C_BLUE, "", A_ZONE);
-	r = row(344, LV_SYMBOL_BLUETOOTH, "Bluetooth"); lv_obj_set_width(r, HALF); s_bt = button(r, 210, 8, HALF - 232, 50, C_BLUE, "", A_BT);
-	r = row(344, LV_SYMBOL_KEYBOARD, "Controller"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_pads = button(r, 230, 8, HALF - 252, 50, C_BLUE, "", A_PADS);
-	r = box(s_set, EDGE, 422, UI_W - 2 * EDGE, 266); fill(r, C_PANEL, 14, 1); lv_obj_t *k = label(r, F(20), C_DIM, "Board\nScreen\nMemory\nCard\nNetwork\nInput\nRunning"); lv_obj_set_pos(k, 24, 18); lv_obj_set_style_text_line_space(k, 11, 0);
+	r = row(176, LV_SYMBOL_PLAY, "At boot"); lv_obj_set_width(r, HALF); s_auto_btn = button(r, 210, 5, HALF - 232, 50, C_BLUE, "", A_AUTO);
+	r = row(176, LV_SYMBOL_LIST, "Developer apps"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_dev = lv_switch_create(r); lv_obj_set_size(s_dev, 72, 38); lv_obj_align(s_dev, LV_ALIGN_RIGHT_MID, -22, 0); goal(s_dev, 19); lv_obj_add_event_cb(s_dev, on_dev, LV_EVENT_VALUE_CHANGED, NULL);
+	r = row(244, LV_SYMBOL_WIFI, "Wi-Fi"); lv_obj_set_width(r, HALF); s_wifi = button(r, 210, 5, HALF - 232, 50, C_BLUE, "", A_WIFI);
+	r = row(244, LV_SYMBOL_BELL, "Time zone"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_zone = button(r, 230, 5, HALF - 252, 50, C_BLUE, "", A_ZONE);
+	r = row(312, LV_SYMBOL_BLUETOOTH, "Bluetooth"); lv_obj_set_width(r, HALF); s_bt = button(r, 210, 5, HALF - 232, 50, C_BLUE, "", A_BT);
+	r = row(312, LV_SYMBOL_KEYBOARD, "Controller"); lv_obj_set_width(r, HALF); lv_obj_set_x(r, EDGE + HALF + 12); s_pads = button(r, 230, 5, HALF - 252, 50, C_BLUE, "", A_PADS);
+	r = row(380, LV_SYMBOL_EYE_OPEN, "Speed display"); lv_obj_align(label(r, F(20), C_DIM, "Clocks and pictures a second, over a running app"), LV_ALIGN_LEFT_MID, 290, 0); s_meter_sw = lv_switch_create(r); lv_obj_set_size(s_meter_sw, 72, 38); lv_obj_align(s_meter_sw, LV_ALIGN_RIGHT_MID, -22, 0); goal(s_meter_sw, 19); lv_obj_add_event_cb(s_meter_sw, on_meter, LV_EVENT_VALUE_CHANGED, NULL);
+	r = box(s_set, EDGE, 448, UI_W - 2 * EDGE, 254); fill(r, C_PANEL, 14, 1); lv_obj_t *k = label(r, F(20), C_DIM, "Board\nScreen\nMemory\nCard\nNetwork\nInput\nRunning"); lv_obj_set_pos(k, 24, 18); lv_obj_set_style_text_line_space(k, 11, 0);
 	s_info = label(r, F(20), C_TEXT, ""); lv_obj_set_pos(s_info, 170, 18); lv_obj_set_width(s_info, UI_W - 2 * EDGE - 194); lv_obj_set_style_text_line_space(s_info, 11, 0); lv_label_set_long_mode(s_info, LV_LABEL_LONG_CLIP);
 }
 static void build_wifi(void)
@@ -1580,7 +1619,7 @@ int ui_init(const ui_paths_t *p)
 		s_refr[k] = lv_timer_create(lv_display_refr_timer, 1000000, s_disp[k]); lv_timer_pause(s_refr[k]);
 		lv_display_add_event_cb(s_disp[k], on_dirty, LV_EVENT_INVALIDATE_AREA, (void *)(intptr_t)k);
 		lv_theme_default_init(s_disp[k], C_BLUE, C_ACCENT, true, F(20));
-		if (k) { build_menu(); build_ask(); s_under = s_clear; lv_screen_load(s_menu_scr); }
+		if (k) { build_menu(); build_ask(); build_meter(); s_under = s_clear; lv_screen_load(s_menu_scr); }
 		s_cursor[k] = label(lv_display_get_layer_sys(s_disp[k]), F(28), C_TEXT, LV_SYMBOL_GPS); lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(s_cursor[k], LV_OBJ_FLAG_CLICKABLE);
 	}
 	s_mouse = lv_indev_create(); lv_indev_set_type(s_mouse, LV_INDEV_TYPE_POINTER); lv_indev_set_mode(s_mouse, LV_INDEV_MODE_EVENT); lv_indev_set_read_cb(s_mouse, mouse_read); lv_indev_set_display(s_mouse, s_disp[0]);

@@ -77,7 +77,7 @@ def host(name, e, work):
     out = []
     for s in [os.path.join(SDK, "runtime", f) for f in ("sdk_module.c", "libc_extra.c")] + ([os.path.join(SDK, "runtime", "gl_calls.c")] if e.get("gl") else []) + [os.path.join(HERE, "host.c")]:
         o = os.path.join(work, os.path.basename(s)[:-2] + ".o")
-        run(papp_build.compiler() + papp_build.CFLAGS + ["-I" + work, f"-ffile-prefix-map={ROOT}/=", *(["-DEMU_PROFILE"] if os.environ.get("EMU_DEBUG") else []), f'-DPAPP_APP_VERSION="{open(ver).read().strip()}"', "-Wno-misleading-indentation", "-Wno-deprecated-non-prototype"] + (["-include", os.path.join(work, "gl_weak.h")] if s.endswith("gl_calls.c") else []) + ["-c", s, "-o", o])
+        run(papp_build.compiler() + papp_build.CFLAGS + ["-I" + work, f"-ffile-prefix-map={ROOT}/=", *(["-DEMU_PROFILE"] if os.environ.get("EMU_DEBUG") else []), f'-DPAPP_APP_VERSION="{open(ver).read().strip()}"', f"-DPAPP_CLOCK={papp_build.CLOCKS.index(e.get('clock', 'auto'))}", "-Wno-misleading-indentation", "-Wno-deprecated-non-prototype"] + (["-include", os.path.join(work, "gl_weak.h")] if s.endswith("gl_calls.c") else []) + ["-c", s, "-o", o])
         out.append(o)
     return out
 

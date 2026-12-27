@@ -12,7 +12,7 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
-#define LX_PROTO_VERSION 5
+#define LX_PROTO_VERSION 6
 #define LX_MAX_BUFFERS   16          /* per app, all surfaces together */
 #define LX_FD_SOCKET     3           /* descriptors lx-run starts with */
 #define LX_FD_DRM        4           /* not there on the headless backend */
@@ -40,7 +40,7 @@ typedef struct {
 	uint32_t type;
 	union {
 		struct { uint32_t version; uint16_t width, height, refresh_hz, max_upscale; uint64_t mem_limit; char board[32]; uint32_t audio_rate; char sd[96]; uint16_t safe_w, safe_h; uint8_t tier; } welcome;
-		struct { uint32_t version, flags; char id[32], name[32], app_version[16]; } hello;
+		struct { uint32_t version, flags; char id[32], name[32], app_version[16]; uint32_t clock; } hello;     /* clock: PAPP_CLOCK_* */
 		struct { char text[200]; } fail;
 		struct { uint32_t id, width, height, stride, offset, format; uint64_t modifier; } add;     /* format: DRM fourcc */
 		struct { uint32_t id; } buf;

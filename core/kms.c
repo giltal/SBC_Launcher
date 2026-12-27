@@ -131,7 +131,13 @@ static int commit(fb_t *b, rect_t to, int fence, fb_t *menu)
 	if (fence >= 0 && pp[P_FENCE]) drmModeAtomicAddProperty(q, plane, pp[P_FENCE], fence);
 	static bool menu_on;
 	if (over && (menu || menu_on || !mode_set)) {
-		const uint64_t o[P_N] = { menu ? menu->kms_fb : 0, menu ? crtc : 0, 0, 0, menu ? (uint64_t)menu->w << 16 : 0, menu ? (uint64_t)menu->h << 16 : 0, 0, 0, menu ? (uint64_t)g_disp_w : 0, menu ? (uint64_t)g_disp_h : 0, 0 };
+		uint64_t o[P_N] = { 0 };
+		if (menu) {
+			rect_t p = menu->part.w ? menu->part : (rect_t){ 0, 0, menu->w, menu->h }; int mw = menu->w, mh = menu->h;
+			const uint64_t m[P_FENCE] = { menu->kms_fb, crtc, (uint64_t)p.x << 16, (uint64_t)p.y << 16, (uint64_t)p.w << 16, (uint64_t)p.h << 16,
+				p.x * g_disp_w / mw, p.y * g_disp_h / mh, p.w * g_disp_w / mw, p.h * g_disp_h / mh };
+			memcpy(o, m, sizeof m);
+		}
 		for (int i = 0; i < P_FENCE; i++) drmModeAtomicAddProperty(q, over, op[i], o[i]);
 		if (menu && !menu_on && zp && zo) { drmModeAtomicAddProperty(q, plane, zp, 0); drmModeAtomicAddProperty(q, over, zo, 5); }
 	}

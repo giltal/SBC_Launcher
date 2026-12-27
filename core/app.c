@@ -168,7 +168,7 @@ int app_freeze(bool on)
 	if (!s_pid) return -ESRCH;
 	if (s_cg_root ? wr(s_cg, "cgroup.freeze", on ? "1" : "0") : kill(s_pid, on ? SIGSTOP : SIGCONT)) return -errno;
 	s_frozen = on;
-	audio_hold(on); input_focus(!on && !ui_asking());
+	audio_hold(on); input_focus(!on && !ui_asking()); clock_on(!on);
 	return 0;
 }
 
@@ -215,6 +215,7 @@ static void message(lx_msg_t *m, int *fd)
 	switch (m->type) {
 	case LX_HELLO:
 		if (m->hello.version != LX_PROTO_VERSION) refuse("lx-run and lx-core are not from one build");
+		clock_app(m->hello.clock); if (s_frozen) clock_on(false);
 		break;
 	case LX_FAIL:
 		m->fail.text[sizeof m->fail.text - 1] = 0;
@@ -292,7 +293,7 @@ static void finish(void)
 	if (s_cg_root) { s_res.oom = rd_key(s_cg, "memory.events", "oom_kill") > 0; if (rmdir(s_cg)) logf_("%s: %s", s_cg, strerror(errno)); }
 	if (WIFSIGNALED(s_status)) s_res.signal = WTERMSIG(s_status);
 	else if (!s_res.exited) s_res.code = WEXITSTATUS(s_status);
-	audio_close_all(); audio_hold(false); input_app_ended();
+	audio_close_all(); audio_hold(false); input_app_ended(); clock_app(CLOCK_AUTO);
 	s_res.running = false;
 	s_res.frames = g_frames - s_frames0; s_res.run_ms = (now_us() - s_start) / 1000;
 	s_pid = 0; s_deadline = 0;
@@ -353,7 +354,7 @@ void app_status(char *b, size_t n)
 void app_shutdown(void)
 {
 	if (!s_pid) return;
-	kill_group();
+	clock_app(CLOCK_AUTO); kill_group();
 	if (!s_reaped) waitpid(s_pid, &s_status, 0);
 	for (int i = 0; s_cg_root && i < 200 && rmdir(s_cg); i++) usleep(5000);
 }

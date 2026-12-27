@@ -548,3 +548,18 @@ The home screen's number is the clock at that moment. Changed every 10 s within 
 - 100 % most of the time in all seven. Dips of 5 s: Mario Kart 64 91 %, Super Mario 64 94 %, Zelda 82 %, Star Fox 64 96 %, Yoshi's Story 73 % (one stop of 0.9 s).
 - Wave Race 64 is the slowest: 94, 91 and 96 % for 15 s in a row with 162 sound gaps, then 100 % again. With the processor held at 2016 MHz: 99, 97 and 101 %, 48 gaps. One run each.
 - "Pictures a second" are the ones the core reports, not how many the game draws; many N64 games draw 20 or 30.
+
+## Clock levels and the speed display
+
+2026-12-27. An app says how fast the processor is at least while it runs (`papp_module_t.clock`: auto, steady, full); N64 says full. Wave Race 64, 58 s, same presses, two runs each, in turn, without the first 5 s:
+
+| | Speed on average | Sound gaps | Processor's least |
+|---|---|---|---|
+| auto | 97.6 and 97.9 % | 154 and 153 | 408 MHz |
+| full | 99.3 and 99.4 % | 50 and 42 | 2016 MHz |
+| full, with the speed display | 99.2 and 99.4 % | 51 and 44 | 2016 MHz |
+
+- 49 to 53 °C at the end of the runs. In the HOME menu and after the game the least is 408 MHz again.
+- The speed display uses the menu's plane, which then reads 432x36 pixels, not the whole screen; its changes come with a picture of the app.
+- Its FPS are the pictures an app gives to the screen. An N64 game that draws 20 or 30 is still counted as 60: the emulator gives each picture again.
+- `steady` (1200 MHz) is not measured with a real app, and none uses it yet.

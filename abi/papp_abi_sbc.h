@@ -9,6 +9,12 @@ extern "C" {
 #define PAPP_MODULE_MAGIC  PAPP_FOURCC('P', 'A', 'P', 'M')
 #define PAPP_MODULE_FMT    1
 
+enum {                                     /* papp_module_t.clock: the processor while the app runs */
+    PAPP_CLOCK_AUTO   = 0,                 /* as fast as it has to be: right for almost every app     */
+    PAPP_CLOCK_STEADY = 1,                 /* never slow: for short, heavy work in every picture      */
+    PAPP_CLOCK_FULL   = 2,                 /* always at its fastest: warm, only if it helps           */
+};
+
 typedef struct {
     uint32_t               magic;          /* PAPP_MODULE_MAGIC                    */
     uint16_t               fmt_version;    /* PAPP_MODULE_FMT                      */
@@ -16,7 +22,8 @@ typedef struct {
     papp_import_t         *imports;        /* same record as on the P4             */
     const papp_manifest_t *manifest;       /* same record as on the P4             */
     int                  (*main)(int argc, char **argv);
-    const void            *reserved[4];
+    uintptr_t              clock;          /* PAPP_CLOCK_*; an older launcher ignores it */
+    const void            *reserved[3];
 } papp_module_t;
 
 /* Exported by lx-run. The SDK calls it from its first constructor, so every

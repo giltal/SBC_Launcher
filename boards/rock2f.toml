@@ -17,6 +17,10 @@ apis = ["es2", "gl21"]
 gl21_provider = "mesa"      # default, from spike S5; gl4es becomes an option per game in Phase 2
 safe_size = [640, 480]
 
+[clocks]
+gpu = "ff700000.gpu"          # only read, for the speed display
+steady_mhz = 1200            # the processor's least for apps that ask for a steady clock
+
 [sound]
 device = "hw:rockchiphdmi0"  # HDMI; the board's own codec is hw:rk3528acodec
 
