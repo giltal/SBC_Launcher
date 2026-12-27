@@ -122,7 +122,7 @@ static const char k_fs_water[] =
     "  vec3 c = mix(uTint * (0.8 + n.x), e, f) * (0.55 + 0.45 * vC.g) + e * e * e * f * 0.8;\n"
     "  gl_FragColor = vec4(mix(c, uFogC, vC.r) * a, a);\n"
     "}\n";
-static const char k_vs_sky[] = "attribute vec3 aP; attribute vec2 aT; uniform mat4 uVP; varying vec2 vT; void main() { vec4 p = uVP * vec4(aP, 1.0); gl_Position = p.xyww; vT = aT; }\n";
+static const char k_vs_sky[] = "attribute vec3 aP; attribute vec2 aT; uniform mat4 uVP; varying vec2 vT; void main() { vec4 p = uVP * vec4(aP, 1.0); gl_Position = vec4(p.xy, p.w * 0.999999, p.w); vT = aT; }\n";
 static const char k_fs_sky[] = "precision mediump float; varying vec2 vT; uniform sampler2D uT0; void main() { gl_FragColor = texture2D(uT0, vT); }\n";
 static const char k_vs_post[] = "attribute vec3 aP; attribute vec2 aT; varying vec2 vT; void main() { gl_Position = vec4(aP, 1.0); vT = aT; }\n";
 static const char k_fs_post[] = "precision mediump float; varying vec2 vT; uniform sampler2D uT0; void main() { gl_FragColor = vec4(texture2D(uT0, vT).rgb, 1.0); }\n";

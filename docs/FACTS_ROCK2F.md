@@ -616,3 +616,15 @@ On an empty card the 11 e3d games come on the main page, not into Games: `lx-sto
 - `LIMA_DEBUG=shaderdb` with `MESA_SHADER_CACHE_DISABLE=true`, set by the program before it opens the GPU, prints each shader's length.
 - Two races of 50 s with sound, the computer driving: REDROCK RUN 2970 pictures, 42 late; NEON RIFT 2950, 65 late, the worst two seconds at 53. In each, 23 of the late ones are in the first two seconds.
 - Title, menu, pause and "Game menu" of the HOME menu tried with pad presses. Not yet played by a person; the sound was not listened to.
+
+## Dustline HD: pictures a second
+
+2026-12-27, system 1423, 640x480, the computer driving, the race's first 33 s without its first 4 s, looks of 2 s, `clock="steady"`:
+
+| Stage | Average | Slowest 2 s |
+|---|---|---|
+| Pine Valley | 58.7 | 55.5 |
+| the snow stage | 58.1 | 52.5 |
+| Sun Mesa | 59.7 | 57.5 |
+
+What the parts of a picture cost, from `dustline_hd parts` standing still in Pine Valley (40 ms with nothing left out; drawing and showing one after the other, so more than in play): plants 15 ms, car and other models 4 ms, of the plants those beyond 140 m 6 ms and the grass 3 ms. On the snow stage: land 7 ms, plants 6 to 9 ms, road 4 ms, car and models 4 ms, dust and shadow 2 ms.

@@ -222,6 +222,12 @@ try:
             o, e = run(A + '/spacekarting_hd.papp', 'auto', 'skip', 20, 'track', tr, 'secs', 3, 'nosound', timeout=60); n = [int(x) for x in re.findall(r'(\d+) triangles, \d+ calls', o)]
             check(f'Space Karting HD, track {tr}: {n[-1] if n else 0} triangles a picture, no more than the board can draw', e.get('code') == 0 and n and 10000 < max(n) < 72000 and 'shader:' not in o, o)
 
+    if part('gpu'):                                              # Dustline HD: its three stages, one of them to the end of the race
+        for st in 0, 1, 2:
+            o, e = run(A + '/dustline_hd.papp', 'auto', 'stage', st, *(('laps', 1, 'skip', 92) if st == 2 else ('skip', 12)), 'secs', 3, 'nosound', timeout=60); n = [int(x) for x in re.findall(r'(\d+) triangles, \d+ calls', o)]
+            check(f'Dustline HD, stage {st}: {n[-1] if n else 0} triangles a picture, no more than the board can draw', e.get('code') == 0 and n and 8000 < max(n) < 60000 and 'shader:' not in o, o)
+            if st == 2: check('Dustline HD: the race is driven to its end', 'finished in' in o, o)
+
     if part('doom') and (a.remote or a.sd):
         # -- Doom from the P4 source, played with the pad: menu, new game, save, walk, load --
         files = lambda c: subprocess.run(shlex.split(a.remote) + [c.replace('SD', '/tmp/lx/sd')] if a.remote else ['sh', '-c', c.replace('SD', shlex.quote(a.sd))], stdout=subprocess.PIPE, text=True).stdout
