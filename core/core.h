@@ -89,6 +89,7 @@ int  app_start(int argc, char **argv);       /* 0, or -errno */
 bool app_running(void);
 void app_stop(int grace_ms);
 int  app_freeze(bool on);
+uint32_t app_menu(void);                     /* what opens its own menu, PAPP_BTN_*; 0 = it has none */
 void app_answer(int what, int index);        /* to what the app asked: ui_ask() */
 int  app_open(const char *path, const char *arg, const char *back);     /* run this once the app ends with PAPP_EXIT_OPEN_APP. back: then the app again, with this argument; or NULL */
 bool app_frozen(void);
@@ -151,6 +152,7 @@ int  input_pollfds(struct pollfd *p);        /* up to INPUT_MAX_FDS */
 void input_dispatch(const struct pollfd *p, int n);
 int  input_tick(void);
 void input_focus(bool on);
+void input_press(uint32_t buttons);          /* for the app only, by the first player, for a moment or until it asks something */
 void input_app_ended(void);
 void input_rumble(int player, uint16_t strong, uint16_t weak, uint32_t ms);
 int  input_inject(int argc, char **argv);

@@ -77,7 +77,7 @@ def host(name, e, work):
     out = []
     for s in [os.path.join(SDK, "runtime", f) for f in ("sdk_module.c", "libc_extra.c")] + ([os.path.join(SDK, "runtime", "gl_calls.c")] if e.get("gl") else []) + [os.path.join(HERE, "host.c")]:
         o = os.path.join(work, os.path.basename(s)[:-2] + ".o")
-        run(papp_build.compiler() + papp_build.CFLAGS + ["-I" + work, f"-ffile-prefix-map={ROOT}/=", *(["-DEMU_PROFILE"] if os.environ.get("EMU_DEBUG") else []), f'-DPAPP_APP_VERSION="{open(ver).read().strip()}"', f"-DPAPP_CLOCK={papp_build.CLOCKS.index(e.get('clock', 'auto'))}", "-Wno-misleading-indentation", "-Wno-deprecated-non-prototype"] + (["-include", os.path.join(work, "gl_weak.h")] if s.endswith("gl_calls.c") else []) + ["-c", s, "-o", o])
+        run(papp_build.compiler() + papp_build.CFLAGS + ["-I" + work, f"-ffile-prefix-map={ROOT}/=", *(["-DEMU_PROFILE"] if os.environ.get("EMU_DEBUG") else []), f'-DPAPP_APP_VERSION="{open(ver).read().strip()}"', f"-DPAPP_CLOCK={papp_build.CLOCKS.index(e.get('clock', 'auto'))}", f"-DPAPP_MENU={papp_build.MENU}u", "-Wno-misleading-indentation", "-Wno-deprecated-non-prototype"] + (["-include", os.path.join(work, "gl_weak.h")] if s.endswith("gl_calls.c") else []) + ["-c", s, "-o", o])
         out.append(o)
     return out
 
@@ -166,6 +166,6 @@ if __name__ == "__main__":
         os.makedirs(w, exist_ok=True)
         with open(os.path.join(w, "emu_cfg.h"), "w") as h:
             h.write(config("test" + gl, dict(gl=int(bool(gl)), keep=int(bool(gl)), name="Test Emulator", ext=".tst", roots=["none", "test"], stick=1, xy_menu=1, opts=dict(test_speed="fast", test_colour="pink"))))
-        sys.exit(subprocess.run([sys.executable, os.path.join(SDK, "tools", "papp_build.py"), "--name", "test" + gl, "--src", os.path.join(HERE, "host.c"), sys.argv[2], "--inc", w, HERE]).returncode)
+        sys.exit(subprocess.run([sys.executable, os.path.join(SDK, "tools", "papp_build.py"), "--name", "test" + gl, "--src", os.path.join(HERE, "host.c"), sys.argv[2], "--menu", hex(papp_build.MENU), "--inc", w, HERE]).returncode)
     for n in sys.argv[1:] or EMUS:
         build(n)

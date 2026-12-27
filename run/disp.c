@@ -136,7 +136,12 @@ static int present(papp_surface_t *s, uint32_t flags)
 	return r;
 }
 static int present_ext(papp_surface_t *s, const void *px, uint32_t flags) { (void)flags; return show(s, px); }
-static int touch_read(papp_surface_t *s, papp_touch_point_t *p, int max) { (void)s; (void)p; (void)max; return 0; }
+static int touch_read(papp_surface_t *s, papp_touch_point_t *p, int max)      /* there is no touch screen; see PAPP_BTN_MENU */
+{
+	papp_gamepad_t g; (void)s;
+	if (!p || max < 1 || !g_if_inpt.gamepad(0, &g) || !(g.buttons & PAPP_BTN_MENU)) return 0;
+	*p = (papp_touch_point_t){ .x = 0, .y = g_cfg.h / 2 }; return 1;
+}
 
 /* -- the P4 does these with its picture engine, here the CPU does -- */
 typedef struct { int r, g, b, a; } px_t;

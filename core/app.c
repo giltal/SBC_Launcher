@@ -26,7 +26,7 @@ static unsigned long s_frames0;
 static app_result_t s_res;
 static char s_line[512]; static size_t s_len;
 static char *s_path;                             /* for RELAUNCH */
-static unsigned s_launches;
+static unsigned s_launches; static uint32_t s_menu;
 static char *s_next, *s_next_arg, *s_back, *s_back_arg; static bool s_back_new;     /* UI open_app: what to run next, and what to come back to */
 
 static int wr(const char *dir, const char *file, const char *text)
@@ -146,7 +146,7 @@ int app_start(int argc, char **argv)
 	s_sock = sv[0]; s_log = lp[0];
 	fcntl(s_sock, F_SETFL, O_NONBLOCK); fcntl(s_log, F_SETFL, O_NONBLOCK);
 	s_reaped = s_frozen = false; s_deadline = 0; s_len = 0; s_status = 0;
-	s_start = now_us(); s_frames0 = g_frames;
+	s_start = now_us(); s_frames0 = g_frames; s_menu = 0;
 	s_res = (app_result_t){ .running = true };
 	if (argv[0] != s_path) { free(s_path); s_path = strdup(argv[0]); }
 	input_focus(true);                           /* what is still pressed from the menu is not for it */
@@ -159,6 +159,7 @@ fail:	err = errno;
 	return -err;
 }
 
+uint32_t app_menu(void) { return s_pid ? s_menu : 0; }
 bool app_running(void) { return s_pid != 0; }
 bool app_frozen(void) { return s_pid && s_frozen; }
 bool app_stopping(void) { return s_pid && (s_deadline || s_reaped); }
@@ -216,6 +217,7 @@ static void message(lx_msg_t *m, int *fd)
 	case LX_HELLO:
 		if (m->hello.version != LX_PROTO_VERSION) refuse("lx-run and lx-core are not from one build");
 		clock_app(m->hello.clock); if (s_frozen) clock_on(false);
+		s_menu = m->hello.menu;
 		break;
 	case LX_FAIL:
 		m->fail.text[sizeof m->fail.text - 1] = 0;

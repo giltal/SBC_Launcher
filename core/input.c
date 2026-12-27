@@ -10,7 +10,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 
-enum { MAX_DEVS = INPUT_MAX_FDS - 1, KEYBOARD = 1, MOUSE = 2, PAD = 4, MOTION = 8, HOLD_US = 1000000, SETTLE_US = 300000 };
+enum { MAX_DEVS = INPUT_MAX_FDS - 1, KEYBOARD = 1, MOUSE = 2, PAD = 4, MOTION = 8, HOLD_US = 1000000, SETTLE_US = 300000, PRESS_US = 200000 };
 typedef struct {
 	int fd, num, kinds, player, effect; bool used, side, lost, own;     /* side: half of a pad or a TV remote, counts once used; own: the user has mapped it */
 	uint16_t vid, pid; char name[80], phys[64], uniq[64];
@@ -29,6 +29,8 @@ static uint8_t s_count[256]; static bool s_focus, s_real;                       
  static int64_t s_usb_check;
 static const input_ui_t *s_ui; static const char *s_maps[2];
 static uint32_t s_dirty; static dev_t_ s_remote;                                 /* s_remote: a pad that only DevLink presses */
+
+static uint32_t s_press; static int64_t s_press_end;                             /* input_press() */
 
 /* -- publishing -- */
 static void event(int type, int device, int code, int text)
@@ -50,7 +52,7 @@ static bool player_refresh(int i)                                       /* true:
 {
 	player_t *p = &s_pl[i]; lx_player_t *o = &s_st.p[i]; papp_gamepad_t g = p->d ? p->g : p->inj; papp_joystick_t j = p->j;
 	uint32_t b = (p->d ? pad_mapped(p->d->pad, p->g.buttons) : 0) | (p->inj_on ? p->inj.buttons : 0);
-	bool fire = b & PAPP_BTN_HOME && !(p->raw & PAPP_BTN_HOME), on = p->d || p->inj_on;
+	bool fire = b & PAPP_BTN_HOME && !(p->raw & PAPP_BTN_HOME), on = p->d || p->inj_on || (!i && s_press);
 	const uint32_t chord = PAPP_BTN_SELECT | PAPP_BTN_START;
 	p->raw = b;
 	if ((b & chord) != chord) { p->chord = 0; p->fired = false; }
@@ -58,7 +60,7 @@ static bool player_refresh(int i)                                       /* true:
 	else if (!p->fired && now_us() - p->chord >= HOLD_US) p->fired = fire = true;
 
 	p->mask &= b;                                                   /* held since before the app had the pad: not for it */
-	uint32_t show = s_focus ? b & ~p->mask : 0, diff = show ^ p->shown;
+	uint32_t show = s_focus ? (b & ~p->mask) | (i ? 0 : s_press) : 0, diff = show ^ p->shown;
 	for (int k = 0; k < 32; k++) if (diff >> k & 1) event(show >> k & 1 ? PAPP_EV_BUTTON_DOWN : PAPP_EV_BUTTON_UP, i, k, 0);
 	p->shown = show;
 	if (!p->d) {                                                    /* injected only */
@@ -428,17 +430,19 @@ int input_tick(void)
 		int64_t left = s_pl[i].chord + HOLD_US - now;
 		if (left <= 0) refresh(i); else if (next < 0 || left < next) next = left;
 	}
+	if (s_press) { int64_t left = s_press_end - now; if (left <= 0) { s_press = 0; refresh(0); } else if (next < 0 || left < next) next = left; }
 	publish();
 	return next < 0 ? -1 : next / 1000 + 1;
 }
 void input_focus(bool on)                                               /* off: the app sees everything let go */
 {
 	if (on == s_focus) return;
-	s_focus = on;
+	s_focus = on; s_press = 0;
 	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) { if (on) s_pl[i].mask = s_pl[i].raw; refresh(i); }
 	if (!on) for (int u = 0; u < 256; u++) key_show(u, false);
 	mouse_buttons(); publish();
 }
+void input_press(uint32_t b) { if (!s_focus || !b) return; s_press = b; s_press_end = now_us() + PRESS_US; refresh(0); publish(); }
 void input_app_ended(void) { for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (s_pl[i].d && s_pl[i].d->effect >= 0) input_rumble(i, 0, 0, 0); input_focus(false); }
 bool input_keyboard(void) { return s_st.keyboard; }
 int input_pads(void) { int n = 0; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) n += s_pl[i].d || s_pl[i].inj_on; return n; }

@@ -41,7 +41,7 @@ enum { EDGE = 48, MAX_NAME = 24, REPEAT_FIRST = 350, REPEAT = 130 };
 
 /* what a button does; carried as its user data */
 enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_BT, A_BT_JOIN, A_BT_FORGET, A_STORE, A_ST_GET, A_ST_STOP, A_ST_START, A_ST_AGAIN, A_OFF, A_OFF_YES, A_RESTART_YES, A_SYS, A_SYS_GET, A_SYS_STOP,
-	A_CARD, A_RESUME, A_SHOT, A_QUIT, A_PK_OK, A_PK_RUN, A_PK_FAV, A_PK_FIND, A_PK_BACK, A_TO_FOLDER = 1000, A_SET_ZONE = 2000, A_TAB = 3000, A_ST_TAB = 3500, A_ANSWER = 4000 };
+	A_CARD, A_GAME_MENU, A_RESUME, A_SHOT, A_QUIT, A_PK_OK, A_PK_RUN, A_PK_FAV, A_PK_FIND, A_PK_BACK, A_TO_FOLDER = 1000, A_SET_ZONE = 2000, A_TAB = 3000, A_ST_TAB = 3500, A_ANSWER = 4000 };
 /* what a press means */
 enum { K_UP = 1, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_MENU, K_RUN, K_FAV, K_SEARCH, K_TABP, K_TABN, K_PGUP, K_PGDN, K_CANCEL };
 
@@ -52,6 +52,7 @@ static lv_obj_t *s_grid, *s_title, *s_new, *s_clock, *s_date, *s_free, *s_napps,
 static lv_obj_t *s_modal, *s_focus, *s_modal_back;                                /* s_focus: has the ring */
 static lv_obj_t *s_vol, *s_vol_val, *s_dev, *s_auto_btn, *s_auto_scr, *s_auto_text, *s_auto_bar, *s_zone, *s_pads, *s_info;
 static lv_obj_t *s_find_text, *s_find_grid, *s_find_note, *s_find_kb, *s_name_text, *s_name_title, *s_name_kb;
+static lv_obj_t *s_menu_part[6];                     /* of the HOME menu: Resume, Game menu, and what is below it */
 static lv_obj_t *s_menu_box, *s_menu_title, *s_menu_vol, *s_menu_vol_val, *s_menu_note;
 static bool s_menu_on, s_by_pad, s_kb_wanted,        /* the last press came from a pad; show the keyboard on the screen also when there is a real one */
 	 s_hold_click,
@@ -1123,6 +1124,13 @@ void ui_ask_done(bool loading)
 
 /* -- the HOME menu, on its own plane over the frozen app -- */
 static void menu_note(const char *t) { put(s_menu_note, t); }
+static void menu_layout(void)                          /* an app with a menu of its own has one button more; not while it is asking something already */
+{
+	bool game = app_menu() && !s_asking && !s_hold; int y = 82;
+	hide(s_menu_part[1], !game);
+	for (int i = 0; i < 6; i++) if (i != 1 || game) { lv_obj_set_y(s_menu_part[i], y); y += i < 4 ? 70 : 80; }
+	lv_obj_set_size(s_menu_box, 560, game ? 490 : 420); lv_obj_set_y(s_menu_box, game ? 115 : 150);
+}
 static void menu_open(void)
 {
 	char t[60]; const char *n = strrchr(s_now, '/') ? strrchr(s_now, '/') + 1 : s_now;
@@ -1132,7 +1140,7 @@ static void menu_open(void)
 	s_menu_on = true; focus(NULL); if (s_ask_modal) lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
 	lv_screen_load(s_menu_scr);
 	snprintf(t, sizeof t, "%.45s is paused", n); put(s_menu_title, t); menu_note(""); volume_told();
-	focus(first_goal(s_menu_scr)); lv_obj_invalidate(s_menu_scr);
+	menu_layout(); focus(first_goal(s_menu_scr)); lv_obj_invalidate(s_menu_scr);
 }
 static void menu_close(bool resume)
 {
@@ -1219,6 +1227,7 @@ static void act(int a)
 	case A_SYS_GET: sysup_run(true); sys_page(); break;
 	case A_SYS_STOP: sysup_stop(); sys_page(); break;
 	case A_RESUME: menu_close(true); break;
+	case A_GAME_MENU: menu_close(true); input_press(app_menu()); break;
 	case A_SHOT: screenshot(); break;
 	case A_QUIT: ask_reset(); menu_close(false); app_stop(2000); break;
 	default:
@@ -1574,11 +1583,11 @@ static void build_menu(void)
 	lv_obj_set_style_bg_color(s_menu_scr, C(0), 0); lv_obj_set_style_bg_opa(s_menu_scr, LV_OPA_50, 0);
 	lv_obj_t *b = s_menu_box = box(s_menu_scr, (UI_W - 560) / 2, 150, 560, 420); fill(b, C_PANEL, 20, 2);
 	s_menu_title = label(b, F(28), C_TEXT, ""); lv_obj_set_pos(s_menu_title, 30, 26); lv_obj_set_width(s_menu_title, 500); lv_label_set_long_mode(s_menu_title, LV_LABEL_LONG_DOT);
-	button(b, 30, 82, 500, 58, C_BLUE, LV_SYMBOL_PLAY "  Resume", A_RESUME);
-	lv_obj_t *r = box(b, 30, 152, 500, 58); fill(r, C_FIELD, 12, 0); lv_obj_align(label(r, F(24), C_ACCENT, LV_SYMBOL_VOLUME_MAX), LV_ALIGN_LEFT_MID, 20, 0);
+	s_menu_part[0] = button(b, 30, 82, 500, 58, C_BLUE, LV_SYMBOL_PLAY "  Resume", A_RESUME); s_menu_part[1] = button(b, 30, 152, 500, 58, C_FIELD, LV_SYMBOL_LIST "  Game menu", A_GAME_MENU);
+	lv_obj_t *r = s_menu_part[2] = box(b, 30, 152, 500, 58); fill(r, C_FIELD, 12, 0); lv_obj_align(label(r, F(24), C_ACCENT, LV_SYMBOL_VOLUME_MAX), LV_ALIGN_LEFT_MID, 20, 0);
 	s_menu_vol = slider(r, 80, 22, 310); lv_obj_add_event_cb(s_menu_vol, on_volume, LV_EVENT_VALUE_CHANGED, NULL); s_menu_vol_val = label(r, F(20), C_TEXT, ""); lv_obj_align(s_menu_vol_val, LV_ALIGN_RIGHT_MID, -18, 0);
-	button(b, 30, 222, 500, 58, C_FIELD, LV_SYMBOL_IMAGE "  Screenshot", A_SHOT); button(b, 30, 292, 500, 58, C_RED, LV_SYMBOL_HOME "  Quit to home", A_QUIT);
-	s_menu_note = label(b, F(16), C_DIM, ""); lv_obj_set_pos(s_menu_note, 30, 372); lv_obj_set_width(s_menu_note, 500); lv_label_set_long_mode(s_menu_note, LV_LABEL_LONG_WRAP);
+	s_menu_part[3] = button(b, 30, 222, 500, 58, C_FIELD, LV_SYMBOL_IMAGE "  Screenshot", A_SHOT); s_menu_part[4] = button(b, 30, 292, 500, 58, C_RED, LV_SYMBOL_HOME "  Quit to home", A_QUIT);
+	s_menu_part[5] = s_menu_note = label(b, F(16), C_DIM, ""); lv_obj_set_pos(s_menu_note, 30, 372); lv_obj_set_width(s_menu_note, 500); lv_label_set_long_mode(s_menu_note, LV_LABEL_LONG_WRAP);
 }
 
 static void build_ask(void)

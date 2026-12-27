@@ -85,6 +85,7 @@
 | 2026-12-27 | `lx-update` in place of RAUC | One key for the owner, the Store's; no D-Bus; the board's U-Boot needs a script of ours in any case. `docs/UPDATE.md` |
 | 2026-12-27 | The kernel of an update has a small FAT partition of its own; partition 1 is written once, for the boot script | A power cut while a kernel is written must not reach the boot script |
 | 2026-12-27 | An app asks for the processor's clock in its record, `papp_module_t.clock`, in place of `reserved[0]`; only the least is raised, by lx-core, and not the GPU's | Most apps need nothing; apps get no rights over clocks; heat still slows it down; raising the GPU's clock while it is off can freeze the chip |
+| 2026-12-27 | "Game menu" in the HOME menu presses a button the app names in its record, `papp_module_t.menu` | Works with the P4's emulators, source unchanged; SNES, Genesis and Neo Geo open theirs only by touch, so they had none here; X and Y stay with the game |
 
 ## Proposed changes to interfaces shared with the P4
 

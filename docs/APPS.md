@@ -32,6 +32,10 @@ What differs from the P4:
 The processor goes as fast as an app needs by itself. An app that still stutters may ask for more with `papp_build.py --clock steady` (never slow) or `--clock full`
 (always at its fastest), or `clock=` in its own `build.py`. Settings -> Speed display shows the clocks and the pictures a second over the app; use it to see whether that helps.
 
+An app with a menu of its own can have it in the HOME menu, as "Game menu": `papp_build.py --menu <button>` (or `menu=`) names the button that opens it, as a number of
+`PAPP_BTN_*`. The launcher presses it for the first player for 0.2 s. `PAPP_BTN_MENU` (0x80000000) is on no pad, so it takes no button from the game. Not shown while the app is
+asking something, a file for example. The P4's emulators get it by themselves (`MENUS` in `papp_build.py`).
+
 `papp/gpu.h` shows the whole frame loop; `tests/apps/gpu_test.c` uses every function. No flags or libraries: `papp_build.py` sees that an
 app calls OpenGL. For functions of extensions, look in `glGetString(GL_EXTENSIONS)` first, then ask `papp_gpu()->get_proc()`: it may also answer
 for functions that do not work here.

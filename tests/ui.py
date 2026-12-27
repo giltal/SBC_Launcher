@@ -72,7 +72,7 @@ try:
 
     # a game, and the HOME menu over it
     go('Gfx demo'); n = ring(); pad('A'); check('A starts the app', wait(lambda: running() and 'frames 0 ' not in ctl('status')), ctl('status')); time.sleep(0.6)
-    t = time.time(); pad('HOME'); w = where(); check('HOME opens the menu', w == 'menu' and 'is paused' in screen() and ring() == 'Resume', w); time.sleep(0.1)
+    t = time.time(); pad('HOME'); w = where(); check('HOME opens the menu', w == 'menu' and 'is paused' in screen() and ring() == 'Resume' and 'Game menu' not in screen(), w); time.sleep(0.1)
     p1 = shot('menu'); f1 = re.search(r'frames (\d+)', ctl('status')).group(1); time.sleep(0.3); p2 = shot('menu2'); f2 = re.search(r'frames (\d+)', ctl('status')).group(1)
     check('the app stands still behind it', f1 == f2, (f1, f2))
     pad('DOWN', 'LEFT', 'LEFT'); check('volume in the menu', '80%' in screen())

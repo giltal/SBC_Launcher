@@ -37,6 +37,9 @@ CFLAGS = ["-O2", "-g", "-fPIC", "-fvisibility=hidden", "-ffunction-sections", "-
 DROP = re.compile(r"-march=.*|-mabi=.*|-mcmodel=.*|-mtune=.*|-msave-restore|-lstdc\+\+|-lsupc\+\+|-lgcc|-fno-tree-.*|-g0|-Wl,--allow-multiple-definition|-lGL|-lGLESv2|-lEGL")
 CXX = (".cpp", ".cc", ".cxx", ".C")
 SCRIPTED = False     # running an app's own build.py
+MENU, X = 1 << 31, 1 << 2                # PAPP_BTN_MENU, PAPP_BTN_X
+# P4 apps with a menu of their own and what opens it. MENU also is a touch at the left edge, which the P4's odroid layer knows
+MENUS = {"nes": MENU, "gw": X, "ngp": X, "ws": X, "doom": X}
 CLOCKS = ("auto", "steady", "full")      # PAPP_CLOCK_*
 ICON_SIZE = 88       # what the home screen shows; other sizes are scaled to it
 
@@ -108,10 +111,11 @@ def calls_gl(obj):
 
 
 def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, extra_cflags=(), fast_link_base=0, libc_glue=True,
-          app_cflags=(), per_file_cflags=None, extra_ldflags=(), icon_dir=None, jobs=None, extra_libs=(), version_dir=None, module=False, clock="auto"):
+          app_cflags=(), per_file_cflags=None, extra_ldflags=(), icon_dir=None, jobs=None, extra_libs=(), version_dir=None, module=False, clock="auto", menu=None):
     """The P4's build(). libc, libc_glue and the link bases have no meaning here: every app has the whole C library.
     extra_cflags: every file; app_cflags: the app's sources only; per_file_cflags: {source: [flags]}, last.
-    clock: how fast the processor is at least while the app runs, one of CLOCKS (docs/APPS.md); not on the P4."""
+    clock: how fast the processor is at least while the app runs, one of CLOCKS (docs/APPS.md); not on the P4.
+    menu: the button that opens the app's own menu, PAPP_BTN_*, for "Game menu" in the HOME menu; None: as MENUS says."""
     if module:
         sys.exit(f"papp_build: {name}: codec modules do not exist on this launcher")
     theirs = out_dir if SCRIPTED else None
@@ -122,6 +126,8 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
     if theirs and os.path.abspath(theirs) != os.path.abspath(out_dir):
         borrow(theirs, out_dir)
     runtime = [os.path.join(SDK, "runtime", f) for f in ("sdk_module.c", "libc_extra.c")]
+    if menu is None:
+        menu = MENU if any(os.path.basename(s) == "odroid_papp.c" for s in sources) else MENUS.get(name, 0)
     sources, quirks = v1_game(name, sources)
     version = app_version(sources, version_dir)
     sources, e3d_flags = e3d_game(sources)
@@ -138,7 +144,7 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
     def job(i, src):
         obj = os.path.join(obj_dir, f"{i:04d}_" + os.path.splitext(os.path.basename(src))[0] + ".o")
         flags = CFLAGS + maps + ["-I" + d for d in includes] + clean(extra_cflags)
-        flags.append(f"-DPAPP_CLOCK={CLOCKS.index(clock)}")
+        flags += [f"-DPAPP_CLOCK={CLOCKS.index(clock)}", f"-DPAPP_MENU={menu}u"]
         if src not in runtime:
             flags += clean(app_cflags) + own + quirks.get(os.path.basename(src), []) + e3d_flags.get(src, []) + clean(per_file_cflags.get(src, []))
         # the last -Dmain wins, without a warning about the others
@@ -234,8 +240,9 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--target", default="sbc", choices=["sbc"])
     ap.add_argument("--clock", default="auto", choices=CLOCKS, help="the processor while the app runs; see docs/APPS.md")
+    ap.add_argument("--menu", type=lambda t: int(t, 0), help="the button that opens the app's own menu, PAPP_BTN_*; see docs/APPS.md")
     a = ap.parse_args()
-    build(a.name, a.src, a.inc, a.libc, a.out, clock=a.clock)
+    build(a.name, a.src, a.inc, a.libc, a.out, clock=a.clock, menu=a.menu)
 
 
 if __name__ == "__main__":

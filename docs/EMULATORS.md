@@ -38,7 +38,7 @@ Speeds on the ROCK 2F: `docs/FACTS_ROCK2F.md`. Nintendo 64, Dreamcast and PSP dr
 ## Buttons
 
 A pad's buttons are where the console had them; on the Game Boy Advance A is A and B is B. The game menu (save, load, restart, volume, exit) opens
-with X on Atari 2600, Game Boy Advance and SuperGrafx, whose games have no X, and with SELECT and START together on the others. HOME always works.
+with HOME, Game menu on all of them, also those built from the P4's source. Short cuts: X on Atari 2600, Game Boy Advance and SuperGrafx, whose games have no X, and with SELECT and START together on the others. HOME always works.
 
 ## Adding one
 

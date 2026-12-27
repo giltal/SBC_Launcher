@@ -15,6 +15,11 @@ enum {                                     /* papp_module_t.clock: the processor
     PAPP_CLOCK_FULL   = 2,                 /* always at its fastest: warm, only if it helps           */
 };
 
+/* papp_module_t.menu: what "Game menu" in the HOME menu presses for the first player, for a moment. 0: the app has no
+ * menu of its own. PAPP_BTN_MENU is on no pad; an app that names it also sees a touch at the left edge of the screen,
+ * which is how the P4's emulators know it. */
+#define PAPP_BTN_MENU      (1u << 31)
+
 typedef struct {
     uint32_t               magic;          /* PAPP_MODULE_MAGIC                    */
     uint16_t               fmt_version;    /* PAPP_MODULE_FMT                      */
@@ -23,7 +28,8 @@ typedef struct {
     const papp_manifest_t *manifest;       /* same record as on the P4             */
     int                  (*main)(int argc, char **argv);
     uintptr_t              clock;          /* PAPP_CLOCK_*; an older launcher ignores it */
-    const void            *reserved[3];
+    uintptr_t              menu;           /* PAPP_BTN_*, or 0                     */
+    const void            *reserved[2];
 } papp_module_t;
 
 /* Exported by lx-run. The SDK calls it from its first constructor, so every

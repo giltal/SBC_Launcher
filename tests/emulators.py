@@ -14,10 +14,12 @@ def hold(b): ctl('input', 'pad', 1, hex(1 << BTN[b])); time.sleep(0.12); ctl('in
 def play(n, game):
     p = subprocess.Popen([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', f'/sd/apps/{n}/{n}.papp'], stdout=open(f'{tmp}/{n}.out', 'w'), stderr=subprocess.STDOUT)
     log = lambda: open(f'{tmp}/{n}.out').read()
-    check(f'{n}: the picker shows the game', wait(lambda: where() == 'pick' and game in screen()), log()); key(0x4C); typed(game.lower()); wait(lambda: game in (ring() or '')); pad('START')
+    check(f'{n}: the picker shows the game', wait(lambda: where() == 'pick' and game in screen()), log()); pad('HOME'); check(f'{n}: no Game menu over the picker', where() == 'menu' and 'Game menu' not in screen()); pad('A'); wait(lambda: where() == 'pick'); key(0x4C); typed(game.lower()); wait(lambda: game in (ring() or '')); pad('START')
     ok = wait(lambda: 'frames' in ctl('status') and frames() > 60, 8); s = shot(n); mid = {s[2](x, y) for x in range(500, 1400, 45) for y in range(200, 900, 35)}
     check(f'{n}: it plays', ok and len(mid) > 1, (frames() if ok else ctl('status'), mid, log()))
     f = frames(); time.sleep(1); f = frames() - f; check(f'{n}: at the speed of the console', 55 <= f <= 62, f)
+    pad('HOME'); check(f'{n}: HOME has the menu of the game', where() == 'menu' and 'Game menu' in screen()); n == 'test' and shot('home-menu'); go('Game menu', 'DOWN'); pad('A'); check(f'{n}: and opens it', wait(lambda: where() == 'box' and 'Save game' in screen()), log())
+    pad('A'); f = frames(); check(f'{n}: the game goes on', wait(lambda: where() != 'box' and frames() > f + 20)); time.sleep(0.4); check(f'{n}: and it does not open twice', where() != 'box')
     hold('X'); check(f'{n}: X opens the menu of the emulator', wait(lambda: where() == 'box' and 'Game menu' in screen()), log()); shot(n + '-menu'); go('Volume', 'DOWN'); pad('A'); check(f'{n}: with the volume', wait(lambda: where() == 'volume')); pad('LEFT', 'B')
     wait(lambda: where() == 'box'); go('Save game', 'DOWN'); pad('A'); wait(lambda: where() != 'box'); time.sleep(1)
     if where() != 'pick': hold('X'); wait(lambda: where() == 'box'); go('Exit game', 'DOWN'); pad('A')                      # with NES, saving leaves the game

@@ -119,7 +119,7 @@ int main(int argc, char **argv)
 	if (!h) fail(LX_START_CANNOT_LOAD, "%.180s", dlerror());
 	if (!s_mod || dlsym(h, "papp_module") != s_mod || !s_mod->main || !s_mod->manifest || s_mod->manifest->magic != PAPP_MANIFEST_MAGIC)
 		fail(LX_START_NOT_MODULE, "%.150s is not an app", argv[1]);
-	lx_msg_t m = { .type = LX_HELLO, .hello = { .version = LX_PROTO_VERSION, .flags = s_mod->manifest->flags, .clock = s_mod->clock } };
+	lx_msg_t m = { .type = LX_HELLO, .hello = { .version = LX_PROTO_VERSION, .flags = s_mod->manifest->flags, .clock = s_mod->clock, .menu = s_mod->menu } };
 	memcpy(m.hello.id, s_mod->manifest->id, 32); memcpy(m.hello.name, s_mod->manifest->name, 32); memcpy(m.hello.app_version, s_mod->manifest->version, 16);
 	core_send(&m, -1);
 	exit(s_mod->main(argc - 1, argv + 1));

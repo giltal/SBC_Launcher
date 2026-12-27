@@ -351,7 +351,8 @@ typedef struct {
     const papp_manifest_t *manifest;       /* same record as on the P4             */
     int                  (*main)(int argc, char **argv);
     uintptr_t              clock;          /* PAPP_CLOCK_AUTO, _STEADY or _FULL    */
-    const void            *reserved[3];
+    uintptr_t              menu;           /* what HOME, Game menu presses; 0 = none */
+    const void            *reserved[2];
 } papp_module_t;
 
 /* Exported by lx-run. The SDK calls it from its first constructor, so every

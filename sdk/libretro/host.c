@@ -241,6 +241,8 @@ static void pads_read(void)
 		uint32_t b = s_pad[p].buttons; const papp_gamepad_t *g = &s_pad[p];
 		if (!p) {
 			uint32_t hit = b & ~s_was; s_was = b;
+			if (hit & PAPP_BTN_MENU) s_want_menu = 1;           /* from the HOME menu */
+			b &= ~PAPP_BTN_MENU;
 			if (EMU_XY_MENU) { if (hit & PAPP_BTN_X) s_want_menu = 1; if (hit & PAPP_BTN_Y) s_want_menu = 2; b &= ~(PAPP_BTN_X | PAPP_BTN_Y); }
 			else if (b & PAPP_BTN_SELECT && b & PAPP_BTN_START) { if (hit) s_want_menu = 1; b &= ~(PAPP_BTN_SELECT | PAPP_BTN_START); }
 		}
@@ -370,7 +372,7 @@ static bool state(bool load)
 }
 
 /* -- the menu, as in the other emulators -- */
-static void released(void) { for (int i = 0; i < 100; i++) { pads_read(); if (!s_on[0] || !(s_pad[0].buttons & ~PAPP_BTN_HOME)) break; papp_delay_ms(10); } s_want_menu = 0; }
+static void released(void) { for (int i = 0; i < 100; i++) { pads_read(); if (!s_on[0] || !(s_pad[0].buttons & ~(PAPP_BTN_HOME | PAPP_BTN_MENU))) break; papp_delay_ms(10); } s_want_menu = 0; }
 static bool menu(void)                                 /* false: leave the game */
 {
 	enum { M_RESUME, M_SAVE, M_LOAD, M_RESTART, M_DELETE, M_VOLUME, M_EXIT }; const char *t[8], *note = NULL; int id[8], at = 0; char h[60]; bool stay = true, can = EMU_STATES && retro_serialize_size() > 0;
