@@ -597,3 +597,22 @@ a26 a78 a800 arcade dc fba gb gba gbc genesis gg n64 neogeo nes pce psp psx sgx 
 2026-12-27, the Store with these 15 games is public (list 1798378204). The board's own `lx-store`, started outside of the launcher with a folder in memory
 as its card, read the list and installed all 19 apps: each file is the signed one, each has its icon. Not looked at: the Store's screen with 19 apps.
 On an empty card the 11 e3d games come on the main page, not into Games: `lx-store` goes by the app's id (`game.`), as the P4 does, and theirs start with the author.
+
+## Space Karting HD: what a picture costs the GPU
+
+2026-12-27, system 1423, 640x480, the GPU at 800 MHz throughout (145 looks in 29 s). From `spacekarting_hd parts`, the scene drawn twice a picture so that the display does not hide it:
+
+| Change | ms a picture |
+|---|---|
+| As first written: 4 samples on the display, relief everywhere, 54,000 triangles | 24 |
+| 4 samples in a texture instead (`EXT_multisampled_render_to_texture`) | 22.6 |
+| Light worked out at the corners instead of at each point | 18.9 |
+| Relief only within 96 m, fewer far triangles | 16.8 |
+| Fog at the corners, 16-bit ground textures | about the same |
+| `glDiscardFramebufferEXT` on the depth buffer | 14.8 |
+
+- lima 26.2.8 writes the depth buffer to memory at the end of every picture in a framebuffer of the app's own (`lima_job.c`), unless it is discarded.
+- The processor's time does not add to the GPU's: 5 ms more of it changed nothing.
+- `LIMA_DEBUG=shaderdb` with `MESA_SHADER_CACHE_DISABLE=true`, set by the program before it opens the GPU, prints each shader's length.
+- Two races of 50 s with sound, the computer driving: REDROCK RUN 2970 pictures, 42 late; NEON RIFT 2950, 65 late, the worst two seconds at 53. In each, 23 of the late ones are in the first two seconds.
+- Title, menu, pause and "Game menu" of the HOME menu tried with pad presses. Not yet played by a person; the sound was not listened to.

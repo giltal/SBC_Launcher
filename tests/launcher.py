@@ -217,6 +217,11 @@ try:
             if a.remote:
                 o, e = run(A + '/e3d_test.papp', 'speed', 3, 6, timeout=60); f = re.search(r'([0-9.]+) fps', o); check(f"e3d: 7272 triangles, 1200x720: {f and f[1]} fps", f and float(f[1]) > 58, o)
 
+    if part('gpu'):                                              # Space Karting HD: both tracks, in the middle of a race
+        for tr in 0, 1:
+            o, e = run(A + '/spacekarting_hd.papp', 'auto', 'skip', 20, 'track', tr, 'secs', 3, 'nosound', timeout=60); n = [int(x) for x in re.findall(r'(\d+) triangles, \d+ calls', o)]
+            check(f'Space Karting HD, track {tr}: {n[-1] if n else 0} triangles a picture, no more than the board can draw', e.get('code') == 0 and n and 10000 < max(n) < 72000 and 'shader:' not in o, o)
+
     if part('doom') and (a.remote or a.sd):
         # -- Doom from the P4 source, played with the pad: menu, new game, save, walk, load --
         files = lambda c: subprocess.run(shlex.split(a.remote) + [c.replace('SD', '/tmp/lx/sd')] if a.remote else ['sh', '-c', c.replace('SD', shlex.quote(a.sd))], stdout=subprocess.PIPE, text=True).stdout
