@@ -637,3 +637,6 @@ unless asked (`BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_HID`). `bluetoothd` had neither 
 With both, the new `bluetoothd` run from the board's memory: it starts, powers the adapter, 9 devices heard in 10 s (none a controller). A pad made through `/dev/uhid` on the
 Bluetooth bus, as BlueZ makes one, reached lx-core as a pad. Not tried: a real one. `hid-microsoft` and `hid-apple` are built into the kernel now, since nothing here loads a module when a device connects.
 `check-image.sh` looks for all this.
+
+The same evening system 2026.12.27-2030 was installed with `lx-update install --unsigned` into a: made the good one within 29 s of the start, first picture of lx-core at 5.62 s on the kernel clock.
+The owner had paired an 8BitDo Ultimate 2C Wireless (2dc8:301b, low energy). After the restart it connected by itself: input device at 9.3 s, player 1 in lx-core, driver `hid-generic`.
