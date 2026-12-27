@@ -494,4 +494,12 @@ The gap between holds remains of an earlier system on this card; no partition co
 - `/sd`: the same 417 files, sizes and times before and after. Partitions 1 to 4 kept place, size and id.
 - First picture 5.6 s on the kernel clock (5.5 s before).
 - With the new system, from its own launcher: Mario Kart 64 99 to 100 % (87 % for 5 s while something was drawn for the first time), Cosmic Smash and Space Invaders Extreme 100 %.
-- Not tried on the board: a failed update, a power cut, a signed update from GitHub.
+- Not tried on the board: a failed update, a power cut.
+
+## First update over the internet
+
+2026-12-27, version 2026.12.27-0933 to 2026.12.27-1000, signed with the Store key, from the release `system-rock2f` on GitHub, installed by the owner on the TV (Settings, System update):
+
+- System a (partition 2) started at the first try and was accepted by itself within 26 s of the kernel's start. So both places on the card have now been written and started.
+- `/sd`: the same 417 files, sizes and times. First picture 5.6 s on the kernel clock. No read or write errors in the kernel log.
+- `lx-update check` afterwards: nothing newer.

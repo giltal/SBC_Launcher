@@ -132,7 +132,7 @@ Someone else can use it.
 - [ ] `release` image with two system slots, for SD and eMMC
 - [ ] Boot tuning: kernel config, Falcon mode experiment
 - [x] System update with rollback: `lx-update` in place of RAUC, brought forward on the owner's word (built 2026-12-27, `docs/UPDATE.md`; passed with a
-      real U-Boot in the emulator; first update on the board the same day)
+      real U-Boot in the emulator; first update on the board the same day, then one from GitHub, signed)
 
 ### Gate
 
