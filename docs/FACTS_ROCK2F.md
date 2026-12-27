@@ -484,4 +484,14 @@ in memory and was filling with the tests' screenshots of 6 MB each; the tests no
 all run at 60 pictures/s; 28 show their game. Castlevania III (mapper 5) and Recca (mapper 4) run without a picture, also after 15 s: a limit of the P4's NES emulator.
 
 `lx-update status` on the board, read only: finds the card and system a. Partition 3 ends at sector 1802240, partition 4 starts at 4194304, sectors 0x7000 to 0x700f are zero.
-The gap between holds remains of an earlier system on this card; no partition covers them. The update itself has not been installed on the board yet.
+The gap between holds remains of an earlier system on this card; no partition covers them.
+
+## First system update on the board
+
+2026-12-27, from the image of commit d99a7c6 to version 2026.12.27-0933, unsigned files sent over SSH, card not taken out:
+
+- System b started at the first try, with the board's own U-Boot 2017.09; SSH answered 18 s after the restart was ordered. It was accepted by itself, and is still the one that starts after a second restart.
+- `/sd`: the same 417 files, sizes and times before and after. Partitions 1 to 4 kept place, size and id.
+- First picture 5.6 s on the kernel clock (5.5 s before).
+- With the new system, from its own launcher: Mario Kart 64 99 to 100 % (87 % for 5 s while something was drawn for the first time), Cosmic Smash and Space Invaders Extreme 100 %.
+- Not tried on the board: a failed update, a power cut, a signed update from GitHub.

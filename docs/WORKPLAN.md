@@ -3,7 +3,7 @@
 Generated from the architecture document. A phase is done when its gate passes, not when its code
 exists. Performance figures are targets: if one is missed, record the number and decide before moving on.
 
-**Current phase: 4. Started: 2026-12-26**, on the owner's word. Phases 2 and 3 and the Store of Phase 5 are built and wait for the new image to be flashed. Phase 1: open gate items
+**Current phase: 4. Started: 2026-12-26**, on the owner's word. Phases 2 and 3 and the Store of Phase 5 are built and are on the board since the system update of 2026-12-27. Phase 1: open gate items
 below (4 s start, CI, the Orange Pi 4 Pro). Phase 0: S0 to S5 passed; two of its gate items stay open
 (idle memory on a 1 GB board, boot times from a serial log) until the hardware is there.
 
@@ -132,7 +132,7 @@ Someone else can use it.
 - [ ] `release` image with two system slots, for SD and eMMC
 - [ ] Boot tuning: kernel config, Falcon mode experiment
 - [x] System update with rollback: `lx-update` in place of RAUC, brought forward on the owner's word (built 2026-12-27, `docs/UPDATE.md`; passed with a
-      real U-Boot in the emulator, not yet used on a board)
+      real U-Boot in the emulator; first update on the board the same day)
 
 ### Gate
 
