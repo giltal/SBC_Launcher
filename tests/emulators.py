@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The console emulators of the P4, each with a game of our own (tiny_roms.py): chosen in the picker, played, left, and back in the picker.
-  emulators.py --bin DIR --apps DIR (with nes/nes.papp and so on: papp_build.py makes them) [--part nes|gb|sms|test] [--keep DIR]      needs unshare"""
+  emulators.py --bin DIR --apps DIR (with nes/nes.papp and so on: papp_build.py makes them) [--part nes|gb|sms|test|testgl] [--keep DIR]      needs unshare"""
 from uikit import *
 import uikit
 subprocess.run([sys.executable, here + '/tiny_roms.py', sd + '/roms'], check=True)
 uikit.wrap = ['unshare', '-rm', 'sh', here + '/with-sd.sh', sd]; uikit.card = '/sd'
 os.environ['SDROOT'] = '/tmp/sdroot-emu' + (a.part or '')
 os.makedirs(sd + '/roms/test'); open(sd + '/roms/test/tiny.tst', 'w').write('2 0 160 120 133\n')
-for n in ('nes', 'gb', 'sms', 'test'):
-    if a.part in (None, n): os.makedirs(f'{sd}/apps/{n}'); shutil.copy(f'{a.apps}/{n}/{n}.papp', f'{sd}/apps/{n}')
+for n in ('nes', 'gb', 'sms', 'test', 'testgl'):
+    if a.part == n or (not a.part and n != 'testgl'): os.makedirs(f'{sd}/apps/{n}'); shutil.copy(f'{a.apps}/{n}/{n}.papp', f'{sd}/apps/{n}')
 def frames(): return int(re.search(r'frames (\d+)', ctl('status')).group(1))
 def hold(b): ctl('input', 'pad', 1, hex(1 << BTN[b])); time.sleep(0.12); ctl('input', 'pad', 1, '0'); time.sleep(0.05)      # a game looks once per picture
 def play(n, game):
@@ -42,10 +42,19 @@ def retro():
     shape('a quarter turn', '1 1 320 240 75', (555, 0, 1365, 1080)); shape('half a turn', '2 2 320 240 133', (240, 0, 1680, 1080)); shape('three quarters', '0 3 320 240 75', (555, 0, 1365, 1080)); shape('no shape given', '2 0 480 270 0', (0, 0, 1920, 1080))
     out = subprocess.run([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', '/sd/apps/test/test.papp', '/sd/roms/test/tiny.tst', 'speed', '6', 'test_speed=faster'], capture_output=True, text=True); out = out.stdout + out.stderr
     m = re.search(r'speed (\d+)', out); check('test: as fast as it can, with an option of the test', m and int(m[1]) > 150 and 'options faster red' in out, out)
+def gl():                                                # drawn by the GPU, but only every second picture that is reported: the one before has to stay
+    open(f'{sd}/roms/test/gl.tst', 'w').write('2 0 640 480 133\n'); at = f'{tmp}/gl.out'
+    p = subprocess.Popen([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', '/sd/apps/testgl/testgl.papp', '/sd/roms/test/gl.tst', 'play', '6', 'look=1'], stdout=open(at, 'w'), stderr=subprocess.STDOUT)
+    ok = wait(lambda: 'frames' in ctl('status') and frames() > 20, 8); s = shot('retro-gl'); p.wait(); log = open(at).read()
+    see = [s[2](x, y) for x, y in ((260, 20), (1660, 20), (260, 1060), (1660, 1060), (960, 540))]; want = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255), (96, 96, 112)]
+    check('testgl: the picture is whole', ok and all(abs(i - j) < 9 for c, d in zip(see, want) for i, j in zip(c, d)), (see, log))
+    m = re.search(r'flashes (\d+), plain pictures (\d+), light (\w+)', log); check('testgl: a picture that was not drawn is the one before it, no flash', m and m[1] == m[2] == '0' and len(set(re.findall('..', m[3]))) == 1, log)
+    check('testgl: the core finds its GL as it was', 'GL changed' not in log and 'GL error' not in log, log)
 try:
     start()
     for n, g in (('nes', 'tiny'), ('nes', 'Zipped'), ('gb', 'tiny'), ('sms', 'tiny'), ('test', 'tiny')):
         if a.part in (None, n): play(n, g)
     if a.part in (None, 'test'): retro()
+    if a.part == 'testgl': gl()
 finally: finish()
 sys.exit(bool(failed))

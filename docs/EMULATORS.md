@@ -52,6 +52,7 @@ What came up, and may again:
 - A part of the file that is writable and executable at once is refused. Flycast's code buffer is ordinary memory instead, made executable when it runs (`patches/dc`).
 - A core that keeps the time itself must not wait for the sound too, or every picture waits twice: `own_pace`. Dreamcast went from 12 to 30 pictures a second with it.
 - A core with functions of its own named like OpenGL's gets them: ours give way.
+- A core that reports pictures it has not drawn, or draws only parts, needs `keep`: a frame that stays. Speed and screenshots do not show the fault; `play 30 look=1` does.
 - A buffer that is written over while the GPU still reads it makes the core wait: up to 25 ms a picture in Flycast (`patches/dc`).
 - Mesa's Lima driver did too much for each draw: `os/patches/mesa3d`. With both, a busy street in Jet Grind Radio went from 13 to 26 pictures a second.
 - Lima has a stencil buffer only beside 32-bit pixels. The host asks for that if the core needs one.

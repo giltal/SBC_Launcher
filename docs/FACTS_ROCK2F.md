@@ -528,3 +528,15 @@ The home screen's number is the clock at that moment. Changed every 10 s within 
 - So the two slow games already have the full clocks, and holding them there gains nothing measurable. Up to 58 °C, no throttling seen.
 - RetroArch-PI's nine Flycast patches and its six options are all in our build. Its own log has Sega Rally 2 at 67 % on the Zero 3 (stopwatch), 77 % with the SH4 at 250 MHz and frame skip 3.
 - Not measured: whether held clocks give fewer sound gaps, as RetroArch-PI found with `schedutil` and Mario Kart 64.
+
+## Nintendo 64: white flashes
+
+2026-12-27. The owner saw white pictures between the others in Mario Kart 64, and one crash. My tests before had measured the speed and looked at single screenshots; neither shows this.
+
+- Cause: Rice reports a picture at every change of the N64's display address, also when it has drawn none. In RetroArch the frame keeps what was in it; ours was the display's, another one after each
+  picture, with anything in it. Now the host keeps the picture and copies it (`keep` in `sdk/libretro/emus.py`).
+- Counted on the board, 38 s of Mario Kart 64 with the same presses: 433 flashes before, 0 after. Seven games: 0. Speed the same (100 %).
+- Dreamcast and PSP, 8 games: they draw every picture they report; no fault. (Gunbird 2's logo pulses by itself.)
+- `play <seconds> look=1` counts flashes in any emulator that uses the GPU; `tests/emulators.py --part testgl` does it on the PC, and fails without the fix.
+- **The crash is not explained.** No crash report of that day on the card, and the launcher's log has one N64 session, ended without an error. 32 starts of the seven games in 5 minutes, with the
+  HOME menu and forced stops: none crashed.

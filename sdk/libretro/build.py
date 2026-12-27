@@ -61,7 +61,7 @@ def config(name, e):
     q = lambda s: json.dumps(s, ensure_ascii=False)
     d = {"ID": q("emu." + name), "NAME": q(e["name"]), "DIR": q(name), "EXT": q(e["ext"]), "HELP": q(e.get("help", "")), "EXCLUDE": q(e.get("exclude", "neogeo.zip")),
          "SQUARE": e.get("square", 0), "XY_MENU": e.get("xy_menu", 0), "BY_LABEL": e.get("by_label", 0), "STICK_IS_PAD": e.get("stick", 0), "STATES": e.get("states", 1), "STATE_AFTER": e.get("state_after", 2),
-         "LATENCY": e.get("latency", 100), "GL_RESIZE": e.get("gl_resize", 1), "UNLOAD": e.get("unload", 1), "OWN_PACE": e.get("own_pace", 0), "DEVICE": e.get("device", "RETRO_DEVICE_JOYPAD")}
+         "LATENCY": e.get("latency", 100), "GL": e.get("gl", 0), "KEEP": e.get("keep", 0) if os.environ.get("EMU_KEEP") != "0" else 0, "GL_RESIZE": e.get("gl_resize", 1), "UNLOAD": e.get("unload", 1), "OWN_PACE": e.get("own_pace", 0), "DEVICE": e.get("device", "RETRO_DEVICE_JOYPAD")}
     t = "#pragma once\n" + "".join(f"#define EMU_{k} {v}\n" for k, v in d.items())
     t += "static const char *const emu_roots[] = { " + ", ".join(q("/sd/roms/" + r) for r in e["roots"]) + ", 0 };\n"
     return t + "static const char *const emu_opts[][2] = { " + "".join("{ %s, %s }, " % (q(k), q(v)) for k, v in e.get("opts", {}).items()) + "{ 0, 0 } };\n"
@@ -161,11 +161,11 @@ def build(name):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--test"]:                      # the host with a core of our own, for tests: --test <core.c>
-        w = os.path.join(os.environ["PAPP_OUT"], "test-cfg")
+    if sys.argv[1:2] == ["--test"]:                      # the host with a core of our own, for tests: --test <core.c> [gl]
+        w = os.path.join(os.environ["PAPP_OUT"], "test-cfg" + (gl := "gl" if "gl" in sys.argv[3:] else ""))
         os.makedirs(w, exist_ok=True)
         with open(os.path.join(w, "emu_cfg.h"), "w") as h:
-            h.write(config("test", dict(name="Test Emulator", ext=".tst", roots=["none", "test"], stick=1, xy_menu=1, opts=dict(test_speed="fast", test_colour="pink"))))
-        sys.exit(subprocess.run([sys.executable, os.path.join(SDK, "tools", "papp_build.py"), "--name", "test", "--src", os.path.join(HERE, "host.c"), sys.argv[2], "--inc", w, HERE]).returncode)
+            h.write(config("test" + gl, dict(gl=int(bool(gl)), keep=int(bool(gl)), name="Test Emulator", ext=".tst", roots=["none", "test"], stick=1, xy_menu=1, opts=dict(test_speed="fast", test_colour="pink"))))
+        sys.exit(subprocess.run([sys.executable, os.path.join(SDK, "tools", "papp_build.py"), "--name", "test" + gl, "--src", os.path.join(HERE, "host.c"), sys.argv[2], "--inc", w, HERE]).returncode)
     for n in sys.argv[1:] or EMUS:
         build(n)

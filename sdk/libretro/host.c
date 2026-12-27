@@ -103,6 +103,68 @@ static const uint16_t *line565(const uint8_t *s, int w)
 	else { const uint16_t *p = (const uint16_t *)s; for (int x = 0; x < w; x++) { uint16_t c = p[x]; s_line[x] = (c << 1 & 0xFFC0) | (c >> 4 & 32) | (c & 31); } }
 	return s_line;
 }
+#if EMU_GL
+#include <GLES2/gl2.h>
+/* A core may say "here is the picture" without having drawn one, or draw only a part of it: in RetroArch its frame keeps what was in it.
+ * The display's frames do not, each present() brings another one. For such cores (keep) the picture is drawn into one of ours and copied. */
+static GLuint s_kfb, s_ktex, s_krb, s_kprog, s_kvb; static int s_kw, s_kh;
+static bool keep_new(int w, int h)
+{
+	static const char *const src[2] = { "attribute vec2 p; uniform vec2 k; varying vec2 t; void main() { t = p * k; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }",
+		"precision mediump float; varying vec2 t; uniform sampler2D s; void main() { gl_FragColor = vec4(texture2D(s, t).rgb, 1.0); }" };
+	static const GLfloat q[] = { 0, 0, 1, 0, 0, 1, 1, 1 }; GLint ok = 0; s_kw = w; s_kh = h;
+	glGenTextures(1, &s_ktex); glBindTexture(GL_TEXTURE_2D, s_ktex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glBindTexture(GL_TEXTURE_2D, 0);
+	glGenRenderbuffers(1, &s_krb); glBindRenderbuffer(GL_RENDERBUFFER, s_krb); glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h); glBindRenderbuffer(GL_RENDERBUFFER, 0);
+	glGenFramebuffers(1, &s_kfb); glBindFramebuffer(GL_FRAMEBUFFER, s_kfb); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_ktex, 0);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, s_krb); if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+	glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	s_kprog = glCreateProgram(); for (int i = 0; i < 2; i++) { GLuint o = glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER); glShaderSource(o, 1, &src[i], NULL); glCompileShader(o); glAttachShader(s_kprog, o); glDeleteShader(o); }
+	glBindAttribLocation(s_kprog, 0, "p"); glLinkProgram(s_kprog); glGetProgramiv(s_kprog, GL_LINK_STATUS, &ok);
+	glGenBuffers(1, &s_kvb); glBindBuffer(GL_ARRAY_BUFFER, s_kvb); glBufferData(GL_ARRAY_BUFFER, sizeof q, q, GL_STATIC_DRAW); glBindBuffer(GL_ARRAY_BUFFER, 0);
+	return ok && !glGetError();
+}
+static void keep_copy(int w, int h)                    /* into the display's frame; the core finds its GL as it was */
+{
+	static const GLenum cap[] = { GL_BLEND, GL_DEPTH_TEST, GL_SCISSOR_TEST, GL_CULL_FACE, GL_STENCIL_TEST, GL_DITHER }; enum { CAPS = sizeof cap / sizeof *cap };
+	GLint fb, prog, vb, unit, tex, vp[4], a[5]; GLboolean on[CAPS], mask[4]; void *ptr;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb); glGetIntegerv(GL_CURRENT_PROGRAM, &prog); glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &vb); glGetIntegerv(GL_ACTIVE_TEXTURE, &unit); glGetIntegerv(GL_VIEWPORT, vp); glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+	glActiveTexture(GL_TEXTURE0); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
+	static const GLenum at[5] = { GL_VERTEX_ATTRIB_ARRAY_ENABLED, GL_VERTEX_ATTRIB_ARRAY_SIZE, GL_VERTEX_ATTRIB_ARRAY_TYPE, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, GL_VERTEX_ATTRIB_ARRAY_STRIDE }; GLint avb;
+	for (int i = 0; i < 5; i++) glGetVertexAttribiv(0, at[i], &a[i]);
+	glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &avb); glGetVertexAttribPointerv(0, GL_VERTEX_ATTRIB_ARRAY_POINTER, &ptr);
+	for (int i = 0; i < CAPS; i++) { on[i] = glIsEnabled(cap[i]); glDisable(cap[i]); }
+	glColorMask(1, 1, 1, 1); glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h); glUseProgram(s_kprog); glBindTexture(GL_TEXTURE_2D, s_ktex);
+	glUniform2f(glGetUniformLocation(s_kprog, "k"), (float)w / s_kw, (float)h / s_kh); glUniform1i(glGetUniformLocation(s_kprog, "s"), 0);
+	glBindBuffer(GL_ARRAY_BUFFER, s_kvb); glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, NULL); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+	glBindBuffer(GL_ARRAY_BUFFER, avb); glVertexAttribPointer(0, a[1], a[2], a[3], a[4], ptr); if (!a[0]) glDisableVertexAttribArray(0);
+	glBindBuffer(GL_ARRAY_BUFFER, vb); glUseProgram(prog); glBindTexture(GL_TEXTURE_2D, tex); glActiveTexture(unit); glViewport(vp[0], vp[1], vp[2], vp[3]); glColorMask(mask[0], mask[1], mask[2], mask[3]);
+	for (int i = 0; i < CAPS; i++) if (on[i]) glEnable(cap[i]);
+	glBindFramebuffer(GL_FRAMEBUFFER, fb);
+}
+/* look=1 after the seconds, for tests: every picture that goes to the display is looked at in 16 x 12 places. A flash is a picture unlike the one before it, while the next is like it again */
+static bool s_look; static unsigned s_flashes, s_plain; static char s_light[121];      /* the last 60: how light, 00 to ff */
+static void look_at(int w, int h)
+{
+	static uint8_t old[3][16 * 12 * 3]; static uint8_t *px; static int n; uint8_t *v = old[n % 3], *b = old[(n + 2) % 3], *a = old[(n + 1) % 3]; GLint fb; int sum = 0, d1 = 0, d2 = 0, lo = 255, hi = 0;
+	if (!px && !(px = malloc(2048 * 12 * 4))) return;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb); glBindFramebuffer(GL_FRAMEBUFFER, 0); for (int i = 0; i < 12; i++) glReadPixels(0, (i * 2 + 1) * h / 24, w, 1, GL_RGBA, GL_UNSIGNED_BYTE, px + i * w * 4);
+	glBindFramebuffer(GL_FRAMEBUFFER, fb);
+	for (int i = 0; i < 16 * 12; i++) for (int c = 0; c < 3; c++) { int x = px[(i / 16 * w + (i % 16 * 2 + 1) * w / 32) * 4 + c]; sum += x; v[i * 3 + c] = x; if (x < lo) lo = x; if (x > hi) hi = x; d1 += abs(x - b[i * 3 + c]); d2 += abs(a[i * 3 + c] - b[i * 3 + c]) ; }
+	int d3 = 0; for (int i = 0; i < 16 * 12 * 3; i++) d3 += abs(v[i] - a[i]);
+	if (n++ > 2 && d1 / (16 * 12 * 3) > 24 && d2 / (16 * 12 * 3) > 24 && d3 / (16 * 12 * 3) < 10) s_flashes++;
+	if (hi - lo < 4) s_plain++;
+	if (!*s_light) memset(s_light, '.', 120);
+	memmove(s_light, s_light + 2, 118); char t[3]; snprintf(t, sizeof t, "%02x", sum / (16 * 12 * 3)); memcpy(s_light + 118, t, 2);
+}
+static void spoil(void)                                /* the display's next frame may hold anything. Some drivers leave the old picture in it, which hides a fault: make it white */
+{
+	GLint fb; GLboolean m[4], sc = glIsEnabled(GL_SCISSOR_TEST); GLfloat c[4]; glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fb); glGetBooleanv(GL_COLOR_WRITEMASK, m); glGetFloatv(GL_COLOR_CLEAR_VALUE, c);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0); glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1); glClearColor(1, 1, 1, 1); glClear(GL_COLOR_BUFFER_BIT);
+	glClearColor(c[0], c[1], c[2], c[3]); glColorMask(m[0], m[1], m[2], m[3]); if (sc) glEnable(GL_SCISSOR_TEST); glBindFramebuffer(GL_FRAMEBUFFER, fb);
+}
+#endif
 static void picture(const void *data, unsigned w, unsigned h, size_t pitch)
 {
 	s_pictures++;
@@ -110,8 +172,15 @@ static void picture(const void *data, unsigned w, unsigned h, size_t pitch)
 	if (data == RETRO_HW_FRAME_BUFFER_VALID) {
 		if (!s_gl) return;
 		if ((int)w != s_shown_w || (int)h != s_shown_h) papp_log("picture: %ux%u\n", s_shown_w = w, s_shown_h = h);
+#if EMU_GL
+		if (s_kfb) { if (w > (unsigned)s_kw) w = s_kw; if (h > (unsigned)s_kh) h = s_kh; if (EMU_GL_RESIZE && w && h) papp_gpu()->resize(s_gl, w, h); keep_copy(w, h); }
+		if (s_look && w && h && w <= 2048 && h <= 2048) look_at(w, h);
+#endif
 		int r = papp_gpu()->present(s_gl, 0); if (r == PAPP_E_EXIT) s_quit = true; else if (r) papp_log("present: %d\n", r);
-		if (EMU_GL_RESIZE && w && h && w <= 2048 && h <= 2048) papp_gpu()->resize(s_gl, w, h);
+#if EMU_GL
+		if (s_look) spoil();
+#endif
+		if (EMU_GL_RESIZE && !EMU_KEEP && w && h && w <= 2048 && h <= 2048) papp_gpu()->resize(s_gl, w, h);
 		return;
 	}
 	if (!w || !h || w > 2048 || h > 2048) return;
@@ -206,7 +275,11 @@ static bool shake(unsigned p, enum retro_rumble_effect e, uint16_t v)
 }
 
 /* -- what the core asks -- */
-static uintptr_t fb(void) { return 0; }                /* the frame that the display shows: no copy */
+#if EMU_GL
+static uintptr_t fb(void) { return s_kfb; }            /* 0: the frame that the display shows, no copy */
+#else
+static uintptr_t fb(void) { return 0; }
+#endif
 void *emu_gl_proc(const char *n) { return papp_gpu() ? (void *)papp_gpu()->get_proc(n) : NULL; }      /* include/EGL/egl.h too */
 static retro_proc_address_t gl_proc(const char *n) { return (retro_proc_address_t)emu_gl_proc(n); }
 static retro_time_t usec(void) { return papp_time_us(); }
@@ -221,6 +294,9 @@ static bool gl_new(void)
 	/* A GPU may have a stencil buffer only beside 32-bit pixels */
 	if ((!s_hw.stencil || (g->create(&c, NULL, &s_gl) && (c.format = PAPP_PIXFMT_XRGB8888, g->create(&c, NULL, &s_gl)))) && !s_gl) { c.format = PAPP_PIXFMT_RGB565; c.depth_bits = 16; c.stencil_bits = 0; if (g->create(&c, NULL, &s_gl)) return false; }
 	papp_log("GPU: %s, %ux%u, %s, depth %u stencil %u\n", in.renderer, c.width, c.height, c.format == PAPP_PIXFMT_RGB565 ? "16 bit" : "32 bit", c.depth_bits, c.stencil_bits);
+#if EMU_GL
+	if (EMU_KEEP) { int mw = s_av.geometry.max_width, mh = s_av.geometry.max_height; if (mw < c.width || mw > in.max_texture) mw = c.width; if (mh < c.height || mh > in.max_texture) mh = c.height; if (!keep_new(mw, mh)) { papp_log("no picture of %dx%d to keep\n", mw, mh); return false; } }
+#endif
 	return true;
 }
 static bool env(unsigned cmd, void *d)
@@ -371,6 +447,9 @@ static int play(const char *game, bool resume, bool fast, int seconds)
 		if (now - t1 >= 5000000) {                         /* how it goes, for the log */
 			papp_audio_stats_t as = {0}; if (s_au) papp_audio_stats(s_au, &as); long c = cpu_ms();
 			papp_log("speed %.1f%%  %.1f pictures a second (%.1f new)  longest %.1f ms  processor %.0f%%  sound gaps %u\n", (s_sound - a1) * 1e8 / (now - t1) / s_av.timing.sample_rate, (s_pictures - p1) * 1e6 / (now - t1), (s_pictures - p1 - s_doubles + d1) * 1e6 / (now - t1), longest / 1e3, (c - c1) * 1e5 / (now - t1), as.underruns - under);
+#if EMU_GL
+			if (s_look) papp_log("flashes %u, plain pictures %u, light %.120s\n", s_flashes, s_plain, *s_light ? s_light : "-");
+#endif
 			t1 = now; a1 = s_sound; p1 = s_pictures; d1 = s_doubles; longest = 0; under = as.underruns; c1 = c;
 		}
 		if (now - saved > 10000000) { sram(false); saved = now; }
@@ -390,6 +469,9 @@ int main(int argc, char **argv)
 	if (argc > 1) {
 		bool fast = argc > 2 && !strcmp(argv[2], "speed"), timed = fast || (argc > 2 && !strcmp(argv[2], "play"));
 		if (timed && argc > 4) s_opt_arg = argv + 4;
+#if EMU_GL
+		for (int i = 4; timed && i < argc; i++) if (!strcmp(argv[i], "look=1")) s_look = true;
+#endif
 		return play(argv[1], argc > 2 && !strcmp(argv[2], "resume"), fast, timed ? argc > 3 ? atoi(argv[3]) : 30 : 0);
 	}
 	const char *root = emu_roots[0]; for (int i = 0; emu_roots[i]; i++) if (!access(emu_roots[i], R_OK)) { root = emu_roots[i]; break; }

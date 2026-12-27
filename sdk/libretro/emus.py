@@ -18,7 +18,7 @@ EMUS = {
     "fba": dict(name="Arcade FBA", src="fbalpha2012", git=(LR + "fbalpha2012", "c1de0e8c43d6560d9232e57ada6bbb8460168b5a"), make=["-C", "svn-current/trunk", "-f", "makefile.libretro", "platform=unix"], patches="libretro-fbalpha2012",
                 out="svn-current/trunk/fbalpha2012_libretro.so", ext=".zip", roots=["fba", "neogeo"], license="FB Alpha (non-commercial)", stick=1, help="The game file must be one for FB Alpha 2012, with its usual name; Neo Geo games need neogeo.zip beside them."),
     "n64": dict(name="Nintendo 64", src="paralleln64", git=(LR + "parallel-n64", "334998e6129debe50f7ef9c5cd1e995460ae2da8"), make=["platform=unix", "ARCH=aarch64", "HAVE_NEON=1", "FORCE_GLES=1"], patches="libretro-paralleln64",
-                cflags=["-DARM_FIX", "-DUSE_SSE2NEON"], first="linkage_aarch64.o", out="parallel_n64_libretro.so", ext=".z64,.n64,.v64", roots=["n64"], license="GPL-2.0", gl=1,
+                cflags=["-DARM_FIX", "-DUSE_SSE2NEON"], first="linkage_aarch64.o", out="parallel_n64_libretro.so", ext=".z64,.n64,.v64", roots=["n64"], license="GPL-2.0", gl=1, keep=1,
                 opts={"parallel-n64-cpucore": "dynamic_recompiler", "parallel-n64-gfxplugin": "rice", "parallel-n64-gfxplugin-accuracy": "low", "parallel-n64-rspplugin": "hle", "parallel-n64-screensize": "640x480",
                       "parallel-n64-framerate": "original", "parallel-n64-audio-buffer-size": "2048", "parallel-n64-send_allist_to_hle_rsp": "enabled", "parallel-n64-astick-sensitivity": "100", "parallel-n64-astick-deadzone": "5"}),
     "dc": dict(name="Dreamcast", src="flycast", git=("https://github.com/flyinghead/flycast", "v2.7"), patches="libretro-flycast", cmake=dict(LIBRETRO="ON", BUILD_SHARED_LIBS="OFF", USE_GLES2="ON", USE_VULKAN="OFF",
