@@ -11,5 +11,11 @@ if [ -f "$T/etc/securetty" ]; then
 fi
 chmod 755 "$T"/etc/init.d/S*
 chmod 755 "$T"/usr/bin/sbc-* "$T"/usr/share/udhcpc/default.script.d/*
+# Which system this is: lx-update compares the number. sdk/tools/firmware.py takes both from here.
+mkdir -p "$T/usr/share/lx"
+printf 'serial %s\nversion %s\n' "$(date +%s)" "$(date +%Y.%m.%d-%H%M)" > "$T/usr/share/lx/system.txt"
+# In the system too: lx-update gives it to a card that knows one system only.
+# Here and not in Buildroot's uboot-tools, which would make it only once
+"$HOST_DIR/bin/mkimage" -C none -A arm64 -T script -d "$(dirname "$0")/boot.cmd" "$T/usr/share/lx/boot.scr"
 # These are started by our own scripts or not at all
 rm -f "$T/etc/init.d/S40network" "$T"/etc/init.d/S*udev*

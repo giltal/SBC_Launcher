@@ -27,6 +27,19 @@ if ! cmp -s "$D/qemu.config" "$K/built.config"; then
 	  make -C "$K/src" -j"$J" ARCH=arm64 CROSS_COMPILE="$X" Image; } > "$K/log" 2>&1
 	cp "$D/qemu.config" "$K/built.config"
 fi
-cd "$OS/output"
-exec python3 "$T/boot-qemu.py" "$Q/host/bin/qemu-system-aarch64" "$K/src/arch/arm64/boot/Image" \
-	"$D/images/sdcard.img" "$D/host/bin"
+# U-Boot for the emulator, for the test of system updates. UBOOT_TAR=<u-boot-2026.01.tar.bz2 or .tar.gz from ftp.denx.de> the first time
+U=$OS/output/qemu-uboot
+if [ ! -f "$U/u-boot.bin" ] && [ -f "${UBOOT_TAR:-}" ]; then
+	mkdir -p "$U"; tar xf "$UBOOT_TAR" -C "$U" --strip-components=1
+	X=$(ls "$D"/host/bin/aarch64-*-linux-gnu-gcc | head -n 1); X=${X%gcc}
+	{ make -C "$U" qemu_arm64_defconfig && (cd "$U" && ./scripts/config -e MMC -e MMC_PCI -e MMC_SDHCI -e MMC_SDHCI_SDMA -d TOOLS_MKEFICAPSULE --set-val SYS_MMC_MAX_BLK_COUNT 1024 --set-val BOOTDELAY 0 -e USE_BOOTCOMMAND \
+		--set-str BOOTCOMMAND 'setenv devtype mmc; setenv devnum 0; setenv distro_bootpart 1; setenv fdt_addr_r 0x48000000; load mmc 0:1 ${scriptaddr} boot.scr; source ${scriptaddr}') &&
+	  make -C "$U" olddefconfig && make -C "$U" -j"$J" CROSS_COMPILE="$X" u-boot.bin; } > "$U/log" 2>&1
+fi
+cd "$OS/output"; r=0; E="$Q/host/bin/qemu-system-aarch64 $K/src/arch/arm64/boot/Image"
+if [ ! -f "$U/u-boot.bin" ]; then echo "SKIP system updates: give UBOOT_TAR once"
+elif ! /usr/bin/python3 -c "import cryptography" 2>/dev/null; then echo "SKIP system updates: needs python3-cryptography"
+else { /usr/bin/python3 "$T/slots-qemu.py" $E "$U/u-boot.bin" "$D/images" "$D/host/bin" > slots.log 2>&1 || touch slots.failed; } & fi
+python3 "$T/boot-qemu.py" $E "$D/images/sdcard.img" "$D/host/bin" || r=1
+wait; [ ! -f slots.log ] || cat slots.log; [ ! -f slots.failed ] || { rm slots.failed; r=1; }
+exit $r

@@ -1,0 +1,4 @@
+# Where lx-update finds a newer system for this board. The keys are those of store.conf.
+# /data/update.conf takes the place of this file, for tests.
+board @LX_BOARD@
+url https://github.com/giltal/SBC_Launcher/releases/download/system-@LX_BOARD@/system.lxu

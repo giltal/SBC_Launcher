@@ -5,7 +5,7 @@ START=4194304                                          # sector 2 GiB: leaves ro
                                                        # partition table's copy that every flashing puts behind the image
 MARK=/data/sd-made
 part=$(readlink -f "/sys/dev/block/$(mountpoint -d /)")          # .../mmcblk0/mmcblk0p2
-card=$(basename "$(dirname "$part")"); disk=/dev/$card; part=$(basename "$part"); sd=/dev/${part%2}4
+card=$(basename "$(dirname "$part")"); disk=/dev/$card; part=$(basename "$part"); sd=/dev/${part%[0-9]}4
 fs() { blkid -p -s TYPE -o value "$sd"; }
 make() { echo "making exFAT on $sd"; mkfs.exfat -L SBC "$sd" && sync && : > $MARK && sync; }
 

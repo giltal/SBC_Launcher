@@ -184,6 +184,16 @@ void store_again(void);
 int  store_pollfd(struct pollfd *p);
 void store_dispatch(void);
 
+/* -- sysup.c: a new system from the internet, through lx-update -- */
+enum { SYS_IDLE, SYS_LOOKING, SYS_NEWEST, SYS_OFFER, SYS_WORKING, SYS_READY, SYS_FAILED };
+typedef struct { int state, percent; unsigned gen; char now[40], next[40], text[300], note[200]; } sysup_t;      /* note: why it failed, or what became of the last update */
+void sysup_init(const char *prog);
+const sysup_t *sysup_state(void);
+void sysup_run(bool install);                /* false: only look */
+void sysup_stop(void);
+int  sysup_pollfd(struct pollfd *p);
+void sysup_dispatch(void);
+
 /* -- ui.c: home, settings and the HOME menu, with LVGL -- */
 typedef struct { const char *sd, *data, *scan, *text, *boot, *icons; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address, file that says the app for the start was seen to, pictures for apps without one */
 void no_rights(void);                        /* for a child that works on the card */

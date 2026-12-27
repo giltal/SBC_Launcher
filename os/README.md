@@ -21,6 +21,7 @@ or Wi-Fi, so only the board tests those.
 | 1 `boot`, FAT | Kernel, device tree, boot script, and settings a PC can edit: see `board/rock2f/README.txt` |
 | 2 `system_a`, squashfs | The system, read-only |
 | 3 `data`, ext4 | SSH keys, DevLink's PIN, boot logs |
+| 5 `kernel_a`, 6 `system_b`, 7 `kernel_b` | Not in the image: the first system update makes them, before 2 GiB. `docs/UPDATE.md` |
 | 4 `sd`, exFAT, from 2 GiB to the end of the card | `/sd`: apps, ROMs, saves. Not in the image: the board makes it on its first start, and finds it again after the card was flashed again |
 
 Order of the start: `/etc/inittab` mounts the basics and starts `sbc-launch`, which keeps lx-core running. `sbc-services`
@@ -37,6 +38,7 @@ It also has gdbserver, strace, modetest, kmscube, glmark2 and evtest. Boot logs 
 ## Files
 
 - `configs/rock2f_defconfig` + `configs/rock2f_dev.fragment`: the Buildroot options. `build.sh` stops if one is dropped.
+- `board/rock2f/boot.cmd`: the boot script, which starts one of two systems.
 - `board/rock2f/linux.config`: Armbian's `linux-rk35xx-vendor.config`, unmodified. Our changes are in `linux.fragment`.
 - `package/uboot-rock2f`: Radxa's U-Boot with the firmware versions Armbian uses for this board.
 - `package/sbc-launcher`: the programs of this repository; `build.sh dev` always builds them again.
@@ -54,5 +56,5 @@ board yet. To go back, copy `output/dev/images/boot.scr` to partition 1.
 
 ## Later
 
-Release image and second system slot (Phase 5), mainline U-Boot, LZ4 kernel, kernel trim: about
+Release image (Phase 5), mainline U-Boot, LZ4 kernel, kernel trim: about
 1,900 modules are still built.

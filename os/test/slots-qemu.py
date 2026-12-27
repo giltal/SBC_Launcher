@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Updates of the system, on an emulated board with a real U-Boot, our boot script and a card with everything of the image.
+
+    slots-qemu.py <qemu-system-aarch64> <Image for QEMU> <u-boot.bin> <images dir> <host tools dir>
+
+Each part has a card and a board of its own; they run side by side. Not a test of the board's own, older U-Boot."""
+import base64, functools, http.server, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sdk", "tools"))
+import firmware, store
+from cryptography.hazmat.primitives import serialization
+qemu, kernel, uboot, images, tools = sys.argv[1:6]; only = sys.argv[6:]
+env = dict(os.environ, PATH=tools + ":" + tools.replace("/bin", "/sbin") + ":" + os.environ["PATH"], MTOOLS_SKIP_CHECK="1")
+tmp = tempfile.mkdtemp(dir=os.environ.get("SLOTS_TMP")); DTB = "rk3528-rock-2f.dtb"; lock = threading.Lock(); bad = []
+def run(*w): return subprocess.run(w, check=True, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+MACHINE = [qemu, "-M", "virt,virtualization=on", "-cpu", "cortex-a53", "-smp", "2", "-m", "1024", "-nographic"]
+run(*MACHINE[:2], MACHINE[2] + f",dumpdtb={tmp}/{DTB}", *MACHINE[3:], "-bios", uboot)          # with -bios: that changes the machine
+
+# -- the update server: a good system, and broken ones --
+key = store.key_new(tmp + "/key.pem", "test"); store.key_new(tmp + "/other.pem", "test")
+base = tmp + "/images"; os.mkdir(base); os.link(images + "/rootfs.squashfs", base + "/rootfs.squashfs") if os.stat(images).st_dev == os.stat(tmp).st_dev else shutil.copy(images + "/rootfs.squashfs", base)
+with open(base + "/kernel.vfat", "wb") as f: f.truncate(48 << 20)
+run("mkfs.vfat", base + "/kernel.vfat"); run("mcopy", "-i", base + "/kernel.vfat", kernel, "::Image"); run("mcopy", "-i", base + "/kernel.vfat", f"{tmp}/{DTB}", "::" + DTB)
+now = int(firmware.words(open(images + "/system.txt", "rb").read())["serial"])
+def update(name, serial, sign="key", board="rock2f", rootfs=None, **more):
+    d = f"{tmp}/{name}.in"; os.mkdir(d); open(d + "/system.txt", "w").write(f"serial {serial}\nversion v-{name}\n")
+    for f in ("kernel.vfat", "rootfs.squashfs"): os.symlink(rootfs if rootfs and f[0] == "r" else base + "/" + f, d + "/" + f)
+    firmware.make(f"{tmp}/www/{name}", d, board, "For the test."); firmware.sign(f"{tmp}/www/{name}", f"{tmp}/{sign}.pem", "test")
+os.mkdir(tmp + "/www"); garbage = tmp + "/garbage"; open(garbage, "wb").write(b"hsqs" + os.urandom(1 << 20))
+tree = tmp + "/tree"; run("fakeroot", "sh", "-c", f"unsquashfs -d {tree} {base}/rootfs.squashfs && rm {tree}/usr/sbin/lx-core && sed -i 's/-lt 90/-lt 8/' {tree}/usr/bin/sbc-healthy && mksquashfs {tree} {tmp}/nolauncher -comp lz4")
+update("good", now + 100); update("good2", now + 200); update("old", now - 100); update("other", now + 100, sign="other"); update("wrongboard", now + 100, board="other"); update("garbage", now + 100, rootfs=garbage); update("nolauncher", now + 100, rootfs=tmp + "/nolauncher")
+shutil.copytree(tmp + "/www/good", tmp + "/www/bent"); f = next(p for p in os.listdir(tmp + "/www/bent") if p.endswith("squashfs")); h = open(f"{tmp}/www/bent/{f}", "r+b"); h.seek(9 << 20); b = h.read(1); h.seek(9 << 20); h.write(bytes([b[0] ^ 1])); h.close()
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *w): pass
+web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=tmp + "/www")); threading.Thread(target=web.serve_forever, daemon=True).start()
+
+class Board:
+    def __init__(self, name):
+        self.name = name; self.img = f"{tmp}/{name}.img"; self.n = 0; run("cp", "--sparse=always", images + "/sdcard.img", self.img); os.truncate(self.img, 8 << 30)
+        e = f"{tmp}/{name}.env"; open(e, "w").write("extraargs=console=ttyAMA0 loglevel=6\n"); v = self.img + "@@16M"
+        run("mdel", "-i", v, "::Image"); run("mcopy", "-o", "-i", v, kernel, "::Image"); run("mcopy", "-o", "-i", v, f"{tmp}/{DTB}", "::" + DTB); run("mcopy", "-o", "-i", v, e, "::sbc.env")
+        self.out = bytearray(); self.log = open(f"slots-{name}.log", "wb", 0); self.on()
+    def on(self):
+        self.q = subprocess.Popen([*MACHINE, "-monitor", "none", "-serial", "stdio", "-bios", uboot, "-device", "sdhci-pci", "-device", "sd-card,drive=sd", "-drive", f"if=none,id=sd,format=raw,cache=unsafe,file={self.img}",
+            "-device", "qemu-xhci", "-netdev", "user,id=net", "-device", "usb-net,netdev=net"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        def pump(q):
+            while (b := q.stdout.read1(4096)): self.out.extend(b); self.log.write(b)
+        threading.Thread(target=pump, args=(self.q,), daemon=True).start()
+    def cut(self): self.q.kill(); self.q.wait()                      # the plug is pulled
+    def text(self, at=0): return self.out[at:].decode(errors="replace").replace("\r", "")
+    def wait(self, pattern, secs, at=0):
+        end = time.time() + secs
+        while time.time() < end:
+            if (m := re.search(pattern, self.text(at))): return m
+            if self.q.poll() is not None: return None
+            time.sleep(0.2)
+    def login(self, at=0, secs=240):
+        ok = self.wait(r"sbc-launcher login:", secs, at)
+        if ok: k = len(self.out); self.q.stdin.write(b"root\n"); self.q.stdin.flush(); self.wait("# ", 20, k)
+        return bool(ok)
+    def sh(self, cmd, secs=60):
+        self.n += 1; at = len(self.out); self.q.stdin.write(f"echo S''T{self.n}; {cmd}; echo E''N{self.n}\n".encode()); self.q.stdin.flush()
+        m = self.wait(rf"(?s)ST{self.n}\n(.*)EN{self.n}\n", secs, at); return m[1] if m else "(no answer)"
+    def until(self, cmd, pattern, secs):
+        end = time.time() + secs
+        while True:
+            r = self.sh(cmd)
+            if re.search(pattern, r) or time.time() > end: return r
+            time.sleep(1)
+    def reboot(self): at = len(self.out); self.q.stdin.write(b"reboot\n"); self.q.stdin.flush(); return at
+    def ready(self): self.until("ip addr; cat /run/sd.log", r"(?s)10\.0\.2\.15.*is ready|is ready.*10\.0\.2\.15", 90); self.sh("ps | grep -c x")
+    def source(self, name, k=None): self.sh(f"printf 'board rock2f\\nurl http://10.0.2.2:{web.server_port}/{name}/system.lxu\\nkey {k or key}\\n' > /data/update.conf")
+    def install(self, name, secs=240): self.source(name); return self.sh("lx-update install 2>&1 | grep -v ^P", secs)
+    def check(self, what, good, text=""):
+        with lock:
+            print(("PASS " if good else "FAIL ") + self.name + ": " + what, flush=True)
+            if not good: bad.append(what); print("  | " + str(text).strip()[-1800:].replace("\n", "\n  | "))
+
+def twice(b):                                                     # the whole life: a, b, a, and back
+    b.check("as it was flashed: system a starts, with the kernel of partition 1", b.login() and "starting system a" in b.text(), b.text()); b.ready()
+    r = b.sh("lx-update status; lx-update trying || echo settled"); b.check("nothing is pending", "running a" in r and "trying none" in r and "settled" in r, r)
+    b.sh("echo kept > /sd/saves/a.txt; echo kept > /data/b.txt; sync")
+    b.source("good"); r = b.sh("lx-update check"); b.check("a newer system is offered", "O v-good\tFor the test." in r, r)
+    for n, t in (("old", "\nN\n"), ("other", "not signed"), ("wrongboard", "another board"), ("nothing", "Try again later")): b.source(n); r = b.sh("lx-update check"); b.check(f"{n}: not offered", t in r and "\nO " not in r, r)
+    r = b.install("old"); b.check("an older one is not installed", "not newer" in r, r)
+    r = b.install("bent"); b.check("a damaged download is refused", "is damaged" in r, r); r = b.sh("lx-update status"); b.check("and nothing is pending after it", "trying none" in r, r)
+    r = b.sh("sfdisk -d /dev/mmcblk0; sfdisk -V /dev/mmcblk0"); b.check("three places were made, the rest of the table is as before", all(x in r for x in ("p4 : start=     4194304", 'p5 : start=     1802240', 'name="system_b"', "No errors")) and "p8" not in r, r)
+    r = b.install("good"); b.check("the new system is installed", "\nD\n" in r, r); r = b.sh("lx-update status; echo c > /sd/saves/c.txt"); b.check("it is to be tried", "trying b" in r and "left 3" in r, r)
+    at = b.reboot(); b.check("system b starts", b.login(at) and "starting system b" in b.text(at), b.text(at)); b.ready(); r = b.sh("cat /proc/cmdline; mount; lx-update status"); b.check("from its own partition, and it is on trial", "p6" in b.sh("ls -l /sys/dev/block/$(mountpoint -d /)") and "tries left 2" in r and "p3 on /data" in r, r)
+    r = b.sh("cat /sd/saves/a.txt /data/b.txt /sd/saves/c.txt"); b.check("files on /sd and settings are kept", r.count("kept") == 2 and "c\n" in r, r)
+    r = b.sh("lx-update back"); b.check("no new change while on trial", "still being checked" in r, r)
+    r = b.until("lx-update status", "starts b trying none", 120); b.check("it proves itself", "starts b trying none" in r, r + b.sh("cat /run/healthy.log"))
+    b.ready(); r = b.install("good2"); b.check("the next one goes to place a", "\nD\n" in r and "trying a" in b.sh("lx-update status"), r)
+    at = b.reboot(); b.check("system a starts, with a kernel of its own", b.login(at) and "starting system a" in b.text(at) and "p2" in b.sh("ls -l /sys/dev/block/$(mountpoint -d /)"), b.text(at)); r = b.until("lx-update status", "starts a trying none", 150); b.check("it proves itself too", "starts a trying none" in r, r + b.sh("cat /run/healthy.log"))
+    b.cut(); at = len(b.out); b.on(); b.check("after the plug was pulled it is still a", b.login(at) and "running a" in b.sh("lx-update status"), b.text(at))
+    b.ready(); r = b.sh("lx-update back; lx-update status"); b.check("back: the system before is to be tried", "trying b" in r, r); at = b.reboot(); b.check("and starts", b.login(at) and "running b" in b.sh("lx-update status"), b.text(at))
+def broken(b, name, secs):                                        # it does not start, or not well: three tries, then the old one
+    b.login(); b.ready(); r = b.install(name); b.check("is installed", "\nD\n" in r, r); at = b.reboot()
+    b.check("three tries, then the old system is back", bool(b.wait(r"(?s)(starting system b.*){3}starting system a", secs, at)) and b.login(b.text(at).rfind("starting system a") + at), b.text(at)); r = b.sh("lx-update status"); b.check("it says so", "running a" in r and "did not start" in r, r)
+    b.ready(); b.source("good"); r = b.sh("lx-update check"); b.check("a repaired one can be had", "O v-good" in r and "did not start" in r, r)
+    at = b.reboot(); b.check("no more tries later", b.login(at) and "starting system b" not in b.text(at), b.text(at))
+def garbage_(b): broken(b, "garbage", 300)
+def nolauncher(b): broken(b, "nolauncher", 500); b.ready(); r = b.sh("cat /data/log/update-failed.txt"); b.check("why is written down", "ends by itself" in r and "restarting" in r, r)
+def cut(b):                                                       # the power goes at bad moments
+    b.login(); b.ready(); b.source("good"); b.q.stdin.write(b"lx-update install\n"); b.q.stdin.flush(); b.wait(r"\nP 3\d", 120); b.cut(); at = len(b.out); b.on()
+    b.check("the plug was pulled while installing: the old system starts", b.login(at) and "starting system b" not in b.text(at) and "trying none" in b.sh("lx-update status"), b.text(at)); b.ready()
+    r = b.install("good"); b.check("the next attempt works", "\nD\n" in r, r); b.sh("sync"); b.cut()
+    with open(b.img, "r+b") as f: f.seek(0x7000 * 512); f.write(os.urandom(512))          # half a write to the record
+    at = len(b.out); b.on(); b.check("a damaged record: its copy counts", b.login(at) and "from its copy" in b.text(at) and "running b" in b.sh("lx-update status"), b.text(at)); b.cut()
+    with open(b.img, "r+b") as f:
+        for s in range(0x7000, 0x7009): f.seek(s * 512); f.write(os.urandom(512))
+    at = len(b.out); b.on(); b.check("both are gone: system a starts", b.login(at) and "starting system a" in b.text(at), b.text(at))
+
+def first(b):                                                     # a card from before there were two systems: its boot script knows one
+    b.login(); b.ready(); b.q.stdin.write(b"poweroff\n"); b.q.stdin.flush(); b.q.wait(60); v = b.img + "@@16M"; c = f"{tmp}/one.cmd"
+    open(c, "w").write("""setenv env_addr ${pxefile_addr_r}
+load ${devtype} ${devnum}:1 ${env_addr} sbc.env; env import -t -r ${env_addr} ${filesize}
+part uuid ${devtype} ${devnum}:2 rootuuid
+setenv bootargs "root=PARTUUID=${rootuuid} rootfstype=squashfs ro rootwait cgroup_enable=memory ${extraargs}"
+load ${devtype} ${devnum}:1 ${kernel_addr_r} Image; load ${devtype} ${devnum}:1 ${fdt_addr_r} %s; booti ${kernel_addr_r} - ${fdt_addr_r}
+""" % DTB); run("mkimage", "-C", "none", "-A", "arm64", "-T", "script", "-d", c, f"{tmp}/one.scr"); run("mcopy", "-o", "-i", v, f"{tmp}/one.scr", "::boot.scr"); at = len(b.out); b.on()
+    b.check("the old boot script starts system a", b.login(at) and "starting system" not in b.text(at), b.text(at)); b.ready(); b.sh("echo kept > /sd/saves/a.txt")
+    r = b.sh("lx-update back"); b.check("back is not possible yet", "no other system" in r, r); r = b.install("good"); b.check("the new system is installed", "\nD\n" in r, r)
+    r = b.sh("ls /boot; mount | grep boot; cmp /boot/boot.scr /usr/share/lx/boot.scr && echo same"); b.check("the boot script is the new one, the old one is kept, partition 1 is read-only again", "boot.old" in r and "boot.new" not in r and "vfat (ro" in r and "same" in r, r)
+    at = b.reboot(); b.check("the new system starts", b.login(at) and "starting system b" in b.text(at), b.text(at)); b.ready(); r = b.sh("cat /sd/saves/a.txt; lx-update status"); b.check("with everything that was on /sd", "kept" in r and "running b" in r, r)
+
+parts = {"first": first, "life": twice, "garbage": garbage_, "nolauncher": nolauncher, "cut": cut}
+def one(n):
+    b = None
+    try: b = Board(n); parts[n](b)
+    except Exception as x: bad.append(n); print("FAIL", n, repr(x), getattr(x, "output", ""), flush=True)
+    finally:
+        if b: b.q.kill()
+try:
+    ts = [threading.Thread(target=one, args=(n,)) for n in parts if not only or n in only]; [t.start() for t in ts]; [t.join() for t in ts]
+finally: web.shutdown(); shutil.rmtree(tmp)
+print("console output: slots-*.log"); sys.exit(bool(bad))

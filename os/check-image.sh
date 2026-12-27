@@ -60,6 +60,10 @@ for d in lima kmsro; do t "Mesa driver $d" sh -c "strings -a '$R'/usr/lib/libgal
 t "Mesa has our patches" sh -c "[ \$(grep -c '^$OS/patches/mesa3d/.*patch\$' '$I'/../build/mesa3d-*/.applied_patches_list) = \$(ls '$OS'/patches/mesa3d/*.patch | wc -l) ]"
 for n in store emu.dc emu.fba; do t "icon $n" test -s "$R/usr/share/lx/icons/$n.png"; done
 t "the Store trusts certificates, and asks over TLS" sh -c "[ \$(grep -c BEGIN '$R/etc/ssl/certs/ca-certificates.crt') -gt 50 ] && grep -q '^url https://' '$R/usr/share/lx/store.conf' && strings -a '$R'/usr/lib/libcurl.so.4 | grep -q /etc/ssl/certs"
+for f in usr/sbin/lx-update usr/bin/sbc-healthy usr/share/lx/system.txt; do t "system has $f" test -s "$R/$f"; done
+t "the update looks for this board, over TLS" sh -c "grep -q '^board rock2f\$' '$R/usr/share/lx/update.conf' && grep -q '^url https://' '$R/usr/share/lx/update.conf'"
+t "the boot script knows two systems, and is the same on both partitions" sh -c "grep -aq lx-slots-1 '$W/boot.scr' && cmp '$W/boot.scr' '$R/usr/share/lx/boot.scr'"
+t "the kernel for an update is the one of the card" sh -c "mcopy -n -i '$I/kernel.vfat' ::Image '$W/k2' && cmp '$W/k2' '$W/Image'"
 t "the Store knows two keys" sh -c "[ \$(grep -cE '^key [A-Za-z0-9+/]{43}=\$' '$R/usr/share/lx/store.conf') = 2 ]"
 t "the GPU is opened to apps" grep -q '= lima ] || chmod 666' "$R/etc/init.d/S45drivers"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.script.d/*; do t "script ${f##*/}" sh -n "$f"; done

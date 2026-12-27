@@ -224,7 +224,7 @@ nav{position:static;background:#003a32}nav div{display:flex;gap:22px;max-width:1
 <tr><td>Rockchip firmware files</td><td>Packaged, RK3528 files included</td><td>Options only. There is no open TF-A for this chip yet</td></tr>
 <tr><td>U-Boot</td><td>Mainline has <code>rock-2-rk3528_defconfig</code></td><td>Armbian pairs the vendor kernel with <em>Radxa's</em> U-Boot. Start with that known pair, then try mainline</td></tr>
 <tr><td>Wi-Fi and Bluetooth driver (AIC8800)</td><td>None</td><td>Own package from Radxa's driver source</td></tr>
-<tr><td>Updates</td><td>RAUC</td><td>Slot config and boot counter</td></tr>
+<tr><td>Updates</td><td>lx-update (first plan: RAUC)</td><td>Two systems, tries counted by the boot script; docs/UPDATE.md</td></tr>
 <tr><td>LVGL, gl4es, lx-core, lx-run</td><td>None</td><td>Our packages in a <code>BR2_EXTERNAL</code> tree. Buildroot itself stays unmodified</td></tr>
 </tbody></table>
 <div class="cp"><span>configs/rock2f_defconfig, first version</span><button type="button" data-c="dc">Copy</button></div>

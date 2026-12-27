@@ -30,5 +30,6 @@ Read first: `docs/architecture.html` (the design), then `docs/WORKPLAN.md` (wher
 - `spikes/` Phase 0 experiments; `tests/` tests
 - `sdk/tools/` `papp_build.py`, `papp_check.py`, `papp_dev.py`: how to use them is in `docs/APPS.md`
 - `devlink/` lx-devlink, the network side of `papp_dev.py`
+- `core/lxupdate.c` lx-update, installs a new system into the unused half of the card; `sdk/tools/firmware.py` makes one (`docs/UPDATE.md`)
 - `store/` the Store's address, keys and app texts; `sdk/tools/store.py` makes its list (`docs/STORE.md`)
 - `core/` lx-core, lx-ctl (its command line) and lx-scan (reads the card), lx-bt (Bluetooth, `lxbt.c`), lx-store (`lxstore.c`: downloads apps); `ui.c` is the home screen, the only file that calls LVGL; `run/` lx-run, one file per interface; `CMakeLists.txt` builds them

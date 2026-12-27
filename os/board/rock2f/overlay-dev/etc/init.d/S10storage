@@ -1,8 +1,8 @@
 #!/bin/sh
 # Mounts partitions 1 (boot) and 3 (data) of the card the root file system came from.
 [ "$1" = start ] || exit 0
-node=$(basename "$(readlink -f "/sys/dev/block/$(mountpoint -d /)")")     # mmcblk0p2
-disk=/dev/${node%2}
+node=$(basename "$(readlink -f "/sys/dev/block/$(mountpoint -d /)")")     # mmcblk0p2, or p6: the second system
+disk=/dev/${node%[0-9]}
 mount -t vfat -o ro,umask=077 "${disk}1" /boot || echo "no boot partition"
 mount -t ext4 -o noatime "${disk}3" /data || { echo "no data partition, using RAM"; mount -t tmpfs tmpfs /data; }
 mkdir -p /data/dropbear /data/ssh /data/log /data/bluetooth

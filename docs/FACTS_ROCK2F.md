@@ -477,3 +477,11 @@ emulator handed over, which for a game that draws fewer itself includes repeats.
 
 2026-12-26. 120 launches in a row: the free memory at the end is that of the start, and so is lx-core's. What shrank during development was the board's `/tmp`, which is
 in memory and was filling with the tests' screenshots of 6 MB each; the tests now remove them.
+
+## NES games and the card before the first system update
+
+2026-12-27, the board's own image with the launcher in memory. 30 NES games of the owner started one after another, START pressed twice, a picture of each looked at:
+all run at 60 pictures/s; 28 show their game. Castlevania III (mapper 5) and Recca (mapper 4) run without a picture, also after 15 s: a limit of the P4's NES emulator.
+
+`lx-update status` on the board, read only: finds the card and system a. Partition 3 ends at sector 1802240, partition 4 starts at 4194304, sectors 0x7000 to 0x700f are zero.
+The gap between holds remains of an earlier system on this card; no partition covers them. The update itself has not been installed on the board yet.

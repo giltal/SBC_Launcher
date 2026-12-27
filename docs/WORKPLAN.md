@@ -131,7 +131,8 @@ Someone else can use it.
       2026-12-26 with four apps)
 - [ ] `release` image with two system slots, for SD and eMMC
 - [ ] Boot tuning: kernel config, Falcon mode experiment
-- [ ] System update with rollback (RAUC)
+- [x] System update with rollback: `lx-update` in place of RAUC, brought forward on the owner's word (built 2026-12-27, `docs/UPDATE.md`; passed with a
+      real U-Boot in the emulator, not yet used on a board)
 
 ### Gate
 

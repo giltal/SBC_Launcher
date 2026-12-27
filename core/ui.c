@@ -40,7 +40,7 @@ enum { AUTO_US = 2500000 };
 enum { EDGE = 48, MAX_NAME = 24, REPEAT_FIRST = 350, REPEAT = 130 };
 
 /* what a button does; carried as its user data */
-enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_BT, A_BT_JOIN, A_BT_FORGET, A_STORE, A_ST_GET, A_ST_STOP, A_ST_START, A_ST_AGAIN, A_OFF, A_OFF_YES, A_RESTART_YES,
+enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_BT, A_BT_JOIN, A_BT_FORGET, A_STORE, A_ST_GET, A_ST_STOP, A_ST_START, A_ST_AGAIN, A_OFF, A_OFF_YES, A_RESTART_YES, A_SYS, A_SYS_GET, A_SYS_STOP,
 	A_CARD, A_RESUME, A_SHOT, A_QUIT, A_PK_OK, A_PK_RUN, A_PK_FAV, A_PK_FIND, A_PK_BACK, A_TO_FOLDER = 1000, A_SET_ZONE = 2000, A_TAB = 3000, A_ST_TAB = 3500, A_ANSWER = 4000 };
 /* what a press means */
 enum { K_UP = 1, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_MENU, K_RUN, K_FAV, K_SEARCH, K_TABP, K_TABN, K_PGUP, K_PGDN, K_CANCEL };
@@ -95,6 +95,7 @@ static void store_draw(void);
 static void st_scanned(void);
 static bool s_st_open;
 static void store_show(const char *id);
+static bool s_sys_open;
 static bool over(void) { return s_menu_on || s_asking || s_hold; }        /* the plane over the app is in use */
 static lv_obj_t *scr_now(void) { return lv_display_get_screen_active(s_disp[over()]); }
 
@@ -438,11 +439,41 @@ static void modal_add(const char *t, int a, bool red)
 static void modal_close(void)
 {
 	if (!s_modal) return;
-	focus(NULL); lv_obj_delete_async(s_modal); lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN); s_modal = NULL; s_hold_click = s_st_open = false;
+	focus(NULL); lv_obj_delete_async(s_modal); lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN); s_modal = NULL; s_hold_click = s_st_open = s_sys_open = false;
 	if (s_modal_back && lv_obj_is_valid(s_modal_back)) focus(s_modal_back); else focus(first_goal(root()));
 	s_modal_back = NULL;
 }
 static void message(const char *title, const char *text) { modal_open(title, text); modal_add("OK", A_CLOSE, false); }
+
+/* -- a new system: Settings -> System update -- */
+static unsigned s_sys_gen;
+static void sys_page(void)
+{
+	const sysup_t *s = sysup_state(); char t[700]; bool told = *s->note && (s->state == SYS_NEWEST || s->state == SYS_OFFER);
+	int n = snprintf(t, sizeof t, "This system: %s\n%s%s\n", *s->now ? s->now : "unknown", told ? s->note : "", told ? "\n" : ""); s_sys_gen = s->gen;
+	switch (s->state) {
+	case SYS_LOOKING: snprintf(t + n, sizeof t - n, "Looking for a newer one..."); break;
+	case SYS_NEWEST: snprintf(t + n, sizeof t - n, "It is the newest."); break;
+	case SYS_OFFER: snprintf(t + n, sizeof t - n, "New: %s\n%s\n\nApps, games, saves and settings stay. You can play while it is being installed. If it does not start, this system comes back by itself.", s->next, s->text); break;
+	case SYS_WORKING: snprintf(t + n, sizeof t - n, "Installing %s: %d%%", *s->next ? s->next : "the new system", s->percent); break;
+	case SYS_READY: snprintf(t + n, sizeof t - n, "The new system is installed. It starts when the board is restarted."); break;
+	default: snprintf(t + n, sizeof t - n, "%s", s->note);
+	}
+	modal_open("System update", t);
+	if (s->state == SYS_OFFER) modal_add(LV_SYMBOL_DOWNLOAD " Install", A_SYS_GET, false);
+	if (s->state == SYS_READY) modal_add(LV_SYMBOL_REFRESH " Restart now", A_RESTART_YES, false);
+	if (s->state == SYS_FAILED) modal_add("Try again", A_SYS, false);
+	modal_add(s->state == SYS_WORKING ? "Go on in the background" : "Close", A_CLOSE, false);
+	if (s->state == SYS_WORKING) modal_add("Stop", A_SYS_STOP, true);
+	s_sys_open = true;
+}
+static void sys_look(void)                             /* the box follows what lx-update says */
+{
+	const sysup_t *s = sysup_state(); if (s->gen == s_sys_gen) return;
+	if (s_sys_open && s_modal) { bool stop = s->state == SYS_WORKING && s_focus && s_focus == lv_obj_get_child(lv_obj_get_child(s_modal, 0), -1); sys_page(); if (stop) focus(lv_obj_get_child(lv_obj_get_child(s_modal, 0), -1)); }
+	else if (s->state == SYS_READY && !s_modal && !app_running() && !over()) sys_page();
+	else if (s->state != SYS_READY) s_sys_gen = s->gen;
+}
 
 static void tile_menu(int i)
 {
@@ -1180,6 +1211,9 @@ static void act(int a)
 		put(s_state, a == A_OFF_YES ? "Shutting down" : "Restarting");
 		if (!fork()) { sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, NULL); const char *p = a == A_OFF_YES ? "poweroff" : "reboot"; execlp(p, p, (char *)NULL); _exit(127); }
 		break;
+	case A_SYS: { int s = sysup_state()->state; if (s != SYS_WORKING && s != SYS_READY && s != SYS_LOOKING) sysup_run(false); sys_page(); break; }
+	case A_SYS_GET: sysup_run(true); sys_page(); break;
+	case A_SYS_STOP: sysup_stop(); sys_page(); break;
 	case A_RESUME: menu_close(true); break;
 	case A_SHOT: screenshot(); break;
 	case A_QUIT: ask_reset(); menu_close(false); app_stop(2000); break;
@@ -1344,7 +1378,7 @@ int ui_tick(void)
 	if (s_step >= 0) { map_feed(); int64_t e = s_step_at + STEP_US; if (s_down_at && s_down_at + STOP_US < e) e = s_down_at + STOP_US; if (s_step >= 0 && e < next) next = e; }
 	if (s_mouse_at && now >= s_mouse_at) { s_mouse_at = 0; for (int k = 0; k < 2; k++) lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); }
 	if (s_mb & 1 && mine()) lv_indev_read(s_mouse);             /* a held button may become a long press */
-	wifi_look(); bt_look(); store_look();
+	wifi_look(); bt_look(); store_look(); sys_look();
 	if (idle || over()) {
 		kb_now();
 		uint32_t t = lv_timer_handler(); int k = over() ? UI_MENU : UI_HOME;
@@ -1431,6 +1465,7 @@ static void build_settings(void)
 	lv_obj_t *r; s_set = screen();
 	button(s_set, EDGE, 24, 64, 64, C_FIELD, LV_SYMBOL_LEFT, A_BACK); lv_obj_set_pos(label(s_set, F(28), C_TEXT, "Settings"), EDGE + 88, 38);
 	button(s_set, UI_W - EDGE - 220, 28, 220, 56, C_RED, LV_SYMBOL_POWER " Shut down", A_OFF);
+	button(s_set, UI_W - EDGE - 220 - 12 - 270, 28, 270, 56, C_BLUE, LV_SYMBOL_REFRESH " System update", A_SYS);
 	r = row(110, LV_SYMBOL_VOLUME_MAX, "Volume"); s_vol = slider(r, 330, 27, UI_W - 2 * EDGE - 330 - 36); lv_obj_add_event_cb(s_vol, on_volume, LV_EVENT_VALUE_CHANGED, NULL); s_vol_val = label(r, F(24), C_DIM, ""); lv_obj_align(s_vol_val, LV_ALIGN_LEFT_MID, 226, 0);
 	enum { HALF = (UI_W - 2 * EDGE - 12) / 2 };
 	r = row(188, LV_SYMBOL_PLAY, "At boot"); lv_obj_set_width(r, HALF); s_auto_btn = button(r, 210, 8, HALF - 232, 50, C_BLUE, "", A_AUTO);

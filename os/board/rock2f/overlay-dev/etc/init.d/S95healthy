@@ -1,0 +1,4 @@
+#!/bin/sh
+# After an update: tells the boot script that this system works. If it does not, it restarts, and after three tries the old one is back.
+[ "$1" = start ] || exit 0
+/usr/bin/sbc-healthy > /run/healthy.log 2>&1 &
