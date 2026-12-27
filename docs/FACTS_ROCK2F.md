@@ -423,7 +423,7 @@ the emulator, but was not on the board yet, so the start-up time from power is n
 - A file from the P4's release on GitHub, over TLS and GitHub's redirect: 0.7 to 1.5 s until it was fetched and refused as not being our list.
 - `lx-store` runs as `nobody` with 7 to 9 MB, and only while the Store is open.
 - The image grows by 1 MB (libcurl, certificates, lx-store): 61 MB.
-- Not tried: Wi-Fi, power lost while installing.
+- Not tried: power lost while installing. (Wi-Fi: see "Wi-Fi and the Store over it" below.)
 - The first four apps for the Store (Doom 1.0.2, Calculator 1.0.0, Clock 2.0.0, Files 1.2.9), as built for it: each starts, draws and ends with exit 0. Their list, signed with a test key, is shown right.
 - The list signed by the owner, with the keys as in the image: all four apps installed from it (into a folder in memory), each the signed file, started from the Store and ended with exit 0.
 - From GitHub, with the image's own `store.conf`, wired network: the list in 0.5 s, each of the four apps installed (into a folder in memory) in about 1 s, the signed file, started and ended with exit 0.
@@ -503,3 +503,13 @@ The gap between holds remains of an earlier system on this card; no partition co
 - System a (partition 2) started at the first try and was accepted by itself within 26 s of the kernel's start. So both places on the card have now been written and started.
 - `/sd`: the same 417 files, sizes and times. First picture 5.6 s on the kernel clock. No read or write errors in the kernel log.
 - `lx-update check` afterwards: nothing newer.
+
+## Wi-Fi and the Store over it
+
+2026-12-27, version 2026.12.27-1000:
+
+- The owner joined a WPA2 network (2.4 GHz) from the settings, the password typed on the TV. Connected 2 s after the password was confirmed, address 6 s later. Signal -62 dBm, 286 Mbit/s.
+- With the cable in, the cable is used (Wi-Fi has metric 100). Its way to the internet taken out by hand: the list of the Store was there after 1 s; Calculator removed and
+  installed again with the Store's own buttons, 198 kB over `wlan0`, checksum that of the release, and it starts.
+- By reading the settings: `ignore_routes_with_linkdown` was 0, so with only the cable pulled out the board would have gone on using it. Set by `sbc-ethernet` from the next system on; `tests/two_networks.sh`.
+- Not tried on the board: the cable really pulled out, 5 GHz, Wi-Fi joining by itself after a restart.
