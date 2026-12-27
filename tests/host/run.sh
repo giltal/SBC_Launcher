@@ -24,6 +24,7 @@ for c in 0 1 2 3; do mk rock2f $c 2016000 0x410fd034 0; done
 $B/cpu $B/a733 A733 | grep -q 'perf 0x3 eff 0xfc; order: 0->cpu6(d0b) 1->cpu7(d0b)'
 $B/cpu $B/rock2f ROCK2F | grep -q 'perf 0xf eff 0;'
 echo "PASS core ranking (simulated A733 and ROCK 2F)"
+if command -v ip >/dev/null && unshare -rn true 2>/dev/null; then sh tests/two_networks.sh; else echo "SKIP two networks: needs ip and unshare"; fi
 
 L=prototypes/loader; S=sdk/runtime/sdk_module.c
 $A64 -w -O2 -rdynamic $I $L/host.c -o $B/lx-run -ldl

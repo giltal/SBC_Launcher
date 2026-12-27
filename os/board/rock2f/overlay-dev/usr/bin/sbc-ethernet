@@ -4,6 +4,8 @@
 for m in r8152 ax88179_178a asix cdc_ether cdc_ncm rndis_host smsc95xx smsc75xx lan78xx dm9601 sr9700 sr9800 ch9200 rtl8150; do
 	modprobe -q $m
 done
+# With the cable pulled out, its way to the internet must not stand before that of Wi-Fi
+echo 1 > /proc/sys/net/ipv4/conf/all/ignore_routes_with_linkdown
 while :; do
 	for n in /sys/class/net/*; do
 		i=${n##*/}
