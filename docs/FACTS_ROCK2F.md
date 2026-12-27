@@ -574,3 +574,21 @@ a26 a78 a800 arcade dc fba gb gba gbc genesis gg n64 neogeo nes pce psp psx sgx 
   from a table at 08522038; the file has rubbish there, and no such table anywhere else, so it jumps to a845cd38. With `gpsp_drc=disabled` (interpreter) the same file "runs" at 100 % with a white screen only:
   a picture count alone does not show that a game works. MD5 of the file: 854f09b208feba40e7664e2fd9395c70. The other five GBA games run.
 - The same evening system 2026.12.27-1423 was installed with `lx-update install --unsigned` into b; it started at once and was made the good one within 28 s of the start. `/sd` and `/data` as before.
+
+## The games of the P4 and of the e3d engine
+
+2026-12-27, system 1423. Each started from memory, with pad presses, its pictures looked at. Pictures a second after the start, memory in use:
+
+| Games | | |
+|---|---|---|
+| carrotpeak cinderhorn driftrock dustline gorgewing shardwall skyguard skyrift spacekarting voidmarch whackamole | 60 | 33 to 44 MB |
+| Quake | 60 | 11 MB |
+| Duke Nukem 3D | 60 | 3 MB |
+| OpenTyrian | 60 | 2 MB |
+| Descent | 60 in the level, 35 in the briefing | 5 MB |
+
+- Quake and Duke crashed at first: half of an address was lost. A library linked for 0x10000000 is loaded there by glibc (code at 0x10010000), and memory from 0x20000000 on was free.
+- Duke saved a game; Quake saved one and loaded it. Saving in OpenTyrian and Descent was not tried; Descent saves with Alt+F2, so only with a keyboard. Sound was not listened to.
+- Quake passes over the first A in its menu after "New game", on the P4 too by its source.
+- Runs of 12 to 35 seconds, with no person playing.
+- Descent II: says that its game data is missing (`descent2.ham`).

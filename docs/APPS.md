@@ -77,13 +77,28 @@ PINs lock everybody out for a minute, then longer each time.
 build does not say that they run: the ones in the tests do, and
 clock, calc, files and fast_bench were tried on the ROCK 2F. NES, Game Boy
 and Master System play a small game made by `tests/tiny_roms.py`, on the board too. 13 more emulators open their file picker there and
-have not played a game: a78, a800, col, gbc, genesis, gg, gw, lynx, neogeo, ngp, pce, snes, spectrum. OpenTyrian started and left again.
+have not played a game: a78, a800, col, gbc, genesis, gg, gw, lynx, neogeo, ngp, pce, snes, spectrum. Later ones: `docs/EMULATORS.md`.
+Doom, Quake, Duke Nukem 3D, OpenTyrian and Descent are played on the board (2026-12-27), Descent II builds; what they need is below.
 
 | Not yet | Because |
 |---|---|
 | gba, irq_test, perf_bench, psx | RISC-V assembly or build steps |
 | education, internet_archive, muedit | their scripts need `pyelftools` or LVGL on the PC; not tried further |
 | arduboy, azip, ws | define `operator new` as `noexcept`, which this compiler refuses |
-| a26, c64, descent2 | names that clash with this C or C++ library |
-| duke3d, quake | their network code or memory wrapper replaces a part that is missing here |
+| a26, c64 | names that clash with this C or C++ library |
 | hid_test | includes a file from inside the P4 launcher |
+
+### The P4's own games
+
+`papp_build.py` knows them by name; `sdk/v1compat/games.py` says what each needs. Their source stays as it is.
+
+| Game | Needs here |
+|---|---|
+| Quake, Duke Nukem 3D | They keep addresses in 32 bits. The app is linked for 256 MB (`low.ld`), and all memory it asks for comes from below 2 GB (`v1_low.c`) |
+| Quake | the folders for saved games and settings (`v1_quake.c`) |
+| Duke Nukem 3D | A selects and B goes back in its menus (`v1_duke3d_pad.c`): it knows only Space and Enter |
+| OpenTyrian | `long` is 8 bytes here, 4 in its files (`v1_tyrian.h`) |
+| Descent, Descent II | a pilot's name, PLAYER, which a pad cannot type (`pilot.h`) |
+| Whack-a-Mole 3D | a cross for the pad and the mouse, as there is no touch screen (`sdk/e3d/pad_touch.h`) |
+
+Where a licence asks for its text to go along (Duke's BUILD engine, Descent), the text is inside the app (`legal.c`).

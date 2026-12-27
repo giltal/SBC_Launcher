@@ -106,7 +106,7 @@ One of each kind, before breadth.
 ### Build
 
 - [x] e3d GL backend, then the demo show and Space Karting (`docs/E3D.md`; the engine's nine other games run with it too)
-- [ ] Quake with a GL renderer, then Descent
+- [ ] Quake with a GL renderer, then Descent (both play with their own drawing by the processor since 2026-12-27)
 - [ ] NES, SNES and Genesis from P4 source
 - [x] GBA and PlayStation, with their cores' ARM JITs replacing the RISC-V ones (libretro cores, `docs/EMULATORS.md`)
 - [x] What the P4 is too small for: Nintendo 64, Dreamcast, PSP, Arcade; also Atari 2600 and SuperGrafx (2026-12-27, not yet played by a person)
@@ -128,7 +128,7 @@ Someone else can use it.
 
 - [ ] NET, Wi-Fi picker, Bluetooth pads, first-start setup
 - [x] Store with an architecture field per app, checksums and signed catalogue (built 2026-12-26, `docs/STORE.md`; open since
-      2026-12-26 with four apps)
+      2026-12-26 with four apps; 15 games are ready to follow, 2026-12-27)
 - [ ] `release` image with two system slots, for SD and eMMC
 - [ ] Boot tuning: kernel config, Falcon mode experiment
 - [x] System update with rollback: `lx-update` in place of RAUC, brought forward on the owner's word (built 2026-12-27, `docs/UPDATE.md`; passed with a

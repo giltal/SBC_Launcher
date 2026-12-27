@@ -98,7 +98,14 @@ An app that is left out of the list leaves the Store; it stays on the boards tha
 
 ## Which apps
 
-Decided: only apps that were played on a board, and no community apps at first. `store/apps.json` has Doom, Calculator, Clock and Files. Open:
+Decided: only apps that were played on a board, and no community apps at first. `store/apps.json` has Doom, Calculator, Clock and Files, and since
+2026-12-27 the 11 games of the e3d engine, Quake, OpenTyrian, Duke Nukem 3D and Descent. No game data is in the Store: the texts say which file is needed.
+
+- **Duke Nukem 3D** and **Descent** may be given away only free of charge (BUILD licence, Parallax licence). In this Store they are; they must not be on a board
+  or a card that is sold. Their licences are inside the apps.
+- **Descent II** builds, but was not played: `descent2.ham` is missing from the game data here. So it is not in the list.
+
+Open:
 
 - **Master System**: its core is GPL, the Z80 part in it forbids commercial use. These two do not go together, whoever publishes it. Better replace that part first.
   Neo Geo has the same Z80 code.

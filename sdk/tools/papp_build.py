@@ -39,7 +39,7 @@ CXX = (".cpp", ".cc", ".cxx", ".C")
 SCRIPTED = False     # running an app's own build.py
 MENU, X = 1 << 31, 1 << 2                # PAPP_BTN_MENU, PAPP_BTN_X
 # P4 apps with a menu of their own and what opens it. MENU also is a touch at the left edge, which the P4's odroid layer knows
-MENUS = {"nes": MENU, "gw": X, "ngp": X, "ws": X, "doom": X}
+MENUS = {"nes": MENU, "gw": X, "ngp": X, "ws": X, "doom": X, "opentyrian": X, "quake": MENU, "duke3d": MENU}
 CLOCKS = ("auto", "steady", "full")      # PAPP_CLOCK_*
 ICON_SIZE = 88       # what the home screen shows; other sizes are scaled to it
 
@@ -83,14 +83,25 @@ def app_version(sources, version_dir=None):
 
 
 def v1_game(name, sources):
-    """A P4 game brings its own C library glue: ours takes its place. -> sources, {file name: flags}"""
+    """A P4 game brings its own C library glue: ours takes its place. -> sources, {file name: flags}, linker flags"""
     sources = [s for s in sources if os.path.basename(s) != "cxx_papp.c"]      # pthreads for C++: glibc has them
-    if not any(os.path.basename(s) == "papp_syscalls.c" for s in sources):
-        return list(sources), {}
     v1 = os.path.join(SDK, "v1compat")
-    extra, flags = runpy.run_path(os.path.join(v1, "games.py"))["GAMES"].get(name, ([], {}))
-    return [s for s in sources if os.path.basename(s) != "papp_syscalls.c"] + \
-        [os.path.join(v1, f) for f in ["v1_linux.c"] + extra], flags
+    table = runpy.run_path(os.path.join(v1, "games.py"))
+    legal, legal_flags = [], {}
+    if name in table["LEGAL"]:
+        notice, text = table["LEGAL"][name]
+        at = next(d for d in (os.path.dirname(os.path.abspath(s)) for s in sources) if os.path.exists(os.path.join(d, text)))
+        legal, legal_flags = [os.path.join(v1, "legal.c")], {"legal.c": [f'-DNOTICE="{notice}"', f'-DLEGAL="{os.path.join(at, text)}"']}
+    if not any(os.path.basename(s) == "papp_syscalls.c" for s in sources):
+        return list(sources) + legal, dict(table["APPS"].get(name, {}), **legal_flags), []
+    game = table["GAMES"].get(name, {})
+    low = game.get("low")
+    sources = [s for s in sources if os.path.basename(s) != "papp_syscalls.c"] + \
+        [os.path.join(v1, f) for f in ["v1_linux.c"] + game.get("add", [])]
+    flags = {os.path.basename(s): game.get("flags", {}).get(os.path.basename(s), []) +
+             (["-include", os.path.join(v1, game["include"])] if "include" in game and os.path.basename(s) not in game.get("skip", ()) else []) for s in sources}
+    flags.update(legal_flags)
+    return sources + legal + ([os.path.join(v1, "v1_low.c")] if low else []), flags, ["-Wl,-T," + os.path.join(v1, "low.ld")] if low else []
 
 
 def e3d_game(sources):
@@ -128,7 +139,7 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
     runtime = [os.path.join(SDK, "runtime", f) for f in ("sdk_module.c", "libc_extra.c")]
     if menu is None:
         menu = MENU if any(os.path.basename(s) == "odroid_papp.c" for s in sources) else MENUS.get(name, 0)
-    sources, quirks = v1_game(name, sources)
+    sources, quirks, v1_link = v1_game(name, sources)
     version = app_version(sources, version_dir)
     sources, e3d_flags = e3d_game(sources)
     own = [f'-DPAPP_APP_VERSION="{version}"'] if version else []
@@ -171,7 +182,7 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
         f.write("\n".join('"' + t[2].replace("\\", "/") + '"' for t in todo) + "\n")
     papp, elf = (os.path.join(out_dir, name + x) for x in (".papp", ".elf"))
     link = compiler(any(s.endswith(CXX) for s in sources)) + ["-shared", "-fPIC", "-Wl,--gc-sections", "-Wl,-soname," + name + ".papp",
-                                                             "@" + rsp] + clean(extra_ldflags) + clean(extra_libs) + ["-lm"]
+                                                             "@" + rsp] + clean(extra_ldflags) + v1_link + clean(extra_libs) + ["-lm"]
     for out, strip in ((elf, []), (papp, ["-s"])):
         if subprocess.run(link + strip + ["-o", out]).returncode:
             sys.exit(f"papp_build: {name}: the link failed")
