@@ -76,6 +76,11 @@
 | 2026-12-26 | e3d's GPU drawing lives here, in `sdk/e3d/`, and `papp_build.py` puts it under the engine's own calls. No `e3d_begin_gl` as in the architecture | Every e3d game gets it with not one line changed, start-up and frame call included, and the engine's repository stays as it is |
 | 2026-12-26 | A game's texts and menus stay 2D drawing by the CPU, laid over the GPU's scene; one colour (0xE81E) marks where the scene shows | Games draw and darken directly in the picture's memory. The alternative was to rewrite each game's texts |
 | 2026-12-26 | e3d draws three times the board's `safe_size` in pixels | It has no textures. Measured: 60 fps at 1200x720, 50 at 1600x960 |
+| 2026-12-26 | The home screen follows the P4's: the Store first, then folders and apps in the P4's order, and an icon for every emulator, also one whose folder has none | The owner's word |
+| 2026-12-26 | The large emulators are libretro cores at the versions RetroArch-PI pins, each one an ordinary app with our own host in it (`docs/EMULATORS.md`) | The owner asked for RetroArch-PI's emulators. With RetroArch itself there would be a second menu, a second set of button settings and one program that must be right for all |
+| 2026-12-26 | Emulators' GPU cores draw through `papp_gpu` like every app | They get no rights over the display |
+| 2026-12-26 | MAME and FB Alpha are not put in the Store | Their licences forbid any use for money. The owner can still have them on a card |
+| 2026-12-27 | Mesa's Lima driver gets a patch of ours, `os/patches/mesa3d`, through Buildroot's own patch folder | Half of the Dreamcast's drawing thread was spent there. Every GL app gains |
 
 ## Proposed changes to interfaces shared with the P4
 

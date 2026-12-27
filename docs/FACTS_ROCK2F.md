@@ -440,3 +440,38 @@ the emulator, but was not on the board yet, so the start-up time from power is n
 - Carrot Peak, Cinderhorn, Driftrock, Dustline, Gorgewing, Shardwall, Skyguard, Skyrift, Voidmarch, Whack-a-Mole 3D and the engine's three examples:
   started for 9 seconds each, 60 fps, the picture is right by eye on a screenshot, exit 0. Not played by a person.
 - HOME opens its menu over Space Karting in 34 ms.
+
+## Emulators from libretro cores
+
+2026-12-27, same board, wired, programs run from memory, `os/patches/mesa3d` in the GPU driver. Games of the owner, each 40 to 90 s, buttons pressed by a script
+and the picture looked at on a screenshot; no person has played them yet. Speed is sound made per second, 100 % is the console's own. "Pictures" are those the
+emulator handed over, which for a game that draws fewer itself includes repeats.
+
+| Emulator | Game, scene | Speed | Pictures a second | Processor, of 400 % |
+|---|---|---|---|---|
+| Atari 2600 | Pitfall | 100 % | 60 | 65 % |
+| Game Boy Advance | Castlevania: Aria of Sorrow | 100 % | 60 | 10 % |
+| SuperGrafx | Soldier Blade | 100 % | 60 | 25 % |
+| PlayStation | Crash Team Racing; Colin McRae Rally 2 (menu); Rockman 8 | 100 % | 60, PAL 50 | 20 to 81 % |
+| Nintendo 64 | Mario Kart 64 (race), Super Mario 64, Zelda: Ocarina, Star Fox 64, Wave Race 64, Banjo-Kazooie, Yoshi's Story | 99 to 102 %, less while loading | 60 | 33 to 66 % |
+| Arcade (MAME) | Street Fighter II, Super Street Fighter II Turbo, Marvel vs Capcom, Mortal Kombat II, OutRun, The Simpsons, Star Wars, Pac-Man, DonPachi | 100 % | the machine's own, 30 to 60 | 16 to 68 % |
+| Arcade (MAME) | **Tekken 3** | **61 to 70 %** | 37 to 42 | 101 %: one thread, as fast as it goes |
+| Arcade (FB Alpha) | KOF 98, Metal Slug, Metal Slug 3, Garou, Gururin | 100 % | 59 | 27 to 35 % |
+| PSP | Space Invaders Extreme (play) | 100 % | 60 or more | 115 % |
+| PSP | Burnout Legends (race) | 93 to 100 % | 22 to 37 | 117 % |
+| Dreamcast | Cosmic Smash, Gunbird 2 | sound 100 % | 51 to 60 | 110 % |
+| Dreamcast | Jet Grind Radio (street) | 96 to 103 % | 26 to 30 | 155 % |
+| Dreamcast | Crazy Taxi 2 (city) | **85 to 89 %** | 36 to 41 | 160 % |
+| Dreamcast | **Sega Rally 2** (race) | **45 to 80 %** | 27 to 29 | 130 % |
+
+- Dreamcast's sound runs on a clock of its own and stays even when the game falls behind; the game is then slower, not the sound. The speeds of the last three
+  were measured with `reicast_threaded_audio=disabled`, where both run together.
+- What the driver patch and Flycast's new buffers do, Jet Grind Radio, same scene: 12.7 pictures a second before, 19.2 with the driver patch, 25.9 with both.
+- Saving and loading from the game menu works on Nintendo 64, PlayStation and Dreamcast (17, 4 and 28 MB).
+- The Neo Geo games need a complete `neogeo.zip`. One of the owner's two has only four files; with it Metal Slug 3 and Garou do not start.
+- `lima ... mmu page fault` in the kernel's log comes when a game is ended by force in mid-picture. The unpatched driver does it as well, and the GPU carries on.
+
+## Memory while working
+
+2026-12-26. 120 launches in a row: the free memory at the end is that of the start, and so is lx-core's. What shrank during development was the board's `/tmp`, which is
+in memory and was filling with the tests' screenshots of 6 MB each; the tests now remove them.

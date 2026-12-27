@@ -24,8 +24,8 @@ Read first: `docs/architecture.html` (the design), then `docs/WORKPLAN.md` (wher
 `tests/board/run.sh` runs the same launcher tests on the board, from its memory: no new image needed.
 
 ## Layout
-- `abi/` interfaces; `sdk/` app SDK (headers and runtime from the P4 repo, plus the module record and OpenGL: standard headers, and `runtime/gl_calls.c` made by `tools/gl_calls.py`; `v1compat/` for the P4's v1 games; `e3d/` draws the e3d engine's 3D with the GPU, `docs/E3D.md`)
-- `boards/` board profiles; `os/` Buildroot external tree, with Buildroot as a submodule
+- `abi/` interfaces; `sdk/` app SDK (headers and runtime from the P4 repo, plus the module record and OpenGL: standard headers, and `runtime/gl_calls.c` made by `tools/gl_calls.py`; `v1compat/` for the P4's v1 games; `e3d/` draws the e3d engine's 3D with the GPU, `docs/E3D.md`; `libretro/` makes an app of a libretro emulator core, `docs/EMULATORS.md`)
+- `boards/` board profiles; `os/` Buildroot external tree, with Buildroot as a submodule; `os/patches/` our changes to its packages
 - `prototypes/` throwaway proofs, not product code: replace them, do not grow them
 - `spikes/` Phase 0 experiments; `tests/` tests
 - `sdk/tools/` `papp_build.py`, `papp_check.py`, `papp_dev.py`: how to use them is in `docs/APPS.md`

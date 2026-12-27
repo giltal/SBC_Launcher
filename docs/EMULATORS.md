@@ -31,6 +31,7 @@ Speeds on the ROCK 2F: `docs/FACTS_ROCK2F.md`.
 - Games in the folder above; the names RetroArch-PI uses (`atari2600`, `pcesupergrafx`, `mame`, `dreamcast`, `neogeo`) work too, if the short one is not there.
 - `/sd/bios`: PlayStation BIOS (`SCPH-1001.bin` and the like; without one some games do not start) and the folder `PPSSPP`, PPSSPP's own `assets`, for PSP texts.
   Dreamcast needs none.
+- `neogeo.zip` beside the Neo Geo games in `fba`, a complete one (28 files in the newer sets; one with only `neo-geo.rom`, `ng-lo.rom`, `ng-sfix.rom` and `ng-sm1.rom` is too old for many games).
 - `/sd/odroid/data/<app>/`: saved games. `<game>.sav` is the menu's "Save game", `<game>.srm` the cartridge's battery, written ten seconds after a change
   at the latest. Memory cards are there too.
 

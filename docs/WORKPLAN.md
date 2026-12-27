@@ -108,7 +108,9 @@ One of each kind, before breadth.
 - [x] e3d GL backend, then the demo show and Space Karting (`docs/E3D.md`; the engine's nine other games run with it too)
 - [ ] Quake with a GL renderer, then Descent
 - [ ] NES, SNES and Genesis from P4 source
-- [ ] GBA and PlayStation, with their cores' ARM JITs replacing the RISC-V ones
+- [x] GBA and PlayStation, with their cores' ARM JITs replacing the RISC-V ones (libretro cores, `docs/EMULATORS.md`)
+- [x] What the P4 is too small for: Nintendo 64, Dreamcast, PSP, Arcade; also Atari 2600 and SuperGrafx (2026-12-27, not yet played by a person)
+- [x] Home screen in the P4's order, with its icons
 
 ### Gate
 
