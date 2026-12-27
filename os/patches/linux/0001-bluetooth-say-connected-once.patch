@@ -1,0 +1,21 @@
+Bluetooth: say once that a device is connected, not with every packet
+
+6.1.118 took over one half of an upstream change: hci_acldata_packet() calls
+mgmt_device_connected() for every packet, and that no longer looks at
+HCI_CONN_MGMT_CONNECTED itself. A controller sends 137 reports a second, so
+bluetoothd was told 137 times a second that it had just connected, and each
+time wrote "last used" to the card and two lines to the log. The sticks waited
+behind the card. The guard is the one the other callers have.
+
+--- a/net/bluetooth/hci_core.c
++++ b/net/bluetooth/hci_core.c
+@@ -3846,7 +3846,8 @@
+ 
+ 	hci_dev_lock(hdev);
+ 	conn = hci_conn_hash_lookup_handle(hdev, handle);
+-	if (conn && hci_dev_test_flag(hdev, HCI_MGMT))
++	if (conn && hci_dev_test_flag(hdev, HCI_MGMT) &&
++	    !test_and_set_bit(HCI_CONN_MGMT_CONNECTED, &conn->flags))
+ 		mgmt_device_connected(hdev, conn, NULL, 0);
+ 	hci_dev_unlock(hdev);
+ 
