@@ -1,6 +1,7 @@
 /* vpad <seconds>: an Xbox pad with motors, a DualShock with its motion sensors, a keyboard and a mouse that exist only in
  * the kernel (uinput). Holds something down on each, lets go a second before the end, then unplugs them all.
  * Prints the rumble it is asked for.
+ * vpad wheel <seconds>: a Logitech G25 as the kernel shows it, with its motor; prints every order to the motor.
  * vpad press <what>...: the Xbox pad alone, pressing one thing after another: an event code, u d l r (d-pad), 2 or 5 (left or right trigger), . (half a second) */
 #include <fcntl.h>
 #include <linux/uinput.h>
@@ -20,7 +21,7 @@ static int make(const char *name, int vid, int pid, const int *keys, const int (
 		struct uinput_abs_setup a = { .code = (*abs)[0], .absinfo = { .minimum = (*abs)[1], .maximum = (*abs)[2], .resolution = (*abs)[3] } };
 		ioctl(fd, UI_ABS_SETUP, &a);
 	}
-	if (ff) { ioctl(fd, UI_SET_EVBIT, EV_FF); ioctl(fd, UI_SET_FFBIT, FF_RUMBLE); }
+	if (ff) { ioctl(fd, UI_SET_EVBIT, EV_FF); ioctl(fd, UI_SET_FFBIT, ff == 2 ? FF_CONSTANT : FF_RUMBLE); if (ff == 2) ioctl(fd, UI_SET_FFBIT, FF_AUTOCENTER); }
 	if (motion) ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_ACCELEROMETER);
 	struct uinput_setup s = { .id = { BUS_USB, vid, pid, 1 }, .ff_effects_max = ff ? 4 : 0 }; strcpy(s.name, name);
 	if (ioctl(fd, UI_DEV_SETUP, &s) || ioctl(fd, UI_DEV_CREATE)) { perror(name); exit(1); }
@@ -47,6 +48,22 @@ int main(int c, char **v)
 	}
 	double T = c > 1 ? atof(v[1]) : 5, t0 = now(); int step = 0;
 	setvbuf(stdout, NULL, _IOLBF, 0);
+	if (c > 2 && !strcmp(v[1], "wheel")) {
+		static const int wa[][4] = { { ABS_X, 0, 16383, 0 }, { ABS_Y, 0, 255, 0 }, { ABS_Z, 0, 255, 0 }, { ABS_RZ, 0, 255, 0 }, { ABS_HAT0X, -1, 1, 0 }, { ABS_HAT0Y, -1, 1, 0 }, { -1 } };
+		int wb[20]; for (int i = 0; i < 16; i++) wb[i] = BTN_JOYSTICK + i; for (int i = 16; i < 19; i++) wb[i] = BTN_TRIGGER_HAPPY + i - 16; wb[19] = 0;
+		int w = make("G25 Racing Wheel", 0x046d, 0xc299, wb, wa, NULL, 2, 0), level = 0; T = atof(v[2]);
+		put(w, EV_ABS, ABS_X, 8192); put(w, EV_ABS, ABS_Y, 255); put(w, EV_ABS, ABS_Z, 255); put(w, EV_ABS, ABS_RZ, 255); put(w, EV_SYN, SYN_REPORT, 0);
+		while (now() - t0 < T) {
+			struct pollfd pf = { w, POLLIN, 0 }; struct input_event i; poll(&pf, 1, 10);
+			while (read(w, &i, sizeof i) == sizeof i) {
+				if (i.type == EV_UINPUT && i.code == UI_FF_UPLOAD) { struct uinput_ff_upload u = { .request_id = i.value }; ioctl(w, UI_BEGIN_FF_UPLOAD, &u); level = u.effect.u.constant.level; printf("force %d type %x direction %x\n", level, u.effect.type, u.effect.direction); u.retval = 0; ioctl(w, UI_END_FF_UPLOAD, &u); }
+				if (i.type == EV_UINPUT && i.code == UI_FF_ERASE) { struct uinput_ff_erase u = { .request_id = i.value }; ioctl(w, UI_BEGIN_FF_ERASE, &u); ioctl(w, UI_END_FF_ERASE, &u); }
+				if (i.type == EV_FF && i.code == FF_AUTOCENTER) printf("spring %d\n", i.value); else if (i.type == EV_FF) printf("force %s\n", i.value ? "on" : "off");
+			}
+			if (!step && now() - t0 > 1) { step = 1; put(w, EV_ABS, ABS_X, 16383); put(w, EV_ABS, ABS_Z, 0); put(w, EV_ABS, ABS_RZ, 128); put(w, EV_KEY, BTN_JOYSTICK + 4, 1); put(w, EV_KEY, BTN_JOYSTICK + 12, 1); put(w, EV_SYN, SYN_REPORT, 0); }
+		}
+		return 0;
+	}
 	int k = make("Virtual keyboard", 0x1209, 1, kb, NULL, NULL, 0, 0), m = make("Virtual mouse", 0x1209, 2, mb, NULL, rel, 0, 0);
 	int p = make("Virtual DualShock", 0x054c, 0x9999, btn, xa, NULL, 0, 0), q = make("Virtual DualShock Motion Sensors", 0x054c, 0x9999, NULL, ma, NULL, 0, 1);
 	int x = make("Microsoft X-Box 360 pad", 0x045e, 0x028e, btn, xa, NULL, 1, 0);

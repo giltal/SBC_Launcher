@@ -33,7 +33,9 @@ enum {                               /* direction, descriptor */
 	LX_ASK,                      /* run, memfd with an lx_ask_t: show this and wait for the user */
 	LX_ANSWER,                   /* core: exactly one for each LX_ASK, unless the app is asked to end */
 	LX_ASK_DONE,                 /* run: the last answer was the last; picture and input go back to the app */
+	LX_WHEEL,                    /* run: a wheel's motor */
 };
+enum { LX_WHEEL_RANGE, LX_WHEEL_FORCE, LX_WHEEL_SPRING };
 enum { LX_START_CANNOT_LOAD = 124, LX_START_MISSING_IFACE = 125, LX_START_NOT_MODULE = 126 };   /* exit status after FAIL */
 
 typedef struct {
@@ -51,6 +53,7 @@ typedef struct {
 		struct { int32_t code; } exit;
 		struct { uint32_t id, rate, frames; } audio;
 		struct { uint32_t player, ms; uint16_t strong, weak; } rumble;
+		struct { uint32_t player, what; int32_t value; } wheel;     /* what: LX_WHEEL_* */
 		struct { int32_t what, index; } answer;
 		struct { uint32_t loading; } done;     /* 1 = a file was chosen: no home screen until the app's first picture */
 	};

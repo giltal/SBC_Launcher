@@ -4,6 +4,7 @@
 #include "pad.h"
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -54,6 +55,7 @@ void pad_setup(pad_t *p)
 	static const char *const by_name[] = { "xpad", "microsoft", "playstation", "sony", "nintendo", "xpadneo", "steam", "" };
 	p->by_name = false;
 	for (size_t i = 0; i < sizeof by_name / sizeof *by_name; i++) if (!strcmp(p->driver, by_name[i])) p->by_name = true;
+	if (!*p->driver && bit_get(p->key, BTN_JOYSTICK) && !bit_get(p->key, BTN_GAMEPAD)) p->by_name = false;      /* a joystick or wheel without a driver: its buttons have numbers only */
 	p->xbox_names = !strcmp(p->driver, "xpad") || !strcmp(p->driver, "microsoft") || !strcmp(p->driver, "xpadneo") || (!*p->driver && (strcasestr(p->name, "x-box") || strcasestr(p->name, "xbox")));
 	padmap_clear(&p->map);
 	p->nbuttons = 0;
@@ -161,7 +163,7 @@ uint32_t pad_mapped(const pad_t *p, uint32_t b)
 /* -- gamepads.txt: VID:PID, then <button it reports>=<button it should be>, kind=, <axis>=[-]<stick>; # name -- */
 static int find(const char *const *t, int n, const char *s, size_t len) { for (int i = 0; i < n; i++) if (t[i] && strlen(t[i]) == len && !strncasecmp(t[i], s, len)) return i; return -1; }
 static const char *const btn[PAD_MAP_BITS] = { "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "L3", "R3", "HOME", "MISC", "BIT14", "BIT15", "UP", "DOWN", "LEFT", "RIGHT" };
-void padmap_clear(padmap_t *m) { m->kind = -1; m->naxis = 0; for (int i = 0; i < PAD_MAP_BITS; i++) m->btn[i] = i; }
+void padmap_clear(padmap_t *m) { m->kind = -1; m->naxis = 0; m->range = 0; m->spring = -1; for (int i = 0; i < PAD_MAP_BITS; i++) m->btn[i] = i; }
 bool padmap_line(const char *l, uint16_t vid, uint16_t pid, padmap_t *m)
 {
 	static const char *const axis[PAD_ROLES] = { "X", "Y", "Z", "RX", "RY", "RZ", "SLIDER", "DIAL", "WHEEL", "THROTTLE", "RUDDER", "STEERING", "ACCEL", "BRAKE", "SLIDER2" };
@@ -179,6 +181,8 @@ bool padmap_line(const char *l, uint16_t vid, uint16_t pid, padmap_t *m)
 			int from = find(btn, PAD_MAP_BITS, s, kn), to = none ? 0xFF : find(btn, PAD_MAP_BITS, w, vn), a = find(axis, PAD_ROLES, s, kn), st = none ? 0xFF : find(stick, 6, w + inv, vn - inv);
 			if (from >= 0 && to >= 0) m->btn[from] = to;             /* X and Y are buttons and axes: the value decides */
 			else if (kn == 4 && !strncasecmp(s, "kind", 4)) m->kind = find(kind, 7, w, vn);
+			else if (kn == 5 && !strncasecmp(s, "range", 5)) { int r = atoi(w); m->range = r <= 0 ? 0 : r < 40 ? 40 : r > 900 ? 900 : r; }
+			else if (kn == 6 && !strncasecmp(s, "spring", 6)) { int r = atoi(w); m->spring = r < 0 ? 0 : r > 100 ? 100 : r; }
 			else if (a >= 0 && st >= 0 && m->naxis < 8) {
 				if (a == PAPP_AXIS_THROTTLE) a = SLIDER;         /* one code in the kernel, see k_role */
 				if (a == PAPP_AXIS_DIAL) a = RUDDER;
@@ -226,6 +230,32 @@ size_t padmap_save(const char *old, const char *shared, uint16_t vid, uint16_t p
 		ADD("\n");
 	}
 	return n;
+}
+
+size_t padmap_wheel(const char *old, const char *shared, uint16_t vid, uint16_t pid, const char *name, int range, int spring, char *out, size_t cap)
+{
+	const char *line = NULL; padmap_t m; size_t n = 0, used = 0;
+	for (const char *l = old; *l; l = next_line(l)) if (padmap_line(l, vid, pid, &m)) { line = l; break; }
+	for (const char *l = shared; *l && !line; l = next_line(l)) if (padmap_line(l, vid, pid, &m)) { line = l; break; }
+	if (!*old) ADD("# Your controller mappings (Settings -> Controller). They win over gamepads.txt.\n");
+	for (const char *l = old; *l; l = next_line(l)) if (!padmap_line(l, vid, pid, &m)) { size_t k = next_line(l) - l; ADD("%.*s", (int)k, l); if (l[k - 1] != '\n') ADD("\n"); }
+	ADD("%04X:%04X ", vid, pid);
+	for (const char *s = line ? line : ""; *s && *s != '#' && *s != '\r' && *s != '\n'; s += used) {          /* its words but the two */
+		while (*s == ' ' || *s == '\t') s++;
+		used = strcspn(s, " \t#\r\n");
+		if (used && s != line + strspn(line, " \t") && strncasecmp(s, "range=", 6) && strncasecmp(s, "spring=", 7)) ADD(" %.*s", (int)used, s);
+	}
+	ADD(" range=%d spring=%d  # ", range, spring);
+	for (const char *c = *name ? name : "unnamed controller"; *c; c++) ADD("%c", (unsigned char)*c < 32 ? ' ' : *c);
+	ADD("\n");
+	return n;
+}
+
+wheel_t pad_wheel(const padmap_t *m, wheel_t a, int shake)
+{
+	int pct = m->spring < 0 ? 25 : m->spring, gain = pct ? 50 + pct * 2 : 0;       /* light: as asked; medium 1.5 times, strong twice that; off: none */
+	int64_t s = a.spring >= 0 ? (int64_t)a.spring * gain / 100 : pct * 65535 / 100, f = (int64_t)a.force * gain / 100 + (int64_t)shake * gain / 100;
+	return (wheel_t){ .range = a.range ? a.range : m->range ? m->range : 900, .spring = s > 65535 ? 65535 : s, .force = f > 32767 ? 32767 : f < -32767 ? -32767 : f };
 }
 
 /* -- keys: HID usage -> evdev code, as the kernel's hid-input has it -- */

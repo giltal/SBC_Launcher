@@ -55,6 +55,16 @@ int main(void)
 	CHECK(padmap_line("046D:C299  HOME=- MISC=-  kind=wheel Z=-RT RZ=-LT pic=wheel  # G25", 0x046d, 0xc299, &w.map) && w.map.kind == PAPP_PAD_WHEEL && w.map.naxis == 2 && w.map.btn[12] == 0xFF);
 	w.kind = w.map.kind; pad_event(&w, EV_ABS, ABS_Z, 0); pad_event(&w, EV_ABS, ABS_RZ, 255); view(&w); CHECK(g.rt == 65535 && g.lt == 0);
 
+	pad_t u = w; *u.driver = 0; pad_setup(&u); u.map = w.map; u.kind = PAPP_PAD_WHEEL; pad_event(&u, EV_KEY, BTN_JOYSTICK + 4, 1); view(&u); CHECK(g.buttons == PAPP_BTN_L1 && j.naxes == 4 && j.nbuttons == 16);      /* also when no driver is named, as with uinput */
+
+	/* a wheel's motor: the user's strength is the spring outside apps and scales what apps ask for */
+	CHECK(padmap_line("046D:C299 kind=wheel range=2000 spring=50", 0x046d, 0xc299, &w.map) && w.map.range == 900 && w.map.spring == 50);
+	wheel_t o = pad_wheel(&w.map, (wheel_t){ 0, -1, 0 }, 0); CHECK(o.range == 900 && o.spring == 32767 && !o.force);
+	o = pad_wheel(&w.map, (wheel_t){ 540, 10000, -20000 }, 0); CHECK(o.range == 540 && o.spring == 15000 && o.force == -30000);
+	o = pad_wheel(&w.map, (wheel_t){ 0, 60000, 30000 }, 9000); CHECK(o.spring == 65535 && o.force == 32767);
+	padmap_clear(&w.map); o = pad_wheel(&w.map, (wheel_t){ 0, 10000, 5000 }, 0); CHECK(o.range == 900 && o.spring == 10000 && o.force == 5000);
+	w.map.spring = 0; o = pad_wheel(&w.map, (wheel_t){ 0, 60000, 30000 }, 9000); CHECK(!o.spring && !o.force);
+
 	/* the file of the user's own mappings */
 	static char out[2000]; uint8_t b[PAD_MAP_BITS]; for (int i = 0; i < PAD_MAP_BITS; i++) b[i] = i;
 	b[0] = 1; b[1] = 0; b[13] = 0xFF;
@@ -64,6 +74,9 @@ int main(void)
 	CHECK(padmap_save("# mine\n1111:2222 A=B  # other\n046D:C299 A=X range=500  # old\n3333:4444 X=Y", db, 0x046d, 0xc299, "G25", b, out, sizeof out) && !strcmp(out, "# mine\n1111:2222 A=B  # other\n3333:4444 X=Y\n046D:C299  A=B B=A MISC=- range=500  # G25\n"));
 	CHECK(padmap_save("# mine\n2DC8:310A X=Y  # 8BitDo\n1111:2222 A=B\n", db, 0x2dc8, 0x310a, "8BitDo", NULL, out, sizeof out) && !strcmp(out, "# mine\n1111:2222 A=B\n"));
 	CHECK(padmap_save("# mine\n2DC8:310A X=Y kind=arcade\n", db, 0x2dc8, 0x310a, "8BitDo", NULL, out, sizeof out) && !strcmp(out, "# mine\n2DC8:310A  kind=arcade  # 8BitDo\n"));
+	CHECK(padmap_wheel("", db, 0x046d, 0xc299, "G25", 500, 75, out, sizeof out) && strstr(out, "\n046D:C299  HOME=- X=RX kind=wheel Z=-RT range=500 spring=75  # G25\n"));
+	CHECK(padmap_wheel("1111:2222 A=B\n046D:C299  A=B range=500 spring=75  # G25\n", db, 0x046d, 0xc299, "G25", 200, 0, out, sizeof out) && !strcmp(out, "1111:2222 A=B\n046D:C299  A=B range=200 spring=0  # G25\n"));
+	CHECK(padmap_line(strstr(out, "046D"), 0x046d, 0xc299, &w.map) && w.map.range == 200 && w.map.spring == 0 && w.map.btn[0] == 1);
 	CHECK(!padmap_save("# mine\n1111:2222 A=B\n", db, 0x2dc8, 0x310a, "8BitDo", b, out, 30));
 
 	pad_t t = { .name = "Touchpad" }; set(t.key, BTN_TOUCH); set(t.key, BTN_SOUTH); set(t.abs, ABS_X); CHECK(!pad_is_pad(&t));

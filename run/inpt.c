@@ -80,9 +80,24 @@ static bool rumble(int i, uint16_t strong, uint16_t weak, uint32_t ms)
 	lx_msg_t m = { .type = LX_RUMBLE, .rumble = { .player = i, .strong = strong, .weak = weak, .ms = ms } };
 	return has && core_send(&m, -1) == 0;
 }
-static bool wheel_range(int i, uint16_t d) { (void)i; (void)d; return false; }
-static bool force(int i, int16_t f) { (void)i; (void)f; return false; }
-static bool spring(int i, int32_t s) { (void)i; (void)s; return false; }
+static bool wheel(int i, int what, int v)
+{
+	static int last[PAPP_MAX_PLAYERS][3]; static bool said[PAPP_MAX_PLAYERS][3]; static bool had[PAPP_MAX_PLAYERS];
+	papp_joystick_t j;
+	if (i < 0 || i >= PAPP_MAX_PLAYERS) return false;
+	GET(&j, p[i].j);
+	pthread_mutex_lock(&s_mx);
+	bool ok = j.connected && j.flags & PAPP_JOY_FORCE;
+	if (ok != had[i]) { had[i] = ok; memset(said[i], 0, sizeof said[i]); }          /* another one: it has been told nothing */
+	bool send = ok && !(said[i][what] && last[i][what] == v);                       /* games say the same with every picture */
+	if (send) { said[i][what] = true; last[i][what] = v; }
+	pthread_mutex_unlock(&s_mx);
+	if (send) { lx_msg_t m = { .type = LX_WHEEL, .wheel = { .player = i, .what = what, .value = v } }; core_send(&m, -1); }
+	return ok;
+}
+static bool wheel_range(int i, uint16_t d) { return wheel(i, LX_WHEEL_RANGE, d == 0 ? 0 : d < 40 ? 40 : d > 900 ? 900 : d); }
+static bool force(int i, int16_t f) { return wheel(i, LX_WHEEL_FORCE, f); }
+static bool spring(int i, int32_t s) { return wheel(i, LX_WHEEL_SPRING, s < 0 ? -1 : s > 65535 ? 65535 : s); }
 static int16_t sat(int32_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
 static bool mouse(papp_mouse_t *o)
 {

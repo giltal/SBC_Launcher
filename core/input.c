@@ -10,17 +10,19 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 
-enum { MAX_DEVS = INPUT_MAX_FDS - 1, KEYBOARD = 1, MOUSE = 2, PAD = 4, MOTION = 8, HOLD_US = 1000000, SETTLE_US = 300000, PRESS_US = 200000 };
+enum { MAX_DEVS = INPUT_MAX_FDS - 1, KEYBOARD = 1, MOUSE = 2, PAD = 4, MOTION = 8, HOLD_US = 1000000, SETTLE_US = 300000, PRESS_US = 200000, SHAKE_US = 30000 };
 typedef struct {
 	int fd, num, kinds, player, effect; bool used, side, lost, own;     /* side: half of a pad or a TV remote, counts once used; own: the user has mapped it */
 	uint16_t vid, pid; char name[80], phys[64], uniq[64];
 	uint8_t keys[KEY_CNT / 8 + 1]; uint8_t mbtn;
 	pad_t *pad; struct input_absinfo mabs[6]; papp_motion_t m;
+	bool wheel; wheel_t told;           /* a wheel with a motor, and what it was last told */
 } dev_t_;
 typedef struct {
 	dev_t_ *d; papp_gamepad_t g; papp_joystick_t j; papp_motion_t m; bool has_motion;
 	bool inj_on; papp_gamepad_t inj;
 	uint32_t raw, shown, mask; int64_t chord; bool fired; uint16_t last_vid, last_pid;
+	wheel_t app; int shake; int64_t shake_at, shake_end;       /* what the app asks of a wheel; rumble on a wheel: it is pushed to and fro */
 } player_t;
 
 static dev_t_ *s_dev[MAX_DEVS]; static player_t s_pl[PAPP_MAX_PLAYERS];
@@ -71,7 +73,8 @@ static bool player_refresh(int i)                                       /* true:
 	}
 	if (!s_focus) { g.lx = g.ly = g.rx = g.ry = 0; g.lt = g.rt = 0; j.buttons = 0; j.hat[0] = j.hat[1] = -1; memset(j.axis, 0, sizeof j.axis); }
 	g.buttons = show; g.connected = j.connected = on;
-	*o = (lx_player_t){ .g = g, .j = j, .m = p->m, .has_motion = p->d && p->has_motion, .has_rumble = p->d && p->d->effect != -2 };
+	*o = (lx_player_t){ .g = g, .j = j, .m = p->m, .has_motion = p->d && p->has_motion, .has_rumble = p->d && (p->d->effect != -2 || p->d->wheel) };
+	if (p->d && p->d->wheel) o->j.flags |= PAPP_JOY_FORCE;
 	if (o->has_rumble) o->j.flags |= PAPP_JOY_RUMBLE;
 	if (o->has_motion) o->j.flags |= PAPP_JOY_MOTION;
 	if (!on) { memset(o, 0, sizeof *o); o->j.hat[0] = o->j.hat[1] = -1; }
@@ -120,10 +123,45 @@ static void attached(void)                                              /* is th
 	s_st.mouse = !!(k & MOUSE); s_dirty = 1;
 }
 
+/* -- wheels: a steady push, a spring to the middle, and how far they turn. The kernel knows how to say it to each model -- */
+static void wheel_tell(player_t *p)
+{
+	dev_t_ *d = p->d;
+	if (!d || !d->wheel) return;
+	static const wheel_t none = { 0, -1, 0 };
+	wheel_t w = pad_wheel(&d->pad->map, s_focus ? p->app : none, p->shake);     /* in the menu nothing pushes */
+	if (w.range != d->told.range) {
+		char f[80], t[12]; snprintf(f, sizeof f, "/sys/class/input/event%d/device/device/range", d->num);
+		int fd = open(f, O_WRONLY | O_CLOEXEC), n = snprintf(t, sizeof t, "%d", w.range);
+		if (fd >= 0) { if (write(fd, t, n) < 0) logf_("input: %s: range %d: %s", d->name, w.range, strerror(errno)); close(fd); }
+	}
+	if (w.spring != d->told.spring) { struct input_event v = { .type = EV_FF, .code = FF_AUTOCENTER, .value = w.spring }; if (write(d->fd, &v, sizeof v) < 0) logf_("input: %s: spring: %s", d->name, strerror(errno)); }
+	if (w.force / 256 != d->told.force / 256) {
+		struct ff_effect e = { .type = FF_CONSTANT, .id = d->effect < 0 ? -1 : d->effect, .direction = 0x4000 }; bool first = d->effect < 0;
+		e.u.constant.level = w.force;
+		if (!ioctl(d->fd, EVIOCSFF, &e)) { d->effect = e.id; struct input_event v = { .type = EV_FF, .code = e.id, .value = 1 }; if (first && write(d->fd, &v, sizeof v) < 0) logf_("input: %s: force: %s", d->name, strerror(errno)); }
+	}
+	d->told = w;
+}
+void input_wheel(int i, int what, int v)
+{
+	if (i < 0 || i >= PAPP_MAX_PLAYERS) return;
+	player_t *p = &s_pl[i];
+	if (what == LX_WHEEL_RANGE) p->app.range = v <= 0 ? 0 : v < 40 ? 40 : v > 900 ? 900 : v;
+	if (what == LX_WHEEL_FORCE) p->app.force = v < -32767 ? -32767 : v > 32767 ? 32767 : v;
+	if (what == LX_WHEEL_SPRING) p->app.spring = v < 0 ? -1 : v > 65535 ? 65535 : v;
+	wheel_tell(p);
+}
+
 /* -- rumble: the kernel's force feedback -- */
 void input_rumble(int i, uint16_t strong, uint16_t weak, uint32_t ms)
 {
 	dev_t_ *d = i >= 0 && i < PAPP_MAX_PLAYERS ? s_pl[i].d : NULL;
+	if (d && d->wheel) {
+		player_t *p = &s_pl[i]; int a = (strong > weak ? strong : weak) / 2; int64_t now = now_us();
+		p->shake_end = a ? now + (ms ? ms : 65535) * 1000LL : 0; p->shake_at = now + SHAKE_US; p->shake = p->shake < 0 ? -a : a;
+		wheel_tell(p); return;
+	}
 	if (!d || d->effect == -2) return;
 	struct ff_effect e = { .type = FF_RUMBLE, .id = d->effect, .replay = { .length = ms > 65535 ? 65535 : ms } };
 	e.u.rumble.strong_magnitude = strong; e.u.rumble.weak_magnitude = weak;
@@ -149,6 +187,13 @@ static void load_map(dev_t_ *d)
 		if (d->pad->map.kind >= 0) d->pad->kind = d->pad->map.kind;
 		return;
 	}
+}
+static bool wheel_of(dev_t_ *d)                                         /* has a motor: a Logitech wheel is one also if no line says so */
+{
+	uint8_t ff[FF_CNT / 8 + 1] = {0}; ioctl(d->fd, EVIOCGBIT(EV_FF, sizeof ff), ff);
+	if (!bit_get(ff, FF_CONSTANT)) return false;
+	if (d->pad->map.kind < 0 && !strcmp(d->pad->driver, "logitech")) d->pad->kind = PAPP_PAD_WHEEL;
+	return d->pad->kind == PAPP_PAD_WHEEL;
 }
 static void read_state(dev_t_ *d)                                       /* at the start, and after the kernel had to drop events */
 {
@@ -248,10 +293,12 @@ static void open_dev(int num)
 		}
 		memcpy(p->name, d->name, sizeof p->name);
 		load_map(d);
-		if (bit_get(ff, FF_RUMBLE)) d->effect = -1;
+		d->wheel = wheel_of(d); d->told = (wheel_t){ -1, -1, 0 };
+		if (d->wheel || bit_get(ff, FF_RUMBLE)) d->effect = -1;
+		pl->app = (wheel_t){ 0, -1, 0 }; pl->shake = 0; pl->shake_end = 0;
 		pl->d = d; pl->last_vid = d->vid; pl->last_pid = d->pid; pl->has_motion = false; pl->raw = pl->mask = 0;
 		read_state(d);
-		event(PAPP_EV_DEVICE_ADDED, d->player, 0, 0); pad_changed(d);
+		event(PAPP_EV_DEVICE_ADDED, d->player, 0, 0); pad_changed(d); wheel_tell(pl);
 		input_rumble(d->player, 0x5000, 0x5000, 120);           /* as on the P4: this one is alive */
 	} else { free(p); d->pad = NULL; read_state(d); }
 	logf_("input: %s (%04x:%04x)%s%s%s", d->name, d->vid, d->pid, d->kinds & KEYBOARD ? " keyboard" : "", d->kinds & MOUSE ? " mouse" : "", d->kinds & PAD ? " pad" : d->kinds & MOTION ? " motion sensors" : "");
@@ -356,7 +403,7 @@ int input_init(bool devices, const char *own, const char *shipped, const input_u
 }
 void input_reload(void)                      /* the card came after the pads */
 {
-	for (int i = 0; i < MAX_DEVS; i++) if (s_dev[i] && s_dev[i]->kinds & PAD) load_map(s_dev[i]);
+	for (int i = 0; i < MAX_DEVS; i++) if (s_dev[i] && s_dev[i]->kinds & PAD) { load_map(s_dev[i]); if (s_dev[i]->wheel) wheel_of(s_dev[i]); wheel_tell(&s_pl[s_dev[i]->player]); }
 	if (s_remote.pad) load_map(&s_remote);
 }
 
@@ -375,6 +422,7 @@ bool input_pad(int i, input_pad_t *o)
 	dev_t_ *d = pad_of(i);
 	if (!d) return false;
 	*o = (input_pad_t){ .vid = d->vid, .pid = d->pid, .own = d->own, .kind = d->pad->kind, .raw = s_pl[i].d ? s_pl[i].g.buttons : s_pl[i].inj.buttons };
+	wheel_t w = pad_wheel(&d->pad->map, (wheel_t){ 0, -1, 0 }, 0); o->wheel = d->wheel; o->range = w.range; o->spring = d->pad->map.spring < 0 ? 25 : d->pad->map.spring;
 	snprintf(o->name, sizeof o->name, "%s", d->name);
 	return true;
 }
@@ -387,7 +435,7 @@ static size_t slurp(const char *dir, const char *name, char *b, size_t cap)
 	return n;
 }
 static bool known(const char *t, const dev_t_ *d) { padmap_t m; for (; *t; t = strchr(t, '\n') ? strchr(t, '\n') + 1 : "") if (padmap_line(t, d->vid, d->pid, &m)) return true; return false; }
-pid_t input_pad_map(int i, const uint8_t *btn)      /* the child that writes it: ends with 0, 1 = cannot be written, 2 = no card */
+static pid_t map_write(int i, const uint8_t *btn, int range, int spring)      /* the child that writes it: ends with 0, 1 = cannot be written, 2 = no card */
 {
 	enum { MOST = 65536 };
 	dev_t_ *d = pad_of(i);
@@ -401,11 +449,19 @@ pid_t input_pad_map(int i, const uint8_t *btn)      /* the child that writes it:
 	snprintf(p, sizeof p, "%s/%s", dir, file); snprintf(t, sizeof t, "%s.new", p);
 	if (slurp(dir, file, old, MOST) == MOST - 1) _exit(1);         /* longer than this is not ours: leave it alone */
 	if (!slurp(dir, "gamepads.txt", db, MOST) || !known(db, d)) slurp(s_maps[1], "gamepads.txt", db, MOST);
-	size_t n = padmap_save(old, db, d->vid, d->pid, d->name, btn, out, sizeof out);
+	size_t n = range ? padmap_wheel(old, db, d->vid, d->pid, d->name, range, spring, out, sizeof out) : padmap_save(old, db, d->vid, d->pid, d->name, btn, out, sizeof out);
 	FILE *f = fopen(t, "we");
 	if (!f) _exit(errno == EROFS || errno == ENOENT ? 2 : 1);
 	int bad = !n || fwrite(out, 1, n, f) != n || fflush(f) || fsync(fileno(f));
 	_exit(bad || rename(t, p) ? 1 : 0);
+}
+pid_t input_pad_map(int i, const uint8_t *btn) { return map_write(i, btn, 0, 0); }
+pid_t input_pad_wheel(int i, int range, int spring)
+{
+	dev_t_ *d = pad_of(i);
+	if (!d || !d->wheel) return -1;
+	d->pad->map.range = range; d->pad->map.spring = spring; wheel_tell(&s_pl[i]);
+	return map_write(i, NULL, range, spring);
 }
 int input_shm(void) { return s_shm_ro; }
 int input_pollfds(struct pollfd *p)
@@ -430,6 +486,12 @@ int input_tick(void)
 		int64_t left = s_pl[i].chord + HOLD_US - now;
 		if (left <= 0) refresh(i); else if (next < 0 || left < next) next = left;
 	}
+	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (s_pl[i].shake_end) {
+		player_t *p = &s_pl[i];
+		if (!p->d || now >= p->shake_end) { p->shake = 0; p->shake_end = 0; wheel_tell(p); continue; }
+		if (now >= p->shake_at) { p->shake = -p->shake; p->shake_at = now + SHAKE_US; wheel_tell(p); }
+		int64_t left = (p->shake_at < p->shake_end ? p->shake_at : p->shake_end) - now; if (next < 0 || left < next) next = left;
+	}
 	if (s_press) { int64_t left = s_press_end - now; if (left <= 0) { s_press = 0; refresh(0); } else if (next < 0 || left < next) next = left; }
 	publish();
 	return next < 0 ? -1 : next / 1000 + 1;
@@ -438,12 +500,12 @@ void input_focus(bool on)                                               /* off: 
 {
 	if (on == s_focus) return;
 	s_focus = on; s_press = 0;
-	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) { if (on) s_pl[i].mask = s_pl[i].raw; refresh(i); }
+	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) { if (on) s_pl[i].mask = s_pl[i].raw; refresh(i); wheel_tell(&s_pl[i]); }
 	if (!on) for (int u = 0; u < 256; u++) key_show(u, false);
 	mouse_buttons(); publish();
 }
 void input_press(uint32_t b) { if (!s_focus || !b) return; s_press = b; s_press_end = now_us() + PRESS_US; refresh(0); publish(); }
-void input_app_ended(void) { for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (s_pl[i].d && s_pl[i].d->effect >= 0) input_rumble(i, 0, 0, 0); input_focus(false); }
+void input_app_ended(void) { for (int i = 0; i < PAPP_MAX_PLAYERS; i++) s_pl[i].app = (wheel_t){ 0, -1, 0 }; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (s_pl[i].d && s_pl[i].d->effect >= 0) input_rumble(i, 0, 0, 0); for (int i = 0; i < PAPP_MAX_PLAYERS; i++) wheel_tell(&s_pl[i]); input_focus(false); }
 bool input_keyboard(void) { return s_st.keyboard; }
 int input_pads(void) { int n = 0; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) n += s_pl[i].d || s_pl[i].inj_on; return n; }
 

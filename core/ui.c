@@ -40,7 +40,7 @@ enum { AUTO_US = 2500000 };
 enum { EDGE = 48, MAX_NAME = 24, REPEAT_FIRST = 350, REPEAT = 130 };
 
 /* what a button does; carried as its user data */
-enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_BT, A_BT_JOIN, A_BT_FORGET, A_STORE, A_ST_GET, A_ST_STOP, A_ST_START, A_ST_AGAIN, A_OFF, A_OFF_YES, A_RESTART_YES, A_SYS, A_SYS_GET, A_SYS_STOP,
+enum { A_NONE, A_CLOSE, A_OPEN, A_RENAME, A_DELETE, A_DELETE_YES, A_REMOVE, A_REMOVE_YES, A_PICK, A_OUT, A_NEW_MOVE, A_NEW, A_SETTINGS, A_BACK, A_FIND, A_ZONE, A_AUTO, A_AUTO_PICK, A_AUTO_NONE, A_AGAIN, A_DETAILS, A_PADS, A_MAP, A_UNMAP, A_ROTATION, A_FORCE, A_MAP_STOP, A_WIFI, A_WIFI_JOIN, A_WIFI_FORGET, A_BT, A_BT_JOIN, A_BT_FORGET, A_STORE, A_ST_GET, A_ST_STOP, A_ST_START, A_ST_AGAIN, A_OFF, A_OFF_YES, A_RESTART_YES, A_SYS, A_SYS_GET, A_SYS_STOP,
 	A_CARD, A_GAME_MENU, A_RESUME, A_SHOT, A_QUIT, A_PK_OK, A_PK_RUN, A_PK_FAV, A_PK_FIND, A_PK_BACK, A_TO_FOLDER = 1000, A_SET_ZONE = 2000, A_TAB = 3000, A_ST_TAB = 3500, A_ANSWER = 4000 };
 /* what a press means */
 enum { K_UP = 1, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_MENU, K_RUN, K_FAV, K_SEARCH, K_TABP, K_TABN, K_PGUP, K_PGDN, K_CANCEL };
@@ -928,7 +928,7 @@ static const struct { const char *name, *sony, *text; uint8_t bit; struct { int1
 	{ "L3: push the left stick in", NULL, "L3", 10, { { 110, 100, 21, 21 }, { 154, 150, 21, 21 } } }, { "R3: push the right stick in", NULL, "R3", 11, { { 250, 150, 21, 21 }, { 246, 150, 21, 21 } } },
 };
 static lv_obj_t *s_map_scr, *s_map_title, *s_map_pic, *s_map_key[STEPS], *s_map_text, *s_map_note, *s_map_bar;
-static int s_step = -1, s_map_player, s_last_pad, s_mapped_n; static uint8_t s_map[20]; static bool s_armed, s_unmap; static int64_t s_step_at, s_down_at; static pid_t s_map_pid;
+static int s_step = -1, s_map_player, s_last_pad, s_mapped_n; static uint8_t s_map[20]; static bool s_armed, s_unmap, s_map_quiet; static int64_t s_step_at, s_down_at; static pid_t s_map_pid;
 
 static int pad_chosen(input_pad_t *o)                  /* the one that was used last, else the first; -1 = none */
 {
@@ -943,8 +943,22 @@ static void pads_menu(void)
 	if (s_map_player < 0) { message("Controller", "Connect a controller first."); return; }
 	snprintf(t, sizeof t, "Player %d: %s", s_map_player + 1, d.name);
 	modal_open(t, d.own ? "Its buttons are as you have set them." : "If its buttons do the wrong things, press them one by one here. This is kept for all controllers of this model.");
+	if (d.wheel) {
+		snprintf(t, sizeof t, "Rotation: %d degrees", d.range); modal_add(t, A_ROTATION, false);
+		snprintf(t, sizeof t, "Force strength: %s", !d.spring ? "Off" : d.spring < 38 ? "Light" : d.spring < 63 ? "Medium" : "Strong"); modal_add(t, A_FORCE, false);
+	}
 	modal_add("Set its buttons", A_MAP, false); if (d.own) modal_add("Remove my settings", A_UNMAP, false);
 	modal_add("Cancel", A_CLOSE, false);
+}
+static void wheel_next(int a)                          /* 200, 500, 900 degrees; off, light, medium, strong as on the P4. Felt at once */
+{
+	input_pad_t d;
+	if (s_map_pid || !input_pad(s_map_player, &d) || !d.wheel) return;
+	if (a == A_ROTATION) d.range = d.range < 500 ? 500 : d.range < 900 ? 900 : 200;
+	else d.spring = !d.spring ? 25 : d.spring < 38 ? 50 : d.spring < 63 ? 75 : 0;
+	s_map_quiet = true; s_unmap = false; s_map_pid = input_pad_wheel(s_map_player, d.range, d.spring);
+	lv_obj_t *back = s_modal_back; pads_menu(); s_modal_back = back;
+	if (a == A_FORCE) { lv_obj_t *b = lv_obj_get_child(s_modal, 0); focus(lv_obj_get_child(b, 3)); }
 }
 static void step_show(void)
 {
@@ -995,6 +1009,7 @@ static void map_saved(int st)
 {
 	int r = WIFEXITED(st) ? WEXITSTATUS(st) : 1; s_map_pid = 0;
 	if (!r) input_reload();
+	if (s_map_quiet) { s_map_quiet = false; if (!r) { input_pad_t d; if (s_modal && input_pad(s_map_player, &d) && d.wheel) pads_told(); return; } }
 	if (app_running()) return;
 	message("Controller", r == 2 ? "Without a card this lasts until the controller is disconnected." : r ? "The settings could not be written to the card." : s_unmap ? "Your settings for it are removed." : "The buttons are set. They are kept on the card, in config/gamepads_mine.txt.");
 }
@@ -1204,6 +1219,7 @@ static void act(int a)
 	case A_DETAILS: modal_open("Report", ctl_crash()); modal_add("OK", A_CLOSE, false); lv_obj_scroll_to_y(lv_obj_get_child(s_modal, 0), 0, LV_ANIM_OFF); break;
 	case A_PADS: pads_menu(); break;
 	case A_MAP: map_begin(); break;
+	case A_ROTATION: case A_FORCE: wheel_next(a); break;
 	case A_UNMAP: if (!s_map_pid) { s_unmap = true; s_map_pid = input_pad_map(s_map_player, NULL); } break;
 	case A_MAP_STOP: map_end(NULL); break;
 	case A_BT: bt_show(); break;

@@ -128,14 +128,16 @@ static void pads(int ms)
 	papp_delay_ms(ms);
 	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) {
 		papp_gamepad_t g; papp_joystick_t j; papp_motion_t m;
-		if (!I->gamepad(i, &g)) { CHECK(!I->joystick(i, &j)); continue; }
+		if (!I->gamepad(i, &g)) { CHECK(!I->joystick(i, &j) && !I->force(i, 1)); continue; }
 		CHECK(I->joystick(i, &j));
 		papp_log("P%d %s %04x:%04x buttons %05x L %d %d R %d %d T %u %u | kind %d axes %d of %d flags %x", i + 1, g.name, g.vid, g.pid, (unsigned)g.buttons, g.lx, g.ly, g.rx, g.ry, g.lt, g.rt, j.kind, j.naxes, j.nbuttons, j.flags);
 		if (I->motion(i, &m)) papp_log(" | accel %d %d %d gyro %d %d %d", m.accel[0], m.accel[1], m.accel[2], m.gyro[0], m.gyro[1], m.gyro[2]);
+		bool ff = j.flags & PAPP_JOY_FORCE;
+		CHECK(I->wheel_range(i, 540) == ff && I->force(i, -12000) == ff && I->spring(i, 20000) == ff);
 		papp_log(" | rumble %d\n", I->rumble(i, 0x8000, 0x8000, 200));
 	}
 	papp_log("keyboard %d key A %d mods %x\n", I->keyboard(), I->key_down(4), I->modifiers());
-	papp_gamepad_t g; CHECK(!I->gamepad(-1, &g) && !I->gamepad(4, &g) && I->analog(0) == -1 && !I->force(0, 1));
+	papp_gamepad_t g; CHECK(!I->gamepad(-1, &g) && !I->gamepad(4, &g) && I->analog(0) == -1 && !I->spring(-1, 1));
 	while (!papp_exit_requested()) {
 		papp_input_event_t e; while (I->poll_event(&e)) papp_log("event %d device %d code %d mods %x\n", e.type, e.device, e.code, e.mods);
 		papp_delay_ms(5);

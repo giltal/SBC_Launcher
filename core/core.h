@@ -144,8 +144,9 @@ typedef struct {                             /* what happens while no app has th
 int  input_init(bool devices, const char *own_maps, const char *shipped_maps, const input_ui_t *ui);
 bool input_keyboard(void);
 int  input_pads(void);
-typedef struct { char name[80]; uint16_t vid, pid; int kind; bool own; uint32_t raw; } input_pad_t;     /* own: the user mapped it; raw: buttons before the mapping */
+typedef struct { char name[80]; uint16_t vid, pid; int kind; bool own, wheel; uint32_t raw; int range, spring; } input_pad_t;     /* own: the user mapped it; raw: buttons before the mapping */
 bool input_pad(int player, input_pad_t *o);
+pid_t input_pad_wheel(int player, int range, int spring);     /* likewise: a wheel's degrees and strength in percent */
 pid_t input_pad_map(int player, const uint8_t *btn);     /* a mapping of 20 buttons, NULL = the user's goes. input_reload() when the child is done */
 int  input_shm(void);                        /* for the app: cannot be written through it */
 int  input_pollfds(struct pollfd *p);        /* up to INPUT_MAX_FDS */
@@ -155,6 +156,7 @@ void input_focus(bool on);
 void input_press(uint32_t buttons);          /* for the app only, by the first player, for a moment or until it asks something */
 void input_app_ended(void);
 void input_rumble(int player, uint16_t strong, uint16_t weak, uint32_t ms);
+void input_wheel(int player, int what, int value);      /* LX_WHEEL_*: what the app asks of a wheel, until it ends */
 int  input_inject(int argc, char **argv);
 void input_status(char *b, size_t n);
 

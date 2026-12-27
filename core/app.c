@@ -245,6 +245,7 @@ static void message(lx_msg_t *m, int *fd)
 		break;
 	case LX_AUDIO_CLOSE: audio_close(m->audio.id); break;
 	case LX_RUMBLE: input_rumble(m->rumble.player & 3, m->rumble.strong, m->rumble.weak, m->rumble.ms); break;
+	case LX_WHEEL: input_wheel(m->wheel.player & 3, m->wheel.what, m->wheel.value); break;
 	case LX_ASK: if (*fd < 0 || !ui_ask(*fd)) refuse("a question it cannot ask"); break;
 	case LX_ASK_DONE: ui_ask_done(m->done.loading); break;
 	default: refuse("unknown message");

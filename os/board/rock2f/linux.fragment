@@ -82,3 +82,8 @@ CONFIG_DEBUG_INFO_NONE=y
 # Bluetooth controllers and keyboards: built in, because nothing here loads a module when one connects
 CONFIG_HID_MICROSOFT=y
 CONFIG_HID_APPLE=y
+# Logitech wheels (G25, G27, G29, DFGT, Driving Force): the switch to their own mode, rotation and force
+CONFIG_HID_LOGITECH=y
+CONFIG_LOGITECH_FF=y
+CONFIG_LOGIRUMBLEPAD2_FF=y
+CONFIG_LOGIWHEELS_FF=y

@@ -68,6 +68,8 @@ t "the kernel for an update is the one of the card" sh -c "mcopy -n -i '$I/kerne
 t "no names of the PC it was built on" sh -c "! grep -rlaE '/home/[a-z]|/mnt/c/|$(id -un)@' '$R/usr/bin' '$R/usr/sbin' '$R/usr/lib' '$R/usr/libexec' '$R/lib' '$R/etc' '$R/usr/share/lx' && ! strings -a '$W/Image' | grep -qE '/home/[a-z]|$(id -un)@'"
 t "no SSH keys and no Wi-Fi password" sh -c "[ -z \"\$(find '$R' -name 'authorized_keys*' -o -name '*host_key*' -o -name wifi.txt)\" ]"
 t "the Store knows two keys" sh -c "[ \$(grep -cE '^key [A-Za-z0-9+/]{43}=\$' '$R/usr/share/lx/store.conf') = 2 ]"
+t "Logitech wheels: their driver, with force" sh -c "for c in HID_LOGITECH LOGIWHEELS_FF INPUT_FF_MEMLESS; do grep -q ^CONFIG_\$c=y '$I'/../build/linux-[!h]*/.config || exit 1; done"
+t "Bluetooth says once that a device connected" grep -q 'test_and_set_bit(HCI_CONN_MGMT_CONNECTED, &conn->flags))' "$I"/../build/linux-[!h]*/net/bluetooth/hci_core.c
 t "the GPU is opened to apps" grep -q '= lima ] || chmod 666' "$R/etc/init.d/S45drivers"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.script.d/*; do t "script ${f##*/}" sh -n "$f"; done
 for f in partx sfdisk blkid; do t "program $f of util-linux" sh -c "ls '$R'/sbin/$f '$R'/usr/sbin/$f '$R'/bin/$f '$R'/usr/bin/$f 2>/dev/null | while read -r p; do [ -L \$p ] || echo \$p; done | grep -q ."; done
