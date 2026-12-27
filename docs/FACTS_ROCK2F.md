@@ -571,3 +571,4 @@ a26 a78 a800 arcade dc fba gb gba gbc genesis gg n64 neogeo nes pce psp psx sgx 
 
 - Not tried, no game for them here: col, gw, lynx, ngp. They are built and on the card.
 - **Advance Wars 2 crashes GBA** at the first picture (signal BUS), 12 of 12 starts, with the emulator from before this change too. Not looked into. The other five GBA games run.
+- The same evening system 2026.12.27-1423 was installed with `lx-update install --unsigned` into b; it started at once and was made the good one within 28 s of the start. `/sd` and `/data` as before.
