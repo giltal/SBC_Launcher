@@ -111,7 +111,7 @@ try:
         r = sh("ps | grep -v grep | grep -e getty -e 'lx-'"); check("no login or cursor on the launcher's screen", "tty1" not in r and "lx-core" in r and "lx-devlink" in r, r)
         r = sh("P=$(pidof lx-core); kill -9 $P; sleep 3; N=$(pidof lx-core); echo was $P now $N; [ -n \"$N\" ] && [ $P != $N ] && echo restarted; lx-ctl status")
         check("the launcher comes back if it dies", "restarted" in r, r)
-        r = sh("touch /run/sbc-launch.off; lx-ctl quit; sleep 2; pidof lx-core || echo gone; rm /run/sbc-launch.off; sleep 3; pidof lx-core && echo back")
+        r = sh("for i in $(seq 40); do lx-ctl status > /dev/null 2>&1 && break; sleep 0.5; done; touch /run/sbc-launch.off; lx-ctl quit; sleep 2; pidof lx-core || echo gone; rm /run/sbc-launch.off; sleep 3; pidof lx-core && echo back")
         check("sbc-launch.off holds it back", "gone" in r and "back" in r, r)
         r = sh("cat /data/devlink/pin; ls -l /data/devlink/pin; cat /run/home.txt; cat /run/devlink.log")
         check("DevLink has a PIN, and the home picture shows it", re.search(r"DevLink PIN \d{6}", r) and "-rw-------" in r, r)
