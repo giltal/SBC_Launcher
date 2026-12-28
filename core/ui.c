@@ -1024,9 +1024,11 @@ static void map_saved(int st)
 /* -- the first start, as the P4's setup: the card, a controller, time zone, network, clock, newer system, apps. A new system knows no controller yet, so
  *    everything up to there goes on by itself. The start-up scripts say in a file (--setup) how far the card is; how far we are is in <data>/setup.txt -- */
 enum { SU_NEXT = A_SU, SU_BACK, SU_SKIP, SU_WIFI, SU_AGAIN, SU_GET_SYS, SU_RESTART, SU_GET_APPS, SU_STOP, SU_FIELD, SU_CAT = SU_FIELD + 5, SU_CATS = 7 };
-enum { MAP_WAIT_US = 30000000, CLOCK_WAIT_US = 15000000, LOOK_WAIT_US = 25000000, GONE_US = 5000000 };
+enum { MAP_WAIT_US = 30000000, CLOCK_WAIT_US = 15000000, LOOK_WAIT_US = 25000000, GONE_US = 5000000, LOST_US = 10000000 };
 static int s_su_back = SU_HELLO, s_su_focus, s_su_cur = -1, s_su_left, s_su_all, s_su_ncat; static bool s_su_dirty, s_su_checked, s_su_mapped, s_su_nopad, s_su_armed, s_su_made, s_su_again, s_su_install, s_su_picked;
 static int64_t s_su_at, s_su_seen, s_su_bt_at, s_su_gone; static unsigned s_su_gen, s_su_done; static char s_su_card[200], s_su_bad[400]; static struct tm s_su_tm;
+/* the same search without the rest: s_su_only, whenever the launcher has nobody to press its buttons */
+static bool s_su_only, s_su_paired; static lv_obj_t *s_su_prev; static char s_su_old[18]; static int64_t s_su_old_at;
 static lv_obj_t *s_su_text, *s_su_big, *s_su_bar; static struct { char name[16]; bool on; } s_su_cat[SU_CATS]; static uint8_t *s_su_q;      /* s_su_q: the apps that are still to come */
 
 static bool su_online(void) { char l[100]; return file_line(s_path.text, 1, l, sizeof l) && *l && strncmp(l, "no network", 10); }
@@ -1040,13 +1042,24 @@ static void su_save(const char *t)
 static void su_go(int step)
 {
 	char t[20]; s_su_step = step; s_su_at = now_us(); s_su_dirty = true; s_su_focus = 0; if (s_focus && lv_obj_get_screen(s_focus) == s_su) focus(NULL); s_su_seen = s_su_gone = 0; s_su_armed = false;
-	if (step != SU_FIND && step != SU_PAD && !(s_su_again && step == SU_HELLO)) { snprintf(t, sizeof t, "step %d", step); su_save(t); }
+	if (!s_su_only && step != SU_FIND && step != SU_PAD && !(s_su_again && step == SU_HELLO)) { snprintf(t, sizeof t, "step %d", step); su_save(t); }
 	if (step == SU_CLOCK) { time_t b = 1798761600, now = su_clock() ? time(NULL) : b; localtime_r(&now, &s_su_tm); }
 	if (step == SU_SYS) s_su_install = false;
 	if (step == SU_PICK) s_su_picked = false;
 }
 static void su_show(void) { focus(NULL); lv_screen_load(s_su); s_su_dirty = true; }
 static void su_end(const char *how) { char t[60]; snprintf(t, sizeof t, "%s %s", how, *sysup_state()->now ? sysup_state()->now : "-"); su_save(t); s_su_step = -1; focus(NULL); lv_obj_clean(s_su); s_su_text = s_su_big = s_su_bar = NULL; free(s_su_q); s_su_q = NULL; go_home(); }
+static void su_ask(void)
+{
+	s_su_only = true; s_su_paired = false; s_su_prev = lv_display_get_screen_active(s_disp[0]); *s_su_old = 0; if (s_modal) modal_close();
+	logf_("no controller: looking for one"); su_go(SU_FIND); su_show();
+}
+static void su_leave(void)                             /* back to where it came from */
+{
+	if (!s_su_only) { su_go(s_su_back); return; }
+	s_su_only = false; s_su_step = -1; s_su_gone = 0; focus(NULL); lv_obj_clean(s_su); s_su_text = s_su_big = s_su_bar = NULL;
+	if (s_su_prev == s_home || !s_su_prev) go_home(); else { lv_screen_load(s_su_prev); focus(first_goal(s_su_prev)); }
+}
 static void su_folders(void)                           /* one for each system: made where missing, nothing is ever removed */
 {
 	static const char *const f[] = { "apps", "config", "saves", "data", "bios", "roms", "a26", "a78", "a800", "arcade", "col", "dc", "descent", "descent2", "doom", "duke3d", "fba", "gb", "gba", "gbc", "gen", "gg", "lynx", "n64", "neogeo", "nes",
@@ -1102,7 +1115,7 @@ static void su_get(void)                               /* one after another; wha
 
 static void su_title(const char *t, const char *text)
 {
-	char b[30]; snprintf(b, sizeof b, "Setup  %d / %d", s_su_step + 1, SU_N); lv_obj_align(label(s_su, F(20), C_DIM, b), LV_ALIGN_TOP_RIGHT, -EDGE, 40);
+	char b[30]; snprintf(b, sizeof b, "Setup  %d / %d", s_su_step + 1, SU_N); if (!s_su_only) lv_obj_align(label(s_su, F(20), C_DIM, b), LV_ALIGN_TOP_RIGHT, -EDGE, 40);
 	lv_obj_set_pos(label(s_su, F(48), C_ACCENT, t), EDGE + 32, 24);
 	s_su_text = label(s_su, F(24), C_TEXT, text); lv_obj_set_pos(s_su_text, EDGE + 32, 104); lv_obj_set_width(s_su_text, UI_W - 2 * EDGE - 64); lv_label_set_long_mode(s_su_text, LV_LABEL_LONG_WRAP); lv_obj_set_style_text_line_space(s_su_text, 8, 0);
 }
@@ -1131,7 +1144,7 @@ static void su_draw(void)
 		else { su_title("Memory card", "Making a place for apps and games in the rest of the card.\nThis happens once, on the first start. Please leave the power on."); su_bar(330, 100); }
 		break;
 	case SU_FIND:
-		su_title("Controller", "Hold the pairing button of your controller until its light blinks quickly: it is found and connected by itself.\n\nPlayStation: SHARE and PS together.   Xbox: the small button at the back.   8BitDo: the pairing button.\nA controller with a cable or a USB receiver: just plug it in.");
+		su_title(s_su_only ? "No controller" : "Controller", s_su_only ? "Switch your controller on with its HOME button: one that was used here connects by itself.\n\nA new one, or one that was used elsewhere since: hold its pairing button until its light blinks quickly.\nPlayStation: SHARE and PS together.   Xbox: the small button at the back.   8BitDo: the pairing button.\nA cable or a USB receiver works too." : "Hold the pairing button of your controller until its light blinks quickly: it is found and connected by itself.\n\nPlayStation: SHARE and PS together.   Xbox: the small button at the back.   8BitDo: the pairing button.\nA controller with a cable or a USB receiver: just plug it in.");
 		s_su_big = label(s_su, F(28), C_ACCENT, ""); lv_obj_set_width(s_su_big, UI_W - 2 * EDGE); lv_obj_set_style_text_align(s_su_big, LV_TEXT_ALIGN_CENTER, 0); lv_obj_align(s_su_big, LV_ALIGN_TOP_MID, 0, 410);
 		su_button(SU_R - 400, 400, true, "Go on with keyboard or mouse", SU_NEXT); break;
 	case SU_PAD:
@@ -1200,8 +1213,8 @@ static void su_act(int a)
 	if (a >= SU_FIELD && a < SU_FIELD + 5) { s_su_focus = a == SU_FIELD + 4 ? SU_NEXT : a + 1; focus(NULL); return; }
 	switch (a) {
 	case SU_NEXT:
-		if (s_su_step == SU_FIND) { s_su_nopad = true; su_go(s_su_back); }
-		else if (s_su_step == SU_PAD) { s_su_mapped = true; su_go(s_su_back); }
+		if (s_su_step == SU_FIND) { s_su_nopad = true; su_leave(); }
+		else if (s_su_step == SU_PAD) { s_su_mapped = true; su_leave(); }
 		else if (s_su_step == SU_DONE) su_end("done");
 		else if (s_su_step == SU_CLOCK && !su_clock()) {
 			struct tm m = s_su_tm; m.tm_isdst = -1; struct timespec now = { mktime(&m), 0 };
@@ -1221,6 +1234,7 @@ static void su_act(int a)
 static bool su_press(int k)                            /* true: it was for the clock, or for nobody */
 {
 	int a = s_focus ? (int)(intptr_t)lv_obj_get_user_data(s_focus) - SU_FIELD : -1;
+	if (k == K_BACK && s_su_only) { su_act(SU_NEXT); return true; }
 	if (k == K_BACK) { su_act(SU_BACK); if (s_su_again && s_su_step == SU_HELLO) su_act(SU_SKIP); return true; }
 	if (s_su_step != SU_CLOCK || a < 0 || a > 4 || (k != K_UP && k != K_DOWN)) return false;
 	int by = k == K_UP ? 1 : -1; struct tm *m = &s_su_tm;
@@ -1249,7 +1263,15 @@ static void su_find(int64_t now)                       /* the nearest controller
 	while (i < b->n && (b->dev[i].paired || b->dev[i].on || strcmp(b->dev[i].kind, "pad"))) i++;      /* they are in the order of their signal */
 	if (i == b->n) s_su_seen = 0; else if (!s_su_seen) s_su_seen = now;
 	if (b->busy) s_su_bt_at = now + GONE_US;            /* one that refused is asked again, but its message stays for a moment */
-	else if (i < b->n && now - s_su_seen > 1500000 && now >= s_su_bt_at) bt_pair(b->dev[i].addr);
+	else if (i < b->n && now - s_su_seen > 1500000 && now >= s_su_bt_at) { s_su_paired = true; bt_pair(b->dev[i].addr); }
+	else if (i == b->n) {                              /* one that is known here, is near and does not come: it has forgotten us, or it was paired elsewhere. Known no more, it is a new one */
+		int o = 0; while (o < b->n && (!b->dev[o].paired || b->dev[o].on || !b->dev[o].signal || strcmp(b->dev[o].kind, "pad"))) o++;
+		if (o == b->n) s_su_old_at = 0; else if (!s_su_old_at) s_su_old_at = now;
+		else if (now - s_su_old_at > 8000000 && now >= s_su_bt_at) {
+			if (!strcmp(s_su_old, b->dev[o].addr)) { logf_("bluetooth: %s does not come any more: forgotten", b->dev[o].name); *s_su_old = 0; s_su_old_at = 0; bt_forget(b->dev[o].addr); }
+			else { snprintf(s_su_old, sizeof s_su_old, "%s", b->dev[o].addr); bt_connect(b->dev[o].addr); }
+		}
+	}
 	if (*b->note && (b->busy || now < s_su_bt_at)) snprintf(t, sizeof t, "%s", b->note);
 	else if (b->n && b->dev[0].on && !strcmp(b->dev[0].kind, "pad")) snprintf(t, sizeof t, "%s is connected", b->dev[0].name);
 	else snprintf(t, sizeof t, "%s", b->there ? "Looking for a controller..." : b->known ? "Bluetooth is not there yet. A controller with a cable works." : "Starting Bluetooth...");
@@ -1268,9 +1290,17 @@ static void su_begin(void)                             /* is this a new system? 
 }
 static void su_tick(int64_t now, int64_t *next)
 {
-	char l[200]; if (!s_path.setup || app_running()) return;
+	char l[200]; if (!s_path.setup) return;
+	if (app_running()) { s_su_gone = 0; return; }
 	if (!s_su_checked) { if (access(s_path.setup, R_OK)) { if (now + 200000 < *next) *next = now + 200000; return; } su_begin(); }
-	if (s_su_step < 0) return;
+	if (s_su_step < 0) {
+		int u = sysup_state()->state;
+		if (input_pads()) s_su_nopad = false;
+		if (input_pads() || input_keyboard() || s_su_nopad || s_auto_until || s_step >= 0 || u == SYS_WORKING || u == SYS_READY) s_su_gone = 0;
+		else if (!s_su_gone) s_su_gone = now;
+		else if (now - s_su_gone > LOST_US) su_ask();
+		if (s_su_step < 0) { if (s_su_gone && s_su_gone + LOST_US + 1000 < *next) *next = s_su_gone + LOST_US + 1000; return; }
+	}
 	if (now + 200000 < *next) *next = now + 200000;
 	if (s_su_step == SU_GET) su_get();
 	lv_obj_t *on = lv_display_get_screen_active(s_disp[0]);
@@ -1285,7 +1315,7 @@ static void su_tick(int64_t now, int64_t *next)
 		if (!strncmp(s_su_card, "ready", 5) && now - s_su_at > (s_su_made ? 2000000 : 0)) su_go(SU_FIND);
 		break;
 	case SU_FIND:                                       /* the buttons are there before the pairing is over: to leave now would break it off. It always ends: lx-bt gives up after a while */
-		if (pads && !bt_state()->busy) su_go(s_su_mapped ? s_su_back : SU_PAD); else if (s_su_big) su_find(now); break;
+		if (pads && !bt_state()->busy) { if (s_su_only ? !s_su_paired : s_su_mapped) su_leave(); else su_go(SU_PAD); } else if (s_su_big) su_find(now); break;
 	case SU_PAD:
 		if (!pads) { su_go(SU_FIND); break; }
 		if (su_known() || now - s_su_at >= MAP_WAIT_US) { su_act(SU_NEXT); break; }       /* without lines of its own a controller has that layout already: see pad_view() */
@@ -1305,7 +1335,7 @@ static void su_tick(int64_t now, int64_t *next)
 	}
 	if (s_su_step >= 0 && s_su_dirty) { if (s_focus && lv_obj_get_screen(s_focus) == s_su && lv_obj_get_user_data(s_focus)) s_su_focus = (int)(intptr_t)lv_obj_get_user_data(s_focus); su_draw(); }
 }
-static void su_mapped(bool again) { if (again) { su_go(SU_PAD); return; } s_su_mapped = true; su_go(s_su_back); }      /* again: it did not work out */
+static void su_mapped(bool again) { if (again) { su_go(SU_PAD); return; } s_su_mapped = true; su_leave(); }      /* again: it did not work out */
 
 /* -- what an app asks for: the file picker, menus, messages, volume. Drawn on the menu's plane, over its picture -- */
 enum { ROW = 44, ROWS = 13, LIST_END = 660 };
@@ -1500,7 +1530,7 @@ static void act(int a)
 	case A_NEW_MOVE: s_target_move = true; name_open("Name of the new folder", "New folder", false); break;
 	case A_NEW: if (*s_folder) { snprintf(t, sizeof t, "%s/apps/%s", s_path.sd, s_folder); *s_folder = 0; focus(NULL); home_show(t); } else { s_target_move = false; name_open("Name of the new folder", "New folder", false); } break;
 	case A_SETTINGS: settings_show(); break;
-	case A_SETUP: s_su_again = s_su_mapped = true; s_su_nopad = !input_pads(); s_su_back = SU_HELLO; su_go(SU_HELLO); su_show(); break;
+	case A_SETUP: s_su_only = false; s_su_again = s_su_mapped = true; s_su_nopad = !input_pads(); s_su_back = SU_HELLO; su_go(SU_HELLO); su_show(); break;
 	case A_BACK: go_back(); break;
 	case A_FIND: find_open(""); break;
 	case A_CARD: snprintf(t, sizeof t, "%s, %s.\nThe card can be read in a PC: apps are in \"apps\", games in \"roms\".", lv_label_get_text(s_free), lv_label_get_text(s_napps)); message("SD card", t); break;
@@ -1614,6 +1644,7 @@ static void on_key(uint8_t u, bool down, int text)
 	int k = u == 0x52 ? K_UP : u == 0x51 ? K_DOWN : u == 0x50 ? K_LEFT : u == 0x4F ? K_RIGHT : 0; bool arrow = k;
 	if (!down) { if (k == (int)s_held) s_held = 0; return; }
 	if (!mine()) return;
+	if (s_su_step < 0) s_su_nopad = true;                /* somebody gets along without a controller */
 	s_by_pad = s_kb_wanted = false;
 	if (s_auto_until) { auto_stop(); return; }
 	if (picking()) {
@@ -1643,6 +1674,7 @@ static void on_mouse(int dx, int dy, int wheel, uint32_t b)
 {
 	uint32_t was = s_mb; if (b != ~0u) s_mb = b;
 	if (!mine()) return;
+	if (s_su_step < 0) s_su_nopad = true;
 	s_by_pad = false;
 	if (s_auto_until && s_mb) { auto_stop(); return; }
 	int k = over(); lv_obj_t *c = s_cursor[k], *g = lv_display_get_screen_active(s_disp[0]) == s_find ? s_find_grid : s_modal ? lv_obj_get_child(s_modal, 0) : lv_display_get_screen_active(s_disp[0]) == s_wifi_scr ? s_wifi_list : lv_display_get_screen_active(s_disp[0]) == s_bt_scr ? s_bt_list : lv_display_get_screen_active(s_disp[0]) == s_st_scr ? s_st_list : s_grid;

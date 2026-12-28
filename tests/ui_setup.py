@@ -1,5 +1,5 @@
 """The setup of a new system, with stand-ins for BlueZ, wpa_supplicant, lx-update and lx-store.
-python3 tests/ui_setup.py --part setup|setup2|setup3 --bin build/pc --apps build/apps-pc      setup: from a new card to the end, with a controller over Bluetooth; setup2: everything else; setup3: a controller that comes after a minute"""
+python3 tests/ui_setup.py --part setup|setup2|setup3|nopad --bin build/pc --apps build/apps-pc      setup: from a new card to the end, with a controller over Bluetooth; setup2: everything else; setup3: a controller that comes after a minute; nopad: a launcher in use that has no controller"""
 import uikit
 from uikit import *
 part = a.part or 'setup'; card_txt = tmp + '/card.txt'; done = data + '/setup.txt'; home = tmp + '/home.txt'
@@ -36,12 +36,21 @@ try:
         bluez = os.path.exists(a.bin + '/lx-bt') and shutil.which('dbus-daemon') and not subprocess.run(['/usr/bin/python3', '-c', 'import dbus, gi'], stderr=subprocess.DEVNULL).returncode
         if bluez:
             open(tmp + '/bus.conf', 'w').write(f'<busconfig><type>system</type><listen>unix:path={tmp}/bus</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/><allow user="*"/></policy></busconfig>'); open(tmp + '/bz.log', 'w')
-            os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = f'unix:path={tmp}/bus'; procs.append(subprocess.Popen(['dbus-daemon', '--nofork', '--config-file', tmp + '/bus.conf'])); wait(lambda: os.path.exists(tmp + '/bus')); procs.append(subprocess.Popen(['/usr/bin/python3', here + '/fake_bluez.py', tmp + '/bz.log', 'new' if part == 'setup' else 'late']))
+            os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = f'unix:path={tmp}/bus'; procs.append(subprocess.Popen(['dbus-daemon', '--nofork', '--config-file', tmp + '/bus.conf'])); wait(lambda: os.path.exists(tmp + '/bus')); procs.append(subprocess.Popen(['/usr/bin/python3', here + '/fake_bluez.py', tmp + '/bz.log', {'setup': 'new', 'setup3': 'late', 'nopad': 'old'}[part]]))
         else: print('SKIP pairing: needs dbus headers, dbus-daemon, python3-dbus and python3-gi')
         bz = lambda: open(tmp + '/bz.log').read()
     if part == 'setup3' and bluez:       # on the board, 2026-12-28: its buttons came before the pairing was over, the setup went on and broke it off
         card_is('ready'); start(); check('it looks for a controller', says('Looking for a controller', 9)); check('one comes after a minute', wait(lambda: 'pair Slow pad' in bz(), 75), bz()); ctl('input', 'pad', 1, '0'); time.sleep(1)
         check('its buttons are there: the pairing is not broken off', 'Setup  2 / 11' in screen() and 'cancel' not in bz(), bz()); check('it ends well, then the buttons', says('Press any button on it') and 'connect Slow pad' in bz() and 'cancel' not in bz(), bz())
+    elif part == 'nopad':                # the owner's board, 2026-12-28: no controller, and no way to the Bluetooth page
+        write(data + '/launcher.conf', 'volume 40\n'); card_is('ready'); start(); ctl('input', 'pad', 1, '0'); time.sleep(11); check('with a controller nothing is asked', where() == 'home'); go('Search apps'); go(''); pad('RIGHT', 'A'); check('in the settings', where() == 'settings', where())
+        ctl('input', 'pad', 1, 'off'); time.sleep(6); check('a short gap is no reason', where() == 'settings'); check('no controller: it says so and looks for one', says('Switch your controller on', 8) and where() == 'setup' and 'Setup ' not in screen()); shot('su-nopad')
+        ctl('input', 'pad', 1, '0'); check('it comes back: on as before, no questions', wait(lambda: where() == 'settings')); ctl('input', 'pad', 1, 'off')
+        if bluez:
+            says('Switch your controller on', 14); check('one that is known but does not come any more is forgotten', wait(lambda: 'remove Old pad' in bz(), 25), bz()); check('and paired anew', wait(lambda: 'pair Old pad' in bz().split('remove')[-1] and 'connect Old pad' in bz().split('remove')[-1], 12), bz()); ctl('input', 'pad', 1, '0')
+            check('then its buttons are asked for', says('Press any button on it')); go('PlayStation layout now'); time.sleep(0.3); key(0x28); check('and back to where it was', wait(lambda: where() == 'settings'), where()); ctl('input', 'pad', 1, 'off')
+        check('again without one', says('Switch your controller on', 14)); key(0x28); check('a keyboard goes on without', where() == 'settings', where()); time.sleep(11.5); check('and is left alone', where() == 'settings')
+        check('nothing was written about a setup', not kept(), kept())
     elif part == 'setup':
         procs.append(subprocess.Popen(['python3', here + '/fake_wpa.py', tmp + '/wpa', tmp + '/wpa.log']))
         start(); check('until the start-up scripts have looked, the home screen', where() == 'home')

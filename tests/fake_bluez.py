@@ -27,7 +27,10 @@ class Dev(Obj):
         else:       # first another device tries to use the moment
             ag.RequestAuthorization(devs[4], dbus_interface=I, reply_handler=lambda: log('A STRANGER WAS LET IN'), error_handler=lambda e: ag.RequestAuthorization(s, dbus_interface=I, reply_handler=done, error_handler=no))
     @dbus.service.method('org.bluez.Device1')
-    def Connect(s): log('connect', s.p['Name']); s.change(Connected=True)
+    def Connect(s):
+        log('connect', s.p['Name'])
+        if s.k.get('stale') and s.p['Paired']: raise Err('Failed')
+        s.change(Connected=True)
     @dbus.service.method('org.bluez.Device1')
     def CancelPairing(s): log('cancel', s.p['Name'])
 class Adapter(Obj):
@@ -43,6 +46,7 @@ class Adapter(Obj):
     @dbus.service.method('org.bluez.Adapter1', 'o')
     def RemoveDevice(s, p):
         d = next(x for x in shown if x.path == p); log('remove', d.p['Name']); shown.remove(d); d.p.update(Paired=False, Connected=False); root.InterfacesRemoved(p, [d.iface])
+        if d.k.get('stale'): GLib.timeout_add(300, lambda: (shown.append(d), root.InterfacesAdded(d, {d.iface: d.p})) and False)
 class Root(dbus.service.Object):
     @dbus.service.method(OM, '', 'a{oa{sa{sv}}}')
     def GetManagedObjects(s): return {o.path: {o.iface: o.p} for o in [ad] + shown}
@@ -59,4 +63,5 @@ devs = [Dev(1, 'Old pad', 'input-gaming'), Dev(2, 'Wireless Controller', 'input-
 devs[0].p.update(Paired=True); del devs[0].p['RSSI']; shown = devs[:1]
 if sys.argv[2:] == ['new']: devs.pop(0); shown = []; devs.insert(0, Dev(8, 'Weak pad', 'input-gaming'))        # a system that knows nobody yet
 if sys.argv[2:] == ['late']: devs = [Dev(9, 'Slow pad', 'input-gaming', slow=1)]; shown = []      # somebody who first has to find the button
+if sys.argv[2:] == ['old']: devs = [Dev(10, 'Old pad', 'input-gaming', stale=1, slow=1)]; devs[0].p.update(Paired=True); shown = devs[:]      # near, known here, but it was paired elsewhere since
 name = dbus.service.BusName('org.bluez', bus); GLib.MainLoop().run()

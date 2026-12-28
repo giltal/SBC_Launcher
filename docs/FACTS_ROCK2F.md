@@ -665,6 +665,10 @@ The same evening image 2026.12.28-2017 on the same spare card: files on `/sd` ke
 system 2026.12.28-2017 with `lx-update install --unsigned` into a of the main card: made the good one within 28 s of the start, first picture at 5.60 s on the kernel clock, apps, games and settings as before,
 no setup.
 
+**A controller that was paired elsewhere.** 2026-12-28, main card: the pad had been paired with the spare card's system since, and did not come back here. In pairing mode the 8BitDo takes a new Bluetooth address
+each time (the last number goes up), so it shows as a new device beside the old one. With the new lx-core run from memory: 10 s without a controller, then the search; found, paired and back on the home screen
+within about 3 s. The old entry stays in the list.
+
 **Sticks that keep going.** 2026-12-27, the same pad, system 2030. It sends 137 reports a second. From the radio to the input device they took 11.65 ms in the middle and up to 89 ms; the system wrote 210 times
 a second to the card, 550 MB in 50 minutes, and the log filled. With `/var/lib/bluetooth` in memory: 0.4 to 0.6 ms, at most 2.4 ms, no writes. Cause: kernel 6.1.118 tells
 bluetoothd "connected" with every packet, and it stores "last used" each time. `os/patches/linux/0001-bluetooth-say-connected-once.patch`; `check-image.sh` looks for it.

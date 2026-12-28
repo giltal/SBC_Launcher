@@ -90,6 +90,7 @@
 | 2026-12-28 | NES, SNES, Genesis, Master System, Game Gear and PC Engine are libretro cores in place of the P4's, at the versions of the day, not RetroArch-PI's of 2018 | The owner's word, after `docs/EMULATOR_COMPARISON.md`: the P4's showed nothing or stripes in many games. Snes9x in full, not the 2005 one: the board has room for it. Saves are `.state`: the P4's `.sav` is another format |
 | 2026-12-28 | Arcade games' full names: the emulator app carries the list of its core and writes the `gamenames.txt` the picker already reads | No change to the launcher or the image, and the names are those of the sets the core knows. A file without the app's first line is the user's and stays |
 | 2026-12-28 | On a new system the setup pairs the nearest controller in pairing mode without a question, and gives it the PlayStation layout when nobody presses a button for 30 seconds | The owner's word: without a controller there is nothing to answer with. Only controllers, and only while the setup has none; everywhere else pairing is asked for. `docs/SETUP.md` |
+| 2026-12-28 | The launcher looks for a controller, and pairs one, whenever it is on the screen for 10 seconds with no controller and no keyboard | The owner's word: without a controller there was no way to the Bluetooth page. Widens the rule above: no longer only during the setup. A key or the mouse sends it away |
 
 ## Proposed changes to interfaces shared with the P4
 
