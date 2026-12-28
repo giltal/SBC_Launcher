@@ -4,7 +4,7 @@ Output: build/apps/<name>/<name>.papp (PAPP_OUT as with papp_build.py). See docs
 
 The cores' sources are not in this repository: they are fetched, at the version in emus.py, into LIBRETRO_SRC (default ~/lr).
 Patches: LIBRETRO_PATCHES = the folder package/retroarch of giltal/RetroArch-PI (default ~/RetroArch-PI/buildroot-external/package/retroarch),
-and sdk/libretro/patches/<name>/. EMU_DEBUG=1: with symbols and a profiler; sdk/libretro/profile.py reads what it writes. The core's own makefile runs with our compiler; where it would link its library,
+and sdk/libretro/patches/<name of the emulator or of its source>/. EMU_DEBUG=1: with symbols and a profiler; sdk/libretro/profile.py reads what it writes. The core's own makefile runs with our compiler; where it would link its library,
 the host is linked in and the result is an app."""
 import json
 import os
@@ -49,7 +49,7 @@ def patch(name, e, d):
     """Once each: .papp-patches says which are in."""
     mark = os.path.join(d, ".papp-patches")
     done = open(mark).read().split("\n") if os.path.exists(mark) else []
-    for folder in ([os.path.join(PATCHES, e["patches"])] if "patches" in e else []) + [os.path.join(HERE, "patches", name)]:
+    for folder in ([os.path.join(PATCHES, e["patches"])] if "patches" in e else []) + [os.path.join(HERE, "patches", n) for n in dict.fromkeys((name, e["src"]))]:
         for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
             if f.endswith(".patch") and f not in done:
                 run(["patch", "-p1", "-s", "-N", "-i", os.path.join(folder, f)], cwd=d)
@@ -59,7 +59,7 @@ def patch(name, e, d):
 
 def config(name, e):
     q = lambda s: json.dumps(s, ensure_ascii=False)
-    d = {"ID": q("emu." + name), "NAME": q(e["name"]), "DIR": q(name), "EXT": q(e["ext"]), "HELP": q(e.get("help", "")), "EXCLUDE": q(e.get("exclude", "neogeo.zip")),
+    d = {"ID": q("emu." + name), "NAME": q(e["name"]), "DIR": q(name), "EXT": q(e["ext"]), "HELP": q(e.get("help", "")), "STATE_EXT": q(e.get("state_ext", ".sav")), "EXCLUDE": q(e.get("exclude", "neogeo.zip")),
          "SQUARE": e.get("square", 0), "XY_MENU": e.get("xy_menu", 0), "BY_LABEL": e.get("by_label", 0), "STICK_IS_PAD": e.get("stick", 0), "STATES": e.get("states", 1), "STATE_AFTER": e.get("state_after", 2),
          "LATENCY": e.get("latency", 100), "GL": e.get("gl", 0), "KEEP": e.get("keep", 0) if os.environ.get("EMU_KEEP") != "0" else 0, "GL_RESIZE": e.get("gl_resize", 1), "UNLOAD": e.get("unload", 1), "OWN_PACE": e.get("own_pace", 0), "DEVICE": e.get("device", "RETRO_DEVICE_JOYPAD")}
     t = "#pragma once\n" + "".join(f"#define EMU_{k} {v}\n" for k, v in d.items())
@@ -165,7 +165,7 @@ if __name__ == "__main__":
         w = os.path.join(os.environ["PAPP_OUT"], "test-cfg" + (gl := "gl" if "gl" in sys.argv[3:] else ""))
         os.makedirs(w, exist_ok=True)
         with open(os.path.join(w, "emu_cfg.h"), "w") as h:
-            h.write(config("test" + gl, dict(gl=int(bool(gl)), keep=int(bool(gl)), name="Test Emulator", ext=".tst", roots=["none", "test"], stick=1, xy_menu=1, opts=dict(test_speed="fast", test_colour="pink"))))
+            h.write(config("test" + gl, dict(gl=int(bool(gl)), keep=int(bool(gl)), name="Test Emulator", ext=".tst", roots=["none", "test"], stick=1, xy_menu=1, state_ext=".state", opts=dict(test_speed="fast", test_colour="pink"))))
         sys.exit(subprocess.run([sys.executable, os.path.join(SDK, "tools", "papp_build.py"), "--name", "test" + gl, "--src", os.path.join(HERE, "host.c"), sys.argv[2], "--menu", hex(papp_build.MENU), "--inc", w, HERE]).returncode)
     for n in sys.argv[1:] or EMUS:
         build(n)

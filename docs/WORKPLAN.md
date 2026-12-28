@@ -109,7 +109,7 @@ One of each kind, before breadth.
 - [x] Space Karting HD, a fork of Space Karting made for this GPU (`docs/SPACE_KARTING_HD.md`, 2026-12-27; not yet played by a person, not in the Store)
 - [x] Dustline HD, the same for Dustline (`docs/DUSTLINE_HD.md`, 2026-12-27; not yet played by a person, not in the Store)
 - [ ] Quake with a GL renderer, then Descent (both play with their own drawing by the processor since 2026-12-27)
-- [ ] NES, SNES and Genesis from P4 source
+- [x] NES, SNES and Genesis (libretro cores instead of the P4's since 2026-12-28, with Master System, Game Gear and PC Engine: `docs/EMULATOR_COMPARISON.md`)
 - [x] GBA and PlayStation, with their cores' ARM JITs replacing the RISC-V ones (libretro cores, `docs/EMULATORS.md`)
 - [x] What the P4 is too small for: Nintendo 64, Dreamcast, PSP, Arcade; also Atari 2600 and SuperGrafx (2026-12-27, not yet played by a person)
 - [x] Home screen in the P4's order, with its icons

@@ -1,7 +1,20 @@
 """The emulators that are libretro cores: what build.py and host.c need to know about each. The versions are those that
 giltal/RetroArch-PI pins (32688c5); so are the options, where they were measured there."""
 LR = "https://github.com/libretro/"
+# Where the P4's own emulator was until 2026-12-28 (docs/EMULATOR_COMPARISON.md). Versions of that day, not RetroArch-PI's, which are from 2018. ".state": the
+# P4's saves are called .sav and are in another format; they stay as they are. No .zip: the picker looks inside, these cores go by the file type.
+GPX = dict(src="genesisplusgx", git=(LR + "Genesis-Plus-GX", "5d0164bc3f6795c84bc1f0035554743d14604acc"), make=["-f", "Makefile.libretro", "platform=unix"], out="genesis_plus_gx_libretro.so",
+           license="Genesis Plus GX (non-commercial)", stick=1, state_ext=".state")
 EMUS = {
+    "nes": dict(name="NES", src="fceumm", git=(LR + "libretro-fceumm", "61d40c753596cea0895701c3a8d27c50714b21b3"), make=["-f", "Makefile.libretro", "platform=unix"], out="fceumm_libretro.so", ext=".nes",
+                roots=["nes"], license="GPL-2.0", stick=1, xy_menu=1, by_label=1, state_ext=".state"),
+    "snes": dict(name="SNES", src="snes9x", git=(LR + "snes9x", "af870e0e46e02c64818d02db221040cc06d4aafc"), make=["-C", "libretro", "platform=unix"], out="libretro/snes9x_libretro.so", ext=".smc,.sfc",
+                 roots=["snes"], license="Snes9x (non-commercial)", stick=1, state_ext=".state"),
+    "genesis": dict(GPX, name="Genesis", ext=".md,.gen,.bin,.smd", roots=["gen", "genesis"]),
+    "sms": dict(GPX, name="Master System", ext=".sms", roots=["sms", "mastersystem"], xy_menu=1, by_label=1),
+    "gg": dict(GPX, name="Game Gear", ext=".gg", roots=["gg", "gamegear"], xy_menu=1, by_label=1),
+    "pce": dict(name="PC Engine", src="pcefast", git=(LR + "beetle-pce-fast-libretro", "2e08e70fdb558ad865b738d48ffab5b03c4716e7"), make=["platform=unix"], out="mednafen_pce_fast_libretro.so", ext=".pce",
+                roots=["pce"], license="GPL-2.0", stick=1, xy_menu=1, by_label=1, state_ext=".state"),
     "a26": dict(name="Atari 2600", src="stella2023", git=(LR + "stella2023", "ca34413ccc6bd684013f2befff3d108ca1e51821"), make=["-C", "src/os/libretro", "platform=unix"],
                 out="src/os/libretro/stella2023_libretro.so", ext=".a26,.bin,.zip", roots=["a26", "atari2600"], license="GPL-2.0", stick=1, xy_menu=1),
     "gba": dict(name="Game Boy Advance", src="gpsp", git=(LR + "gpsp", "d6decfa351b575e2936afebba26d41ec20e4ddcd"), make=["platform=arm64"], out="gpsp_libretro.so", ext=".gba,.zip",

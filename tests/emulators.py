@@ -9,12 +9,14 @@ os.environ['SDROOT'] = '/tmp/sdroot-emu' + (a.part or '')
 os.makedirs(sd + '/roms/test'); open(sd + '/roms/test/tiny.tst', 'w').write('2 0 160 120 133\n')
 for n in ('nes', 'gb', 'sms', 'test', 'testgl'):
     if a.part == n or (not a.part and n != 'testgl'): os.makedirs(f'{sd}/apps/{n}'); shutil.copy(f'{a.apps}/{n}/{n}.papp', f'{sd}/apps/{n}')
+old = f'{sd}/odroid/data/test/tiny.tst.sav'                # of the P4's emulator, which ours replaced: another format, so it is neither offered nor written over
+os.makedirs(os.path.dirname(old)); open(old, 'w').write('from the P4')
 def frames(): return int(re.search(r'frames (\d+)', ctl('status')).group(1))
 def hold(b): ctl('input', 'pad', 1, hex(1 << BTN[b])); time.sleep(0.12); ctl('input', 'pad', 1, '0'); time.sleep(0.05)      # a game looks once per picture
 def play(n, game):
     p = subprocess.Popen([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', f'/sd/apps/{n}/{n}.papp'], stdout=open(f'{tmp}/{n}.out', 'w'), stderr=subprocess.STDOUT)
     log = lambda: open(f'{tmp}/{n}.out').read()
-    check(f'{n}: the picker shows the game', wait(lambda: where() == 'pick' and game in screen()), log()); pad('HOME'); check(f'{n}: no Game menu over the picker', where() == 'menu' and 'Game menu' not in screen()); pad('A'); wait(lambda: where() == 'pick'); key(0x4C); typed(game.lower()); wait(lambda: game in (ring() or '')); pad('START')
+    check(f'{n}: the picker shows the game', wait(lambda: where() == 'pick' and game in screen()), log()); n == 'test' and check('test: an old save is not offered', '(save)' not in screen(), screen()); pad('HOME'); check(f'{n}: no Game menu over the picker', where() == 'menu' and 'Game menu' not in screen()); pad('A'); wait(lambda: where() == 'pick'); key(0x4C); typed(game.lower()); wait(lambda: game in (ring() or '')); pad('START')
     ok = wait(lambda: 'frames' in ctl('status') and frames() > 60, 8); s = shot(n); mid = {s[2](x, y) for x in range(500, 1400, 45) for y in range(200, 900, 35)}
     check(f'{n}: it plays', ok and len(mid) > 1, (frames() if ok else ctl('status'), mid, log()))
     f = frames(); time.sleep(1); f = frames() - f; check(f'{n}: at the speed of the console', 55 <= f <= 62, f)
@@ -39,6 +41,7 @@ def retro():
     log = open(f'{tmp}/test.out').read()
     check('test: the core\'s options: ours, and its own where ours is none it knows', 'options fast red' in log and 'has no value pink' in log, log)
     check('test: the saved game came back', 'back at picture' in log, log)
+    check('test: the save of the emulator before ours is as it was', open(old).read() == 'from the P4' and os.path.exists(old[:-4] + '.state'))
     r = open(f'{sd}/odroid/data/test/tiny.tst.srm', 'rb').read(); check('test: the battery memory is kept from start to start', len(r) == 16 and r[0] >= 1, (r, log))
     shape('15 bit', '0 0 320 240 133', (240, 0, 1680, 1080)); shape('32 bit, wide pixels', '1 0 160 240 133', (240, 0, 1680, 1080)); shape('16 bit, narrow pixels', '2 0 640 240 133', (240, 0, 1680, 1080))
     shape('a quarter turn', '1 1 320 240 75', (555, 0, 1365, 1080)); shape('half a turn', '2 2 320 240 133', (240, 0, 1680, 1080)); shape('three quarters', '0 3 320 240 75', (555, 0, 1365, 1080)); shape('no shape given', '2 0 480 270 0', (0, 0, 1920, 1080))

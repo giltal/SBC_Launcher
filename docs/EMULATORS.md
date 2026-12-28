@@ -1,7 +1,8 @@
 # Emulators from libretro cores
 
-The P4's emulators (NES, Game Boy, Master System and so on) are built from the P4's source, `docs/APPS.md`. The larger ones, which the P4 is
-too small for, are libretro cores: the same ones that RetroArch-PI uses, at the versions it pins, with its patches and its measured options.
+Some of the P4's emulators (Game Boy, Neo Geo, Atari and so on) are built from the P4's source, `docs/APPS.md`. The larger ones, which the P4 is
+too small for, are libretro cores: the same ones that RetroArch-PI uses, at the versions it pins, with its patches and its measured options. NES, SNES, Genesis,
+Master System, Game Gear and PC Engine are libretro cores too since 2026-12-28, at the versions of that day.
 
 There is no RetroArch in it. `sdk/libretro/host.c` is the other side of the libretro interface, written against the launcher's own API, and
 one core is linked with it into one app. So each emulator is an ordinary app: the launcher's picker, HOME menu, volume, memory limit and
@@ -12,6 +13,11 @@ crash report, and nothing to install in the image.
 
 | App | System | Games in `/sd/roms/` | Core | Licence |
 |---|---|---|---|---|
+| `nes` | NES | `nes` | FCEUmm | GPL-2.0 |
+| `snes` | SNES | `snes` | Snes9x | Snes9x, non-commercial |
+| `genesis` | Genesis | `gen` | Genesis Plus GX | its own, non-commercial |
+| `sms`, `gg` | Master System, Game Gear | `sms`, `gg` | Genesis Plus GX | its own, non-commercial |
+| `pce` | PC Engine | `pce` | Beetle PCE Fast | GPL-2.0 |
 | `a26` | Atari 2600 | `a26` | Stella 2023 | GPL-2.0 |
 | `gba` | Game Boy Advance | `gba` | gpSP | GPL-2.0 |
 | `sgx` | SuperGrafx, PC Engine | `sgx` | Beetle SuperGrafx | GPL-2.0 |
@@ -22,7 +28,7 @@ crash report, and nothing to install in the image.
 | `arcade` | Arcade | `arcade` | MAME 2003-Plus | MAME, not for sale |
 | `fba` | Neo Geo, Capcom and others | `fba` | FB Alpha 2012 | FB Alpha, not for sale |
 
-The two arcade ones may not be used for money, so they do not belong in the Store. The others may, with their source.
+The two arcade ones may not be used for money, so they do not belong in the Store; the same holds for Snes9x and Genesis Plus GX. The others may, with their source.
 
 The P4's emulators against RetroArch-PI's, game by game: `docs/EMULATOR_COMPARISON.md`.
 Speeds on the ROCK 2F: `docs/FACTS_ROCK2F.md`. Nintendo 64, Dreamcast and PSP draw with the GPU and need an image of 2026-12-27 or later.
@@ -36,10 +42,13 @@ Speeds on the ROCK 2F: `docs/FACTS_ROCK2F.md`. Nintendo 64, Dreamcast and PSP dr
 - `/sd/odroid/data/<app>/`: saved games. `<game>.sav` is the menu's "Save game", `<game>.srm` the cartridge's battery, written ten seconds after a change
   at the latest. Memory cards are there too.
 
+- The six that replaced the P4's (NES, SNES, Genesis, Master System, Game Gear, PC Engine) call the menu's "Save game" `<game>.state`. The P4's `.sav` files are in
+  another format: they are not offered and not touched.
+
 ## Buttons
 
-A pad's buttons are where the console had them; on the Game Boy Advance A is A and B is B. The game menu (save, load, restart, volume, exit) opens
-with HOME, Game menu on all of them, also those built from the P4's source. Short cuts: X on Atari 2600, Game Boy Advance and SuperGrafx, whose games have no X, and with SELECT and START together on the others. HOME always works.
+A pad's buttons are where the console had them; on the Game Boy Advance, NES, Master System, Game Gear and PC Engine A is A (or 2, or I) and B is B, as on the P4. The game menu (save, load, restart, volume, exit) opens
+with HOME, Game menu on all of them, also those built from the P4's source. Short cuts: X on Atari 2600, Game Boy Advance, SuperGrafx, NES, Master System, Game Gear and PC Engine, whose games have no X, and with SELECT and START together on the others. HOME always works.
 
 ## Adding one
 
@@ -49,6 +58,7 @@ visible. `papp_check.py` then looks at it as at every app.
 
 What came up, and may again:
 
+- "state loaded: yes" says little: Game Gear came back without its tiles (`patches/genesisplusgx`). Compare a picture before saving with one after Resume.
 - Code that a core generates must be within 128 MB of its functions. N64 has 200 MB of tables, so three of them had to go behind the others (`patches/n64`).
 - A part of the file that is writable and executable at once is refused. Flycast's code buffer is ordinary memory instead, made executable when it runs (`patches/dc`).
 - A core that keeps the time itself must not wait for the sound too, or every picture waits twice: `own_pace`. Dreamcast went from 12 to 30 pictures a second with it.

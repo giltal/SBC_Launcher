@@ -433,7 +433,7 @@ static int play(const char *game, bool resume, bool fast, int seconds)
 {
 	s_game = game; s_mute = fast;
 	snprintf(s_save_dir, sizeof s_save_dir, "/sd/odroid/data/%s", EMU_DIR); make_dirs(s_save_dir);
-	snprintf(s_state, sizeof s_state, "%s/%.90s.sav", s_save_dir, base(game)); snprintf(s_sram, sizeof s_sram, "%s/%.90s.srm", s_save_dir, base(game));
+	snprintf(s_state, sizeof s_state, "%s/%.90s" EMU_STATE_EXT, s_save_dir, base(game)); snprintf(s_sram, sizeof s_sram, "%s/%.90s.srm", s_save_dir, base(game));
 	snprintf(s_sys, sizeof s_sys, "/sd/bios"); mkdir(s_sys, 0777);
 	if (!load(game)) return 1;
 	sram(true); if (!fast) sound_open();
@@ -477,7 +477,7 @@ int main(int argc, char **argv)
 		return play(argv[1], argc > 2 && !strcmp(argv[2], "resume"), fast, timed ? argc > 3 ? atoi(argv[3]) : 30 : 0);
 	}
 	const char *root = emu_roots[0]; for (int i = 0; emu_roots[i]; i++) if (!access(emu_roots[i], R_OK)) { root = emu_roots[i]; break; }
-	papp_pick_cfg_t c = { .title = EMU_NAME, .root = root, .extensions = EMU_EXT, .save_dir = EMU_STATES ? "/sd/odroid/data/" EMU_DIR : NULL, .save_ext = ".sav", .flags = PAPP_PICK_EXCLUDE_F, .exclude = EMU_EXCLUDE };
+	papp_pick_cfg_t c = { .title = EMU_NAME, .root = root, .extensions = EMU_EXT, .save_dir = EMU_STATES ? "/sd/odroid/data/" EMU_DIR : NULL, .save_ext = EMU_STATE_EXT, .flags = PAPP_PICK_EXCLUDE_F, .exclude = EMU_EXCLUDE };
 	static papp_pick_result_t r; int a = papp_ui_pick_file(&c, &r);
 	if (a == PAPP_PICK_CANCEL || papp_exit_requested()) return 0;
 	if (play(r.path, a == PAPP_PICK_RESUME, false, 0) && !papp_exit_requested()) papp_ui_message("This game cannot be played", EMU_HELP[0] ? EMU_HELP : base(r.path));

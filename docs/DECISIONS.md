@@ -87,6 +87,7 @@
 | 2026-12-27 | The kernel of an update has a small FAT partition of its own; partition 1 is written once, for the boot script | A power cut while a kernel is written must not reach the boot script |
 | 2026-12-27 | An app asks for the processor's clock in its record, `papp_module_t.clock`, in place of `reserved[0]`; only the least is raised, by lx-core, and not the GPU's | Most apps need nothing; apps get no rights over clocks; heat still slows it down; raising the GPU's clock while it is off can freeze the chip |
 | 2026-12-27 | "Game menu" in the HOME menu presses a button the app names in its record, `papp_module_t.menu` | Works with the P4's emulators, source unchanged; SNES, Genesis and Neo Geo open theirs only by touch, so they had none here; X and Y stay with the game |
+| 2026-12-28 | NES, SNES, Genesis, Master System, Game Gear and PC Engine are libretro cores in place of the P4's, at the versions of the day, not RetroArch-PI's of 2018 | The owner's word, after `docs/EMULATOR_COMPARISON.md`: the P4's showed nothing or stripes in many games. Snes9x in full, not the 2005 one: the board has room for it. Saves are `.state`: the P4's `.sav` is another format |
 
 ## Proposed changes to interfaces shared with the P4
 
