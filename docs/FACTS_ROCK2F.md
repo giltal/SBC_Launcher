@@ -661,6 +661,10 @@ setup went on in that moment, which cancelled the pairing (`AuthenticationCancel
 the end of the pairing; `ui_setup.py --part setup3` has a pad that comes after a minute. Over Bluetooth this pad has 16 buttons in Android's order (A B C X Y Z L1 R1 L2 R2 SELECT START HOME L3 R3), as the
 owner's answers to the button questions showed: it has a line in `core/gamepads.txt`. Its right stick's button (number 15) is beyond the 14 the launcher counts.
 
+The same evening image 2026.12.28-2017 on the same spare card: files on `/sd` kept, the pad paired on the first try, 15 s after the search began (so the case of over 60 s was not tried on the board). Then
+system 2026.12.28-2017 with `lx-update install --unsigned` into a of the main card: made the good one within 28 s of the start, first picture at 5.60 s on the kernel clock, apps, games and settings as before,
+no setup.
+
 **Sticks that keep going.** 2026-12-27, the same pad, system 2030. It sends 137 reports a second. From the radio to the input device they took 11.65 ms in the middle and up to 89 ms; the system wrote 210 times
 a second to the card, 550 MB in 50 minutes, and the log filled. With `/var/lib/bluetooth` in memory: 0.4 to 0.6 ms, at most 2.4 ms, no writes. Cause: kernel 6.1.118 tells
 bluetoothd "connected" with every packet, and it stores "last used" each time. `os/patches/linux/0001-bluetooth-say-connected-once.patch`; `check-image.sh` looks for it.
