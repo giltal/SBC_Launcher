@@ -175,7 +175,7 @@ void input_rumble(int i, uint16_t strong, uint16_t weak, uint32_t ms)
 static void load_map(dev_t_ *d)
 {
 	pad_setup(d->pad); d->own = false;
-	char l[256], p[300]; static const char *const file[2] = { "gamepads_mine.txt", "gamepads.txt" };
+	char l[256], p[300]; padmap_t m; static const char *const file[2] = { "gamepads_mine.txt", "gamepads.txt" };
 	for (int f = 0; f < 2; f++) for (int k = 0; k < 2; k++) {       /* the user's own line wins wherever it is */
 		if (!s_maps[k]) continue;
 		snprintf(p, sizeof p, "%s/%s", s_maps[k], file[f]);
@@ -184,6 +184,12 @@ static void load_map(dev_t_ *d)
 		if (fp) fclose(fp);
 		if (!ok) continue;
 		logf_("input: %s: mapped by %s", d->name, p); d->own = !f;
+		for (int i = 0; !f && i < 2; i++) {                 /* the card's list, then the image's */
+			if (!s_maps[i]) continue;
+			snprintf(p, sizeof p, "%s/%s", s_maps[i], file[1]); bool in = false;
+			if ((fp = fopen(p, "re"))) { while (!in && fgets(l, sizeof l, fp)) in = padmap_line(l, d->vid, d->pid, &m); fclose(fp); }
+			if (in) padmap_late(&d->pad->map, &m);
+		}
 		if (d->pad->map.kind >= 0) d->pad->kind = d->pad->map.kind;
 		return;
 	}

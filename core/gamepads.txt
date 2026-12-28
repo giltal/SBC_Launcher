@@ -4,6 +4,7 @@
 #   VID:PID  <button the pad reports>=<button it should be> ...  # controller name
 #
 # Buttons: A B X Y L1 R1 L2 R2 SELECT START L3 R3 HOME MISC UP DOWN LEFT RIGHT, "-" = ignored.
+# BIT14 is the 15th button of a pad that only counts them (this launcher only; the P4 passes over it).
 # Buttons not listed stay as they are. Settings -> Map controller writes your own mapping
 # to /sd/config/gamepads_mine.txt (it wins over this file): to share it, add its line
 # here in a pull request.
@@ -11,6 +12,6 @@
 054C:0268  A=B B=A X=Y Y=X  # Sony DualShock 3
 054C:09CC  A=B B=A X=Y Y=X  # Sony DualShock 4 (v2)
 2DC8:310A  SELECT=START START=SELECT  # 8BitDo Ultimate 2C Wired
-2DC8:301B  X=A A=B B=- Y=X L1=Y R1=- L2=L1 R2=R1 SELECT=L2 START=R2 L3=SELECT R3=START MISC=L3  # 8BitDo Ultimate 2C Wireless over Bluetooth (Android's button order)
+2DC8:301B  X=A A=B B=- Y=X L1=Y R1=- L2=L1 R2=R1 SELECT=L2 START=R2 L3=SELECT R3=START MISC=L3 BIT14=R3  # 8BitDo Ultimate 2C Wireless over Bluetooth (Android's button order)
 0079:0011  # Generic USB NES pad (DragonRise)
 046D:C299  HOME=- MISC=-  kind=wheel Z=-RT RZ=-LT pic=wheel  # Logitech G25 (native mode: gas Z, brake Rz, clutch Y; gears = buttons 13-19)

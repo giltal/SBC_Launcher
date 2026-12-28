@@ -50,6 +50,11 @@ int main(void)
 	static const int an[] = { BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START, BTN_MODE, BTN_THUMBL, BTN_C, BTN_Z };
 	static const uint32_t is[] = { PAPP_BTN_A, PAPP_BTN_B, PAPP_BTN_X, PAPP_BTN_Y, PAPP_BTN_L1, PAPP_BTN_R1, PAPP_BTN_L2, PAPP_BTN_R2, PAPP_BTN_SELECT, PAPP_BTN_START, PAPP_BTN_HOME, PAPP_BTN_L3, 0, 0 };
 	CHECK(line && a.kind == PAPP_PAD_GAMEPAD); for (int i = 0; i < 14; i++) CHECK(press(&a, an[i]) == is[i]);
+	CHECK(press(&a, BTN_THUMBR) == PAPP_BTN_R3 && press(&a, BTN_GAMEPAD + 15) == 0);         /* the right stick is its 15th button */
+	padmap_t of = a.map; CHECK(padmap_line("2DC8:301B  A=B B=- X=A Y=X L1=Y R1=- L2=L1 R2=R1 SELECT=L2 START=R2 L3=SELECT R3=START MISC=L3", 0x2dc8, 0x301b, &a.map));
+	CHECK(press(&a, BTN_THUMBR) == 0); padmap_late(&a.map, &of); CHECK(press(&a, BTN_THUMBR) == PAPP_BTN_R3 && press(&a, BTN_SOUTH) == PAPP_BTN_A);      /* the user's line from before */
+	padmap_line("2DC8:301B  MISC=R3", 0x2dc8, 0x301b, &a.map); a.map.btn[11] = 0xFF; padmap_late(&a.map, &of); CHECK(press(&a, BTN_THUMBR) == 0);         /* another button is R3 there */
+	padmap_line("2DC8:301B  R3=- BIT14=-", 0x2dc8, 0x301b, &a.map); padmap_late(&a.map, &of); CHECK(press(&a, BTN_THUMBR) == 0);                         /* switched off by hand */
 
 	pad_t f = { .name = "T.16000M", .driver = "hid-generic" };           /* a flight stick with a slider and a twist */
 	for (int c = 0; c < 16; c++) set(f.key, BTN_JOYSTICK + c);

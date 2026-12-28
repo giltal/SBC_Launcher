@@ -40,6 +40,8 @@ void padmap_clear(padmap_t *m);
 size_t padmap_save(const char *old, const char *shared, uint16_t vid, uint16_t pid, const char *name, const uint8_t *btn, char *out, size_t cap);
 /* The same for a wheel's range= and spring=; everything else of its line stays. shared as above */
 size_t padmap_wheel(const char *old, const char *shared, uint16_t vid, uint16_t pid, const char *name, int range, int spring, char *out, size_t cap);
+/* The user's own line may be from before a pad's 15th button was read: it is taken from the shared line, if no other button does its work */
+void padmap_late(padmap_t *own, const padmap_t *shared);
 bool padmap_line(const char *line, uint16_t vid, uint16_t pid, padmap_t *m);
 /* What a wheel's motor should do: what the app asked for, scaled by the user's strength, as on the P4 */
 typedef struct { int range, spring, force; } wheel_t;   /* range 0, spring -1 = the user's */

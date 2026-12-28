@@ -96,7 +96,7 @@ static uint32_t stick_dpad(const pad_t *p) { return dpad(p->axis[X] < -16000 ? -
 
 void pad_view(const pad_t *p, papp_gamepad_t *g, papp_joystick_t *j)
 {
-	static const uint32_t pads[] = { PAPP_BTN_X, PAPP_BTN_A, PAPP_BTN_B, PAPP_BTN_Y, PAPP_BTN_L1, PAPP_BTN_R1, PAPP_BTN_L2, PAPP_BTN_R2, PAPP_BTN_SELECT, PAPP_BTN_START, PAPP_BTN_L3, PAPP_BTN_R3, PAPP_BTN_HOME, PAPP_BTN_MISC };
+	static const uint32_t pads[] = { PAPP_BTN_X, PAPP_BTN_A, PAPP_BTN_B, PAPP_BTN_Y, PAPP_BTN_L1, PAPP_BTN_R1, PAPP_BTN_L2, PAPP_BTN_R2, PAPP_BTN_SELECT, PAPP_BTN_START, PAPP_BTN_L3, PAPP_BTN_R3, PAPP_BTN_HOME, PAPP_BTN_MISC, 1u << 14 };      /* the 15th means something only if a line says BIT14= */
 	static const uint32_t sticks[] = { PAPP_BTN_A, PAPP_BTN_B, PAPP_BTN_X, PAPP_BTN_Y, PAPP_BTN_L1, PAPP_BTN_R1, PAPP_BTN_L2, PAPP_BTN_R2, PAPP_BTN_SELECT, PAPP_BTN_START, PAPP_BTN_L3, PAPP_BTN_R3, PAPP_BTN_MISC };
 	const int16_t *a = p->axis; bool hat = bit_get(p->abs, ABS_HAT0X);
 	uint32_t b = dpad(p->hx, p->hy);
@@ -110,7 +110,7 @@ void pad_view(const pad_t *p, papp_gamepad_t *g, papp_joystick_t *j)
 		if (g->rt > 0x8080) b |= PAPP_BTN_R2;
 	} else {
 		bool pad = p->kind == PAPP_PAD_GAMEPAD || p->kind == PAPP_PAD_WHEEL;
-		for (int i = 0; i < (pad ? 14 : 13); i++) if (p->b >> i & 1) b |= (pad ? pads : sticks)[i];
+		for (int i = 0; i < (p->kind == PAPP_PAD_GAMEPAD ? 15 : pad ? 14 : 13); i++) if (p->b >> i & 1) b |= (pad ? pads : sticks)[i];
 		if (p->kind == PAPP_PAD_FLIGHTSTICK || p->kind == PAPP_PAD_THROTTLE) {
 			int t = has(p, SLIDER) ? SLIDER : has(p, Z) ? Z : -1; bool fs = p->kind == PAPP_PAD_FLIGHTSTICK;
 			g->lx = a[fs ? X : RX]; g->ly = a[fs ? Y : RY]; g->rx = a[has(p, RZ) ? RZ : RUDDER];
@@ -157,7 +157,14 @@ uint32_t pad_mapped(const pad_t *p, uint32_t b)
 {
 	uint32_t o = 0;
 	for (int i = 0; i < PAD_MAP_BITS; i++) if (b >> i & 1 && p->map.btn[i] < 32) o |= 1u << p->map.btn[i];
-	return o;
+	return o & ~(3u << 14);                                       /* no such buttons for an app */
+}
+void padmap_late(padmap_t *own, const padmap_t *shared)
+{
+	uint8_t to = shared->btn[14];
+	if (own->btn[14] != 14 || to >= PAD_MAP_BITS || to == 14) return;
+	for (int i = 0; i < PAD_MAP_BITS; i++) if (own->btn[i] == to && i != 14) return;
+	own->btn[14] = to;
 }
 
 /* -- gamepads.txt: VID:PID, then <button it reports>=<button it should be>, kind=, <axis>=[-]<stick>; # name -- */
