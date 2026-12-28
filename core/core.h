@@ -213,7 +213,7 @@ int  sysup_pollfd(struct pollfd *p);
 void sysup_dispatch(void);
 
 /* -- ui.c: home, settings and the HOME menu, with LVGL -- */
-typedef struct { const char *sd, *data, *scan, *text, *boot, *icons; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address, file that says the app for the start was seen to, pictures for apps without one */
+typedef struct { const char *sd, *data, *scan, *text, *boot, *icons, *setup; } ui_paths_t;      /* card, settings folder, lx-scan, file with the board's address, file that says the app for the start was seen to, pictures for apps without one, file that says how far the card is: with it, a new system begins with the setup */
 void no_rights(void);                        /* for a child that works on the card */
 extern const input_ui_t ui_input;
 extern const char *g_sd;                     /* the card */

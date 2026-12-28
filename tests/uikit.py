@@ -51,10 +51,10 @@ def install(app, to, icon=None):
     i = a.icons and os.path.join(a.icons, icon or app, 'icon.png')
     if i and os.path.exists(i): shutil.copy(i, d)
 
-extra = []; wrap = []; card = sd                                    # how the launcher is started, and where it sees the card
+extra = []; tail = []; wrap = []; card = sd                                    # how the launcher is started, and where it sees the card
 def start():
     global core
-    core = subprocess.Popen([*wrap, a.bin + '/lx-core', *extra, '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', tmp + '/s', '--maps', here + '/../core', '--profile', here + '/../boards/rock2f.toml', '--scan', a.bin + '/lx-scan', '--icons', here + '/../core/icons', '--store', a.bin + '/lx-store', '--store-conf', here + '/../store/store.conf', '--sd', card, '--data', data, '--home-text', tmp + '/home.txt', '--once', tmp + '/once', '--wifi', tmp + '/wpa', '--bt', a.bin + '/lx-bt'],
+    core = subprocess.Popen([*wrap, a.bin + '/lx-core', *extra, '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', tmp + '/s', '--maps', here + '/../core', '--profile', here + '/../boards/rock2f.toml', '--scan', a.bin + '/lx-scan', '--icons', here + '/../core/icons', '--store', a.bin + '/lx-store', '--store-conf', here + '/../store/store.conf', '--sd', card, '--data', data, '--home-text', tmp + '/home.txt', '--once', tmp + '/once', '--wifi', tmp + '/wpa', '--bt', a.bin + '/lx-bt', *tail],
         stderr=open(tmp + '/log', 'a'))
     wait(lambda: os.path.exists(tmp + '/s') and re.search('installed|^Starting', screen(), re.M))
 def stop(): ctl('quit'); core.wait(10); os.path.exists(tmp + '/s') and os.unlink(tmp + '/s')

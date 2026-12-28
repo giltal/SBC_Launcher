@@ -10,7 +10,7 @@ grep -qw sbc.shell /proc/cmdline && login
 n=0; [ -f $F ] && read -r n < $F
 [ "$n" -ge 5 ] && login                                # it does not work: leave a way in
 read -r t0 _ < /proc/uptime
-/usr/sbin/lx-core --profile /usr/share/lx/board.toml --log /run/lx-core.log --ready /run/lx-core.ready --home-text /run/home.txt --once /run/lx-core.once
+/usr/sbin/lx-core --profile /usr/share/lx/board.toml --log /run/lx-core.log --ready /run/lx-core.ready --home-text /run/home.txt --once /run/lx-core.once --setup /run/card.txt
 r=$?
 read -r t1 _ < /proc/uptime
 if [ $r = 3 ]; then go_on; sleep 1                     # no monitor yet

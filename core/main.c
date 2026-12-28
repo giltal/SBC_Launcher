@@ -3,6 +3,7 @@
  *           [--crashes folder for crash reports] [--home-text file with the board's address, shown in Settings]
  *           [--sd the card, /sd] [--data folder for the settings, /data] [--scan lx-scan]
  *           [--update lx-update]
+ *           [--setup file that says how far the card is, "making", "ready" or "failed <why>": a new system then begins with the setup]
  *           [--sys the kernel's /sys, for tests]
  *           [--store lx-store] [--store-conf its address and keys; store.conf in the data folder goes before it]
  *           [--log file, kept below 1 MB] [--ready file to make when the first picture is on the screen]
@@ -198,7 +199,7 @@ static int listen_on(const char *path)
 const char *g_sd = "/sd";
 int main(int argc, char **argv)
 {
-	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL, NULL, "/usr/share/lx/icons" };
+	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL, NULL, "/usr/share/lx/icons", NULL };
 	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant", *bt = "/usr/libexec/lx-bt", *st = "/usr/libexec/lx-store", *stc = "/usr/share/lx/store.conf", *su = "/usr/sbin/lx-update", *sys = "/sys";
 	for (int i = 1; i < argc; i++) {
 		const char *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -216,6 +217,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--log") && v) { s_log = v; i++; }
 		else if (!strcmp(argv[i], "--ready") && v) { s_ready = v; i++; }
 		else if (!strcmp(argv[i], "--once") && v) { up.boot = v; i++; }        /* made when the app of "At boot" was seen to; without it none starts */
+		else if (!strcmp(argv[i], "--setup") && v) { up.setup = v; i++; }
 		else if (!strcmp(argv[i], "--bt") && v) { bt = v; i++; }
 		else if (!strcmp(argv[i], "--store") && v) { st = v; i++; }
 		else if (!strcmp(argv[i], "--store-conf") && v) { stc = v; i++; }

@@ -128,7 +128,9 @@ Someone else can use it.
 
 ### Build
 
-- [ ] NET, Wi-Fi picker, Bluetooth pads, first-start setup
+- [ ] NET
+- [x] Wi-Fi picker, Bluetooth pads
+- [x] First-start setup (2026-12-28): the card, a controller found by itself, time zone, network, clock, newer system, apps. `docs/SETUP.md`. Still to try by a person: pairing on a new card
 - [x] Store with an architecture field per app, checksums and signed catalogue (built 2026-12-26, `docs/STORE.md`; open since
       2026-12-26 with four apps, 2026-12-27 with 16 games more)
 - [ ] `release` image with two system slots, for SD and eMMC

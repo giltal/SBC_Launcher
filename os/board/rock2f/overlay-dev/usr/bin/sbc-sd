@@ -4,24 +4,28 @@
 START=4194304                                          # sector 2 GiB: leaves room for a second system, and for the
                                                        # partition table's copy that every flashing puts behind the image
 MARK=/data/sd-made
+say() { echo "$*" > /run/card.new; mv /run/card.new /run/card.txt; }      # the launcher shows it on the first start
+die() { echo "$*"; say "failed $*"; exit 1; }
+say looking
 part=$(readlink -f "/sys/dev/block/$(mountpoint -d /)")          # .../mmcblk0/mmcblk0p2
 card=$(basename "$(dirname "$part")"); disk=/dev/$card; part=$(basename "$part"); sd=/dev/${part%[0-9]}4
 fs() { blkid -p -s TYPE -o value "$sd"; }
-make() { echo "making exFAT on $sd"; mkfs.exfat -L SBC "$sd" && sync && : > $MARK && sync; }
+make() { echo "making exFAT on $sd"; say making; mkfs.exfat -L SBC "$sd" && sync && : > $MARK && sync; }
 
 if [ ! -b "$sd" ]; then
-	[ "$(cat "/sys/block/$card/size")" -gt $((START + 1048576)) ] || { echo "the card is too small for /sd"; exit 1; }
-	sfdisk --no-reread --no-tell-kernel --force --relocate gpt-bak-std "$disk" || exit 1
+	[ "$(cat "/sys/block/$card/size")" -gt $((START + 1048576)) ] || die "The card is too small: at least 3 GB are needed"
+	sfdisk --no-reread --no-tell-kernel --force --relocate gpt-bak-std "$disk" || die "The card cannot be written"
 	echo "start=$START, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=sd" |
-		sfdisk --no-reread --no-tell-kernel --force --append "$disk" || exit 1
+		sfdisk --no-reread --no-tell-kernel --force --append "$disk" || die "The card cannot be written"
 	sync; partx -a -n 4 "$disk"
 	i=0; while [ ! -b "$sd" ] && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
-	if [ "$(fs)" = exfat ]; then echo "keeping the files that are already there"; : > $MARK; else make || exit 1; fi
-elif [ -z "$(fs)" ] && [ ! -e $MARK ]; then make || exit 1      # the power went between the two steps
+	if [ "$(fs)" = exfat ]; then echo "keeping the files that are already there"; : > $MARK; else make || die "The card cannot be written"; fi
+elif [ -z "$(fs)" ] && [ ! -e $MARK ]; then make || die "The card cannot be written"      # the power went between the two steps
 fi
 O=uid=65534,gid=65534,umask=000,iocharset=utf8,noatime,nosuid,nodev,errors=remount-ro
 fsck.exfat -p "$sd"
-mount -t exfat -o $O "$sd" /sd || { echo "/sd cannot be mounted. Nothing was erased"; exit 1; }
+mount -t exfat -o $O "$sd" /sd || die "It cannot be read. Nothing was erased"
 mkdir -p /sd/apps /sd/roms /sd/saves /sd/data /sd/config
+say ready
 /usr/sbin/lx-ctl card                                  # read the apps and the pad mappings
 echo "/sd is ready"

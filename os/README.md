@@ -22,7 +22,7 @@ or Wi-Fi, so only the board tests those.
 | 2 `system_a`, squashfs | The system, read-only |
 | 3 `data`, ext4 | SSH keys, DevLink's PIN, boot logs |
 | 5 `kernel_a`, 6 `system_b`, 7 `kernel_b` | Not in the image: the first system update makes them, before 2 GiB. `docs/UPDATE.md` |
-| 4 `sd`, exFAT, from 2 GiB to the end of the card | `/sd`: apps, ROMs, saves. Not in the image: the board makes it on its first start, and finds it again after the card was flashed again |
+| 4 `sd`, exFAT, from 2 GiB to the end of the card | `/sd`: apps, ROMs, saves. Not in the image: the board makes it on its first start, and finds it again after the card was flashed again. `sbc-sd` tells the launcher how far it is in `/run/card.txt`: `docs/SETUP.md` |
 
 Order of the start: `/etc/inittab` mounts the basics and starts `sbc-launch`, which keeps lx-core running. `sbc-services`
 runs the scripts in `/etc/init.d` only when lx-core's first picture is on the screen, or after 5 s without one.

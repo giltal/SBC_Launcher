@@ -55,4 +55,6 @@ class Agents(dbus.service.Object):
 agent = None; root = Root(bus, '/'); mgr = Agents(bus, '/org/bluez'); ad = Adapter('/org/bluez/hci0', 'org.bluez.Adapter1', dict(Powered=False))
 devs = [Dev(1, 'Old pad', 'input-gaming'), Dev(2, 'Wireless Controller', 'input-gaming'), Dev(3, 'Keys', 'input-keyboard', keys=1), Dev(4, 'A phone', 'phone'), Dev(5, 'Stranger', 'input-gaming', refuses=1),
         Dev(6, None, None), Dev(7, 'Small pad', None, uuids=['00001812-0000-1000-8000-00805f9b34fb'])]
-devs[0].p.update(Paired=True); del devs[0].p['RSSI']; shown = devs[:1]; name = dbus.service.BusName('org.bluez', bus); GLib.MainLoop().run()
+devs[0].p.update(Paired=True); del devs[0].p['RSSI']; shown = devs[:1]
+if sys.argv[2:] == ['new']: devs.pop(0); shown = []; devs.insert(0, Dev(8, 'Weak pad', 'input-gaming'))        # a system that knows nobody yet
+name = dbus.service.BusName('org.bluez', bus); GLib.MainLoop().run()
