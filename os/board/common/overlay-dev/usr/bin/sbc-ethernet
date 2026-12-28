@@ -1,5 +1,5 @@
 #!/bin/sh
-# Asks for an address on every USB Ethernet adapter, also one that is plugged in later.
+# Asks for an address on every Ethernet port and USB adapter, also one that is plugged in later.
 # Nothing loads drivers on plug-in here, so the usual ones are loaded beforehand.
 for m in r8152 ax88179_178a asix cdc_ether cdc_ncm rndis_host smsc95xx smsc75xx lan78xx dm9601 sr9700 sr9800 ch9200 rtl8150; do
 	modprobe -q $m
@@ -9,8 +9,9 @@ echo 1 > /proc/sys/net/ipv4/conf/all/ignore_routes_with_linkdown
 while :; do
 	for n in /sys/class/net/*; do
 		i=${n##*/}
-		# On the USB bus as a host, and not Wi-Fi. The USB-C gadget is not on that bus.
-		[ "$(basename "$(readlink -f "$n/device/subsystem")")" = usb ] && [ ! -e "$n/phy80211" ] || continue
+		# On the USB bus as a host or part of the chip, and not Wi-Fi. The USB-C gadget is on a bus of its own.
+		case "$(basename "$(readlink -f "$n/device/subsystem")")" in usb|platform) ;; *) continue;; esac
+		[ ! -e "$n/phy80211" ] || continue
 		pid=/run/udhcpc-$i.pid
 		[ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null && continue
 		ip link set "$i" up

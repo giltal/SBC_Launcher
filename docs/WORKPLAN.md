@@ -151,6 +151,9 @@ The test of the whole idea.
 
 **You:** bring the H618 board.
 
+**An image for Orange Pi boards with the A733 came first (2026-12-29, `docs/A733.md`): it starts in the emulator, no board has run it yet.**
+The rest of this phase is not begun.
+
 ### Build
 
 - [ ] A second Buildroot config, `zero2w.toml`, panfrost (this one needs LLVM on the build PC), its own plane checks

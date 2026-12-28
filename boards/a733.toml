@@ -1,0 +1,28 @@
+# Boards with the Allwinner A733: Orange Pi Zero 3W, 4 Pro, Zero 4. Read from the kernel sources and speed-dreams-console's notes,
+# NOT yet from a board: confirm every value there and record the output in docs/A733.md.
+name = "Orange Pi (A733)"
+id = "a733"                   # what papp_board_id() tells apps
+soc = "Allwinner A733"
+tier = 2
+
+[display]
+app_plane = ""                # the planes have no NAME: the primary one, and an overlay for the menu
+menu_plane = ""
+max_upscale = 8
+mode = "1920x1080@60"
+
+[gpu]
+driver = "powervr"            # OpenGL is Zink on Mesa's Vulkan driver
+apis = ["es2", "es3", "gl21"]
+gl21_provider = "mesa"
+safe_size = [1280, 720]
+env = "PVR_GEOM_AFTER_FRAG_BARRIERS=0"      # for our Mesa patch 0116: a picture's geometry does not wait for the last picture's pixels
+
+[clocks]
+steady_mhz = 1400             # the fast cores' least for apps that ask for a steady clock
+
+[sound]
+device = "hw:allwinnerhdmi"   # HDMI. "allwinner-hdmi" in the device tree; the kernel drops the dash
+
+[memory]
+app_mb = 704                  # the most one app may use; from the budget for a 1 GB board

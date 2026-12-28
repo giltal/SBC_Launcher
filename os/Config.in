@@ -1,5 +1,6 @@
 # Our packages. gl4es is added here in Phase 2.
 source "$BR2_EXTERNAL_SBCL_PATH/package/uboot-rock2f/Config.in"
 source "$BR2_EXTERNAL_SBCL_PATH/package/aic8800-usb/Config.in"
+source "$BR2_EXTERNAL_SBCL_PATH/package/aic8800-sdio/Config.in"
 source "$BR2_EXTERNAL_SBCL_PATH/package/lvgl-src/Config.in"
 source "$BR2_EXTERNAL_SBCL_PATH/package/sbc-launcher/Config.in"

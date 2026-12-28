@@ -1,0 +1,174 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pvr: let a frame's geometry overlap the last frame's fragment work
+
+Two things kept the BXM-4-64's geometry (TA) and fragment (3D) units from
+ever working at the same time:
+
+- pvr_driver_queue_submit began with a CPU wait for every job of the
+  previous submission (pvr_clear_last_submits_syncs); Zink's flush thread
+  sat in it 6-15 ms a frame. Dropped: last_job_signal_sync[] still orders
+  barriers after earlier jobs, and pvr_process_queue_waits now merges a
+  pending next_job_wait_sync[] into the new wait instead of replacing it.
+- A barrier's first scope covers all earlier work, so Zink's full barrier
+  at the start of each frame made geometry wait for the previous frame's
+  fragment job. With PVR_GEOM_AFTER_FRAG_BARRIERS=0 in the environment, a
+  barrier no longer makes geometry wait for fragment jobs. Only correct for
+  applications whose vertex stages never touch memory a fragment stage
+  writes: opt-in, set by the racesim session launcher.
+
+Together with the kernel fix (no firmware wait on the paired fragment job's
+scheduled fence), the 3D unit is busy 92-98% of a frame instead of ~85%.
+
+--- a/src/imagination/vulkan/pvr_arch_queue.c
++++ b/src/imagination/vulkan/pvr_arch_queue.c
+@@ -1,3 +1,4 @@
++#include <stdlib.h>
+ /*
+  * Copyright © 2022 Imagination Technologies Ltd.
+  *
+@@ -485,6 +486,28 @@
+    return result;
+ }
+ 
++/* PVR_GEOM_AFTER_FRAG_BARRIERS=0: barriers do not make geometry jobs wait for
++ * earlier fragment jobs. Every barrier's first scope covers all earlier work on
++ * the queue, so a full barrier at the start of each frame (Zink emits one)
++ * made the next frame's geometry wait for the previous frame's fragment job:
++ * the two hardware units never overlapped (~15% of a frame on BXM-4-64). Only
++ * correct for applications whose vertex/geometry stages never read or write
++ * memory a fragment stage writes or reads (no vertex texture fetch of render
++ * targets, no storage buffers shared between the two): opt-in, per process.
++ * Reuse of the tiler data (RT datasets) is ordered by the kernel regardless.
++ */
++static bool pvr_geom_skips_frag_barriers(void)
++{
++   static int skip = -1;
++
++   if (skip < 0) {
++      const char *v = getenv("PVR_GEOM_AFTER_FRAG_BARRIERS");
++      skip = v && v[0] == '0';
++   }
++
++   return skip;
++}
++
+ static VkResult
+ pvr_process_event_cmd_barrier(struct pvr_device *device,
+                               struct pvr_queue *queue,
+@@ -520,6 +543,25 @@
+       struct vk_sync_signal signal;
+       struct vk_sync *signal_sync;
+ 
++      if (stage == PVR_JOB_TYPE_GEOM && pvr_geom_skips_frag_barriers() &&
++          (src_mask & PVR_PIPELINE_STAGE_FRAG_BIT) &&
++          queue->last_job_signal_sync[PVR_JOB_TYPE_FRAG]) {
++         /* The same waits without the last fragment job's. */
++         wait_count = 0;
++         u_foreach_bit (src_stage, src_mask) {
++            if (src_stage == PVR_JOB_TYPE_FRAG ||
++                !queue->last_job_signal_sync[src_stage])
++               continue;
++            wait_syncs[wait_count++] = (struct vk_sync_wait){
++               .sync = queue->last_job_signal_sync[src_stage],
++               .stage_mask = ~(VkPipelineStageFlags2)0,
++               .wait_value = 0,
++            };
++         }
++         if (wait_count == 0)
++            continue;
++      }
++
+       result = vk_sync_create(&device->vk,
+                               &device->pdevice->ws->syncobj_type,
+                               0U,
+@@ -555,6 +597,19 @@
+          vk_sync_destroy(&device->vk, queue->next_job_wait_sync[stage]);
+ 
+       queue->next_job_wait_sync[stage] = signal_sync;
++
++      if (stage == PVR_JOB_TYPE_GEOM && pvr_geom_skips_frag_barriers()) {
++         src_wait_count = 0;
++         u_foreach_bit (src_stage, src_mask) {
++            if (queue->last_job_signal_sync[src_stage]) {
++               wait_syncs[src_wait_count++] = (struct vk_sync_wait){
++                  .sync = queue->last_job_signal_sync[src_stage],
++                  .stage_mask = ~(VkPipelineStageFlags2)0,
++                  .wait_value = 0,
++               };
++            }
++         }
++      }
+    }
+ 
+    return VK_SUCCESS;
+@@ -898,7 +953,7 @@
+    return VK_SUCCESS;
+ }
+ 
+-static VkResult pvr_clear_last_submits_syncs(struct pvr_queue *queue)
++static UNUSED VkResult pvr_clear_last_submits_syncs(struct pvr_queue *queue)
+ {
+    struct vk_sync_wait waits[PVR_JOB_TYPE_MAX * 2];
+    uint32_t wait_count = 0;
+@@ -995,7 +1050,7 @@
+    struct pvr_device *device = queue->device;
+    VkResult result;
+ 
+-   STACK_ARRAY(struct vk_sync_wait, stage_waits, wait_count);
++   STACK_ARRAY(struct vk_sync_wait, stage_waits, wait_count + 1);
+    if (!stage_waits)
+       return vk_error(queue, VK_ERROR_OUT_OF_HOST_MEMORY);
+ 
+@@ -1019,13 +1074,24 @@
+       if (!stage_wait_count)
+          continue;
+ 
++      struct vk_sync *pending = queue->next_job_wait_sync[i];
++      if (pending) {
++         stage_waits[stage_wait_count++] = (struct vk_sync_wait){
++            .sync = pending,
++            .stage_mask = ~(VkPipelineStageFlags2)0,
++            .wait_value = 0,
++         };
++      }
++
+       result = vk_sync_create(&device->vk,
+                               &device->pdevice->ws->syncobj_type,
+                               0U,
+                               0UL,
+                               &queue->next_job_wait_sync[i]);
+-      if (result != VK_SUCCESS)
++      if (result != VK_SUCCESS) {
++         queue->next_job_wait_sync[i] = pending;
+          goto err_free_waits;
++      }
+ 
+       next_job_wait_signal_sync = (struct vk_sync_signal){
+          .sync = queue->next_job_wait_sync[i],
+@@ -1037,6 +1103,8 @@
+                                                 stage_waits,
+                                                 stage_wait_count,
+                                                 &next_job_wait_signal_sync);
++      if (pending)
++         vk_sync_destroy(&device->vk, pending);
+       if (result != VK_SUCCESS)
+          goto err_free_waits;
+    }
+@@ -1058,10 +1126,13 @@
+    struct pvr_device *device = driver_queue->device;
+    VkResult result;
+ 
+-   result = pvr_clear_last_submits_syncs(driver_queue);
+-   if (result != VK_SUCCESS)
+-      return result;
+-
++   /* No CPU wait for the previous submission here (it used to wait for all
++    * of its jobs to complete, so a frame's geometry could never overlap the
++    * previous frame's fragment work). The previous submission's syncs stay:
++    * last_job_signal_sync[] keeps barriers in this submission ordered after
++    * earlier jobs (as Vulkan requires), and a pending next_job_wait_sync[]
++    * still gates the next job of its type.
++    */
+    if (submit->wait_count) {
+       result = pvr_process_queue_waits(driver_queue,
+                                        submit->waits,

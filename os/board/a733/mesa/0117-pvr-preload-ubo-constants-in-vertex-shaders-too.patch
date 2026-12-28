@@ -1,0 +1,25 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pvr: preload UBO constants in vertex shaders too
+
+0109 has the PDS copy the uniforms a shader reads at constant offsets into
+shared registers once per draw, for fragment shaders only. Zink's
+fixed-function vertex shaders still loaded the matrices and the light from
+memory, each load issued and waited for alone: 13 loads and 142 instruction
+groups for a lit, fogged, textured vertex; now none and 75.
+
+100x100 grids, 20 draws, 128x128 target, BXM-4-64 at 1008 MHz: lit 20.8 ->
+7.2 ms a frame, unlit 13.1 -> 5.8. In a race the geometry (TA) time per frame
+went from ~10.4 to ~7 ms in the cockpit view, 10 -> 5.3 in the chase view.
+
+--- a/src/imagination/vulkan/pvr_arch_pipeline.c
++++ b/src/imagination/vulkan/pvr_arch_pipeline.c
+@@ -2664,7 +2664,8 @@
+ 
+    /* UBO prefixes read at constant offsets: preloaded by the PDS. */
+    for (unsigned desc_set = 0;
+-        stage == MESA_SHADER_FRAGMENT && desc_set < layout->set_count;
++        (stage == MESA_SHADER_FRAGMENT || stage == MESA_SHADER_VERTEX) &&
++        desc_set < layout->set_count;
+         ++desc_set) {
+       pco_descriptor_set_data *desc_set_data =
+          &data->common.desc_sets[desc_set];

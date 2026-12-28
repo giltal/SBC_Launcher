@@ -1,0 +1,32 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pvr: do not expose image2DViewOf3D / sampler2DViewOf3D
+
+With it every plain 2D sample became a 3D sample plus a per-pixel load of
+the slice from image metadata.
+---
+--- a/src/imagination/vulkan/pvr_physical_device.c
++++ b/src/imagination/vulkan/pvr_physical_device.c
+@@ -467,8 +467,8 @@
+       .descriptorBindingInlineUniformBlockUpdateAfterBind = true,
+ 
+       /* VK_EXT_image_2d_view_of_3d */
+-      .image2DViewOf3D = true,
+-      .sampler2DViewOf3D = true,
++      .image2DViewOf3D = false,
++      .sampler2DViewOf3D = false,
+ 
+       /* VK_EXT_image_sliced_view_of_3d */
+       .imageSlicedViewOf3D = true,
+--- a/src/imagination/pco/pco_nir.c
++++ b/src/imagination/pco/pco_nir.c
+@@ -1008,7 +1008,9 @@
+       NIR_PASS(_,
+                nir,
+                pco_nir_lower_null_descriptors,
+-               pco_nir_lower_null_descriptor_all);
++               getenv("PCO_NULLCHK_ALL") ? pco_nir_lower_null_descriptor_all :
++               (pco_nir_lower_null_descriptor_ssbo |
++                pco_nir_lower_null_descriptor_image));
+    }
+ 
+    NIR_PASS(_, nir, pco_nir_lower_vk, data);

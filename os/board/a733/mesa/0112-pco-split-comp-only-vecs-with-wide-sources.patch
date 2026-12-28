@@ -1,0 +1,72 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pco: remove vecs read only by comps even with wide sources
+
+pco_opt_comp_only_vecs skipped any vec whose sources were not all one
+word ("TODO: support this"). A texture sample's 16-word data vector is
+such a vec: an interpolated vec2 followed by 14 zero-padding words. It
+stayed alive into register allocation, which gave even a one-sample
+shader 32 temps (instead of 8) and 14 zero writes per pixel, and so far
+fewer pixels in flight to hide the sample latency. Take each comp's word
+from the vec source that holds it, so the vec dies.
+
+Measured on the BXM-4-64 at 1920x1080: one textured layer 5.5 -> 2.7 ms;
+a race frame in the chase view ~16 -> ~32 fps.
+
+--- a/src/imagination/pco/pco_opt.c	2026-12-23 08:40:37.030972374 +0200
++++ b/src/imagination/pco/pco_opt.c	2026-12-23 08:40:46.562911176 +0200
+@@ -790,24 +790,50 @@
+             continue;
+          }
+ 
+-         /* Has collated vec, skip. */
+-         /* TODO: support this. */
+-         if (vec->num_srcs != util_dynarray_num_elements(&comps, pco_instr *)) {
++         /* Only SSA sources can be split with comp. */
++         bool splittable = true;
++         for (unsigned s = 0; s < vec->num_srcs; ++s) {
++            if (pco_ref_get_chans(vec->src[s]) > 1 &&
++                !pco_ref_is_ssa(vec->src[s]))
++               splittable = false;
++         }
++
++         if (!splittable) {
+             util_dynarray_fini(&comps);
+             continue;
+          }
+ 
++         /* Each comp reads one word of the vec: take it from the vec source
++          * that holds that word instead. Sources may be several words wide
++          * (e.g. an interpolated vec2 followed by padding), so walk them.
++          * Once no comp reads the vec, DCE removes it, and its padding no
++          * longer occupies registers.
++          */
+          util_dynarray_foreach (&comps, pco_instr *, _comp) {
+             pco_instr *comp = *_comp;
+             pco_ref dest = comp->dest[0];
+             assert(pco_ref_is_ssa(dest));
+ 
+             unsigned offset = pco_ref_get_imm(comp->src[1]);
+-            assert(offset < vec->num_srcs);
++            unsigned start = 0;
++            pco_ref src = pco_ref_null();
++            for (unsigned s = 0; s < vec->num_srcs; ++s) {
++               unsigned chans = pco_ref_get_chans(vec->src[s]);
++               if (offset < start + chans) {
++                  src = vec->src[s];
++                  offset -= start;
++                  break;
++               }
++               start += chans;
++            }
++            assert(!pco_ref_is_null(src));
+ 
+             pco_builder b =
+                pco_builder_create(func, pco_cursor_before_instr(comp));
+-            pco_mov(&b, comp->dest[0], vec->src[offset]);
++            if (pco_ref_get_chans(src) == 1)
++               pco_mov(&b, comp->dest[0], src);
++            else
++               pco_comp(&b, comp->dest[0], src, pco_ref_val16(offset));
+ 
+             pco_instr_delete(comp);
+          }

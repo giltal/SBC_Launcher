@@ -14,6 +14,7 @@ typedef struct {                             /* boards/<name>.toml */
 	char board[32], name[48], app_plane[32], menu_plane[32], mode[32], sound[64];
 	int max_upscale, app_mem_mb, safe_w, safe_h, tier, steady_mhz;
 	char gpu_clock[48];                  /* its name in /sys/class/devfreq */
+	char gpu_env[96];                    /* one more variable for apps: a setting of the GPU driver, NAME=value */
 } profile_t;
 extern profile_t g_profile;
 

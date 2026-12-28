@@ -95,7 +95,7 @@ static int make_group(void)
 static void child(int sock, int logw, int drm, pid_t core, char **argv) __attribute__((noreturn));
 static void child(int sock, int logw, int drm, pid_t core, char **argv)
 {
-	static char *env[] = { "PATH=/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8", "MESA_SHADER_CACHE_MAX_SIZE=32M", NULL, NULL, NULL };
+	static char *env[] = { "PATH=/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8", "MESA_SHADER_CACHE_MAX_SIZE=32M", NULL, NULL, NULL, NULL };
 	const char *m; static char mem[200];
 	if (s_cg_root && wr(s_cg, "cgroup.procs", "0")) { m = "control group"; goto bad; }
 	/* Move the descriptors out of the way of 0..4 first */
@@ -115,6 +115,7 @@ static void child(int sock, int logw, int drm, pid_t core, char **argv)
 	signal(SIGPIPE, SIG_DFL);
 	int e = 4;
 	if (*s_cache) env[e++] = s_cache;
+	if (*g_profile.gpu_env) env[e++] = g_profile.gpu_env;
 	if (s_cg_root) { snprintf(mem, sizeof mem, "LX_CGROUP=%s", s_cg); env[e] = mem; }
 	if (chdir("/tmp")) { m = "/tmp"; goto bad; }
 	execve(s_run, argv, env);

@@ -76,14 +76,16 @@ static bool rec_from(const unsigned char b[SEC], rec_t *r)
 	return ok;
 }
 static int disk_open(int how) { int fd = open(s_disk, how | O_CLOEXEC); if (fd < 0) fail("%s: %s", s_disk, strerror(errno)); return fd; }
+static bool gpt(void) { unsigned char b[SEC]; int fd = disk_open(O_RDONLY); bool y = pread(fd, b, SEC, SEC) == SEC && !memcmp(b, "EFI PART", 8); close(fd); return y; }      /* the slot record's sectors belong to the firmware on other cards */
 static rec_t rec_read(void)
 {
-	unsigned char b[SEC]; rec_t r = { 'a', 0, 0 }; int fd = disk_open(O_RDONLY); ioctl(fd, FLUSH, 0);
+	unsigned char b[SEC]; rec_t r = { 'a', 0, 0 }; if (!gpt()) return r; int fd = disk_open(O_RDONLY); ioctl(fd, FLUSH, 0);
 	if (pread(fd, b, SEC, (off_t)REC * SEC) != SEC || !rec_from(b, &r)) { if (pread(fd, b, SEC, (off_t)REC_COPY * SEC) != SEC || !rec_from(b, &r)) r = (rec_t){ 'a', 0, 0 }; }
 	close(fd); return r;
 }
 static void rec_write(char slot, char next)          /* the copy and what comes after a try first; the record itself last, one sector */
 {
+	if (!gpt()) fail("This card has one place for a system.");
 	unsigned char b[SEC], c[SEC]; int fd = disk_open(O_RDWR | O_DSYNC); static const int at[5] = { REC_COPY, REC + 3, REC + 2, REC + 1, REC }, left[5] = { 3, 0, 1, 2, 3 };
 	for (int i = 0; i < 5; i++) { rec_make(b, slot, next, next ? left[i] : 0); if (pwrite(fd, b, SEC, (off_t)at[i] * SEC) != SEC || fsync(fd)) fail("The card cannot be written to: %s", strerror(errno)); }
 	ioctl(fd, FLUSH, 0); if (pread(fd, c, SEC, (off_t)REC * SEC) != SEC || memcmp(b, c, SEC)) fail("The card does not keep what is written to it.");
@@ -242,6 +244,7 @@ int main(int argc, char **argv)
 	say("V %s\t%s", s_version, fell ? "The last update did not start, so the old system is running again." : "");
 	if (!strcmp(what, "check")) { offer(); if (s_new.serial > s_serial) say("O %s\t%s", s_new.version, s_new.text); else say("N"); return 0; }
 	alone();
+	if (!gpt()) fail("This board cannot install a system by itself yet: put the new one on the card with a PC. Apps and games stay.");
 	if (access("/boot/boot.scr", R_OK)) fail("The board is still starting. Try again in a moment.");
 	if (proving) fail("This system was installed just now and is still being checked. Try again in a minute.");
 	if (!strcmp(what, "back")) {

@@ -70,7 +70,7 @@ t "no SSH keys and no Wi-Fi password" sh -c "[ -z \"\$(find '$R' -name 'authoriz
 t "the Store knows two keys" sh -c "[ \$(grep -cE '^key [A-Za-z0-9+/]{43}=\$' '$R/usr/share/lx/store.conf') = 2 ]"
 t "Logitech wheels: their driver, with force" sh -c "for c in HID_LOGITECH LOGIWHEELS_FF INPUT_FF_MEMLESS; do grep -q ^CONFIG_\$c=y '$I'/../build/linux-[!h]*/.config || exit 1; done"
 t "Bluetooth says once that a device connected" grep -q 'test_and_set_bit(HCI_CONN_MGMT_CONNECTED, &conn->flags))' "$I"/../build/linux-[!h]*/net/bluetooth/hci_core.c
-t "the GPU is opened to apps" grep -q '= lima ] || chmod 666' "$R/etc/init.d/S45drivers"
+t "the GPU is opened to apps" sh -c "grep -q '^GPU=lima ' '$R/etc/sbc-board.conf' && grep -q '|| chmod 666' '$R/etc/init.d/S45drivers'"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.script.d/*; do t "script ${f##*/}" sh -n "$f"; done
 for f in partx sfdisk blkid; do t "program $f of util-linux" sh -c "ls '$R'/sbin/$f '$R'/usr/sbin/$f '$R'/bin/$f '$R'/usr/bin/$f 2>/dev/null | while read -r p; do [ -L \$p ] || echo \$p; done | grep -q ."; done
 t "lx-core can use a real display and sound" sh -c "strings -a '$R/usr/sbin/lx-core' | grep -q libdrm.so && strings -a '$R/usr/sbin/lx-core' | grep -q libasound.so"

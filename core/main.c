@@ -47,6 +47,7 @@ static int load_profile(const char *path)
 		if (!strcmp(sec, "sound") && !strcmp(k, "device")) snprintf(g_profile.sound, sizeof g_profile.sound, "%.63s", v);
 		if (!*sec && !strcmp(k, "tier")) g_profile.tier = atoi(v);
 		if (!strcmp(sec, "gpu") && !strcmp(k, "safe_size")) sscanf(l, " safe_size = [%d , %d", &g_profile.safe_w, &g_profile.safe_h);
+		if (!strcmp(sec, "gpu") && !strcmp(k, "env") && strchr(v, '=')) snprintf(g_profile.gpu_env, sizeof g_profile.gpu_env, "%.95s", v);
 		if (!strcmp(sec, "clocks") && !strcmp(k, "gpu") && !strchr(v, '/')) snprintf(g_profile.gpu_clock, sizeof g_profile.gpu_clock, "%.47s", v);
 		if (!strcmp(sec, "clocks") && !strcmp(k, "steady_mhz")) g_profile.steady_mhz = atoi(v);
 		if (!strcmp(sec, "memory") && !strcmp(k, "app_mb")) g_profile.app_mem_mb = atoi(v);

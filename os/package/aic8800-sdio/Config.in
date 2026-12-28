@@ -1,0 +1,8 @@
+config BR2_PACKAGE_AIC8800_SDIO
+	bool "aic8800-sdio"
+	depends on BR2_LINUX_KERNEL
+	help
+	  Wi-Fi driver for the AIC8800D80 on SDIO (Orange Pi boards with the A733). Its firmware is
+	  Orange Pi's and comes with the card: os/board/a733/card.sh
+
+	  https://github.com/radxa-pkg/aic8800

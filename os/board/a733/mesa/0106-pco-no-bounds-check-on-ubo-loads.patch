@@ -1,0 +1,30 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pco: no robustness check on UBO loads
+
+Each checked load is issued and waited for alone: Zink fixed-function
+uniforms became four serial memory trips per pixel (29 -> 10 ms per
+full-screen textured quad at 1080p).
+---
+--- a/src/imagination/pco/pco_nir.c
++++ b/src/imagination/pco/pco_nir.c
+@@ -566,7 +566,9 @@
+       };
+ 
+       if (data->common.robust_buffer_access)
+-         vectorize_opts.robust_modes = nir_var_mem_ubo | nir_var_mem_ssbo;
++         vectorize_opts.robust_modes =
++            getenv("PCO_ROBUST_UBO") ? nir_var_mem_ubo | nir_var_mem_ssbo
++                                     : nir_var_mem_ssbo;
+ 
+       NIR_PASS(progress, nir, nir_opt_load_store_vectorize, &vectorize_opts);
+ 
+@@ -870,6 +872,9 @@
+       return true;
+ 
+    case nir_intrinsic_load_ubo: {
++      if (!getenv("PCO_ROBUST_UBO"))
++         return false;
++
+       nir_scalar scalar = nir_scalar_resolved(intr->src[0].ssa, 0);
+       nir_intrinsic_instr *load_vk_desc = nir_scalar_as_intrinsic(scalar);
+       assert(load_vk_desc->intrinsic == nir_intrinsic_load_vulkan_descriptor);

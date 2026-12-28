@@ -1,0 +1,72 @@
+# Changes to linux.config, which is linux-a733's Orange Pi 4 Pro config as in speed-dreams-console, unmodified.
+
+# There is no initramfs: whatever mounts the root file system and /sd must be built in.
+CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_LZ4=y
+CONFIG_EXFAT_FS=y
+CONFIG_VFAT_FS=y
+CONFIG_EXT4_FS=y
+CONFIG_DEBUG_INFO_NONE=y
+# CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT is not set
+
+# Text on the screen before the launcher
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+
+# Loaded by hand after home is visible: it reads its firmware from the root file system
+CONFIG_DRM_POWERVR=m
+
+# Sound: HDMI and USB
+CONFIG_SOUND=y
+CONFIG_SND=y
+CONFIG_SND_SOC=y
+CONFIG_SND_USB_AUDIO=y
+
+# Ethernet (Orange Pi 4 Pro)
+CONFIG_MOTORCOMM_PHY=y
+
+# Pads, keyboards and wheels. Built in, because nothing loads modules when a device is plugged in.
+CONFIG_INPUT_EVDEV=y
+CONFIG_INPUT_UINPUT=y
+CONFIG_INPUT_FF_MEMLESS=y
+CONFIG_USB_HID=y
+CONFIG_HID_GENERIC=y
+CONFIG_HIDRAW=y
+CONFIG_UHID=y
+CONFIG_LEDS_CLASS_MULTICOLOR=y
+CONFIG_JOYSTICK_XPAD=y
+CONFIG_JOYSTICK_XPAD_FF=y
+CONFIG_HID_PLAYSTATION=y
+CONFIG_PLAYSTATION_FF=y
+CONFIG_HID_SONY=y
+CONFIG_SONY_FF=y
+CONFIG_HID_NINTENDO=y
+CONFIG_NINTENDO_FF=y
+CONFIG_HID_MICROSOFT=y
+CONFIG_HID_APPLE=y
+CONFIG_HID_LOGITECH=y
+CONFIG_LOGITECH_FF=y
+CONFIG_LOGIRUMBLEPAD2_FF=y
+CONFIG_LOGIWHEELS_FF=y
+
+# Wi-Fi (package aic8800-sdio) and Bluetooth on a serial port
+CONFIG_CFG80211=m
+CONFIG_RFKILL=y
+CONFIG_RFKILL_GPIO=y
+CONFIG_BT=y
+CONFIG_BT_HIDP=y
+CONFIG_BT_HCIUART=y
+CONFIG_BT_HCIUART_H4=y
+
+# USB-C as a network card and a serial console (dev image)
+CONFIG_USB_CONFIGFS=y
+CONFIG_USB_CONFIGFS_NCM=y
+CONFIG_USB_CONFIGFS_ACM=y
+
+# QEMU's "virt" machine: os/test/a733.sh starts the very same card there
+CONFIG_SERIAL_AMBA_PL011=y
+CONFIG_SERIAL_AMBA_PL011_CONSOLE=y
+CONFIG_PCI_HOST_GENERIC=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_DRM_VIRTIO_GPU=m

@@ -10,6 +10,8 @@ A Buildroot `BR2_EXTERNAL` tree. `buildroot/` is a submodule at release 2026.11 
 Build on Linux. On Windows use WSL2, with the checkout inside the Linux file system. The first build takes
 about an hour, most of it downloads, the compiler and the kernel.
 
+Another board: `BOARD=a733 os/build.sh dev`, for Orange Pi Zero 3W and 4 Pro. See `docs/A733.md`; the rest of this page is about the ROCK 2F.
+
 **Boots on a ROCK 2F** (`docs/FACTS_ROCK2F.md`). The emulator uses other kernel options and has no U-Boot, HDMI, GPU
 or Wi-Fi, so only the board tests those.
 
@@ -38,6 +40,7 @@ It also has gdbserver, strace, modetest, kmscube, glmark2 and evtest. Boot logs 
 ## Files
 
 - `configs/rock2f_defconfig` + `configs/rock2f_dev.fragment`: the Buildroot options. `build.sh` stops if one is dropped.
+- `board/common/`: the start-up scripts and settings every board has. What differs is in `board/<board>/overlay/etc/sbc-board.conf`.
 - `board/rock2f/boot.cmd`: the boot script, which starts one of two systems.
 - `board/rock2f/linux.config`: Armbian's `linux-rk35xx-vendor.config`, unmodified. Our changes are in `linux.fragment`.
 - `package/uboot-rock2f`: Radxa's U-Boot with the firmware versions Armbian uses for this board.

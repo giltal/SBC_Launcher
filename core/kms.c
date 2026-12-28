@@ -12,6 +12,7 @@ static char node[32];
 static uint32_t conn, crtc, plane, over, mode_blob;
 static bool mode_set;
 enum { P_FB, P_CRTC, P_SX, P_SY, P_SW, P_SH, P_X, P_Y, P_W, P_H, P_FENCE, P_N };
+static uint64_t z_top = 5;
 static uint32_t pp[P_N], op[P_N], zp, zo;                   /* properties of the app's plane and of the menu's */
 
 static uint32_t prop(uint32_t obj, uint32_t type, const char *name, uint64_t *val)
@@ -107,6 +108,9 @@ static int init(int *w, int *h, int *hz)
 	for (int i = 0; i < P_N; i++) if (!(pp[i] = prop(plane, DRM_MODE_OBJECT_PLANE, names[i], NULL)) && i != P_FENCE) { logf_("plane %u has no %s", plane, names[i]); return -1; }
 	for (int i = 0; over && i < P_FENCE; i++) if (!(op[i] = prop(over, DRM_MODE_OBJECT_PLANE, names[i], NULL))) over = 0;
 	zp = prop(plane, DRM_MODE_OBJECT_PLANE, "zpos", NULL); zo = over ? prop(over, DRM_MODE_OBJECT_PLANE, "zpos", NULL) : 0;
+	drmModePropertyRes *zr = zo ? drmModeGetProperty(fd, zo) : NULL;       /* a chip with few planes ends below 5 */
+	if (zr && zr->flags & DRM_MODE_PROP_RANGE && zr->count_values > 1 && zr->values[1] < z_top) z_top = zr->values[1];
+	drmModeFreeProperty(zr);
 	if (drmModeCreatePropertyBlob(fd, m, sizeof *m, &mode_blob)) return -1;
 	*w = m->hdisplay; *h = m->vdisplay; *hz = m->vrefresh;
 	logf_("%s: %dx%d at %d Hz, plane %u, menu on plane %u, CRTC %u", node, *w, *h, *hz, plane, over, crtc);
@@ -139,7 +143,7 @@ static int commit(fb_t *b, rect_t to, int fence, fb_t *menu)
 			memcpy(o, m, sizeof m);
 		}
 		for (int i = 0; i < P_FENCE; i++) drmModeAtomicAddProperty(q, over, op[i], o[i]);
-		if (menu && !menu_on && zp && zo) { drmModeAtomicAddProperty(q, plane, zp, 0); drmModeAtomicAddProperty(q, over, zo, 5); }
+		if (menu && !menu_on && zp && zo) { drmModeAtomicAddProperty(q, plane, zp, 0); drmModeAtomicAddProperty(q, over, zo, z_top); }
 	}
 	int r = drmModeAtomicCommit(fd, q, flags, NULL), e = errno;
 	drmModeAtomicFree(q);

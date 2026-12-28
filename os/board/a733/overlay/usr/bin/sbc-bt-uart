@@ -1,0 +1,11 @@
+#!/bin/sh
+# Bluetooth of the AIC8800D80 on the serial port ttyS1. The program that starts the chip is Orange Pi's own, taken from their image when the
+# card was made (os/board/a733/card.sh); without it there is no Bluetooth.
+P=/boot/aic8800d80/hciattach_opi_arm64
+[ -f $P ] || { echo "Bluetooth: no $P"; exit 0; }
+cp $P /run/hciattach_opi && chmod 700 /run/hciattach_opi || exit 1
+for r in /sys/class/rfkill/rfkill*; do [ "$(cat "$r/type" 2>/dev/null)" = bluetooth ] && echo 1 > "$r/state"; done
+sleep 0.5
+/run/hciattach_opi -n -s 1500000 /dev/ttyS1 aic > /run/bt-uart.log 2>&1 &
+i=0; while [ ! -e /sys/class/bluetooth/hci0 ] && [ $i -lt 40 ]; do sleep 0.25; i=$((i + 1)); done
+[ -e /sys/class/bluetooth/hci0 ] && echo "Bluetooth: ready" || echo "Bluetooth: the chip does not answer"

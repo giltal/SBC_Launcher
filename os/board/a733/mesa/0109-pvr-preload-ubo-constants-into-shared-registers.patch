@@ -1,0 +1,271 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pvr: preload UBO constants into shared registers in fragment shaders
+
+Fragment shaders read every uniform with a memory load (ld + wdf) per
+pixel. Zink puts all GL uniforms (fixed-function colour, fog, lighting,
+alpha reference...) in a UBO, so each pixel of Speed Dreams waited on
+memory several times: a textured x colour layer cost ~11 ms at 1080p
+against ~3 ms for a plain textured one.
+
+The UBO dwords a fragment shader reads at constant offsets (up to 64 per
+binding) are now DMA'd by the PDS into shared registers once per draw,
+like push constants, and read from there. The address is the bound
+buffer's at draw time (dynamic offset included); a bound range smaller
+than what is read reads the zero page instead.
+
+Loads wider than 4 dwords are split: the repeat field of a move only
+encodes 1-4 (a 5-wide load lost the alpha-test reference).
+
+--- a/src/imagination/pco/pco_data.h	2026-12-23 01:14:44.879165316 +0200
++++ b/src/imagination/pco/pco_data.h	2026-12-23 01:14:44.879165316 +0200
+@@ -175,6 +175,13 @@
+ 
+    /** Whether the descriptor binding is an inline uniform block. */
+    bool is_inline_ubo;
++
++   /** UBO dwords read at constant offsets, [0, preload_used): the PDS copies
++    * them into shared registers (preload) once per draw, so the shader
++    * reads registers instead of loading memory for every pixel/vertex.
++    */
++   unsigned preload_used;
++   pco_range preload; /** Shared registers holding the preloaded dwords. */
+ } pco_binding_data;
+ 
+ /** PCO descriptor set data. */
+--- a/src/imagination/pco/pco_nir.c	2026-12-23 01:14:44.883165290 +0200
++++ b/src/imagination/pco/pco_nir.c	2026-12-23 01:14:44.883165290 +0200
+@@ -359,6 +359,39 @@
+    return false;
+ }
+ 
++/* Largest UBO prefix (dwords) preloaded into shared registers per binding. */
++#define PCO_UBO_PRELOAD_MAX_DWORDS 64
++
++static void gather_ubo_preload(nir_intrinsic_instr *intr,
++                               pco_common_data *common)
++{
++   if (!nir_src_is_const(intr->src[0]) || !nir_src_is_const(intr->src[1]))
++      return;
++   if (intr->def.bit_size != 32)
++      return;
++
++   uint32_t packed_desc = nir_src_comp_as_uint(intr->src[0], 0);
++   unsigned elem = nir_src_comp_as_uint(intr->src[0], 1);
++   unsigned desc_set, binding;
++   pco_unpack_desc(packed_desc, &desc_set, &binding);
++
++   pco_descriptor_set_data *set_data = &common->desc_sets[desc_set];
++   if (elem || !set_data->bindings || binding >= set_data->binding_count)
++      return;
++
++   pco_binding_data *binding_data = &set_data->bindings[binding];
++   if (binding_data->is_inline_ubo)
++      return;
++
++   unsigned offset = nir_src_as_uint(intr->src[1]);
++   if (offset % 4)
++      return;
++
++   unsigned end = offset / 4 + intr->def.num_components;
++   if (end <= PCO_UBO_PRELOAD_MAX_DWORDS)
++      binding_data->preload_used = MAX2(binding_data->preload_used, end);
++}
++
+ static void gather_common_store_data(nir_intrinsic_instr *intr,
+                                      pco_common_data *common)
+ {
+@@ -370,6 +403,10 @@
+       num_components = intr->def.num_components;
+       break;
+ 
++   case nir_intrinsic_load_ubo:
++      gather_ubo_preload(intr, common);
++      return;
++
+    default:
+       return;
+    }
+--- a/src/imagination/pco/pco_trans_nir.c	2026-12-23 01:14:44.883165290 +0200
++++ b/src/imagination/pco/pco_trans_nir.c	2026-12-23 01:14:44.887165265 +0200
+@@ -1283,6 +1283,37 @@
+    unsigned sh_index =
+       fetch_resource_base_reg_packed(common, packed_desc, elem, &stride, &count, NULL, &is_inline_ubo);
+ 
++   if (!is_inline_ubo && !is_dynidx && !elem &&
++       intr->intrinsic == nir_intrinsic_load_ubo &&
++       nir_src_is_const(intr->src[1])) {
++      unsigned desc_set, binding;
++      pco_unpack_desc(packed_desc, &desc_set, &binding);
++      const pco_binding_data *binding_data =
++         &common->desc_sets[desc_set].bindings[binding];
++      unsigned offset = nir_src_as_uint(intr->src[1]);
++
++      if (binding_data->preload.count && !(offset % 4) &&
++          offset / 4 + chans <= binding_data->preload.count) {
++         unsigned start = binding_data->preload.start + offset / 4;
++
++         /* The repeat field only encodes 1-4. */
++         if (chans <= 4) {
++            pco_ref src =
++               pco_ref_hwreg_vec(start, PCO_REG_CLASS_SHARED, chans);
++            return pco_mbyp(&tctx->b, dest, src, .rpt = chans);
++         }
++
++         pco_ref comps[NIR_MAX_VEC_COMPONENTS];
++         for (unsigned c = 0; c < chans; ++c) {
++            comps[c] = pco_ref_new_ssa32(tctx->func);
++            pco_mbyp(&tctx->b,
++                     comps[c],
++                     pco_ref_hwreg(start + c, PCO_REG_CLASS_SHARED));
++         }
++         return pco_vec(&tctx->b, dest, chans, comps);
++      }
++   }
++
+    if (is_inline_ubo) {
+       /* Uniform blocks can't be arrayed. */
+       assert(!is_dynidx && !elem);
+--- a/src/imagination/vulkan/pds/pvr_pds.h	2026-12-23 01:14:44.887165265 +0200
++++ b/src/imagination/vulkan/pds/pvr_pds.h	2026-12-23 01:14:44.887165265 +0200
+@@ -928,6 +928,7 @@
+ #define PVR_BUFFER_TYPE_SCRATCH_INFO (13)
+ #define PVR_BUFFER_TYPE_SAMPLE_LOCATIONS (14)
+ #define PVR_BUFFER_TYPE_GLOBAL_SHMEM (15)
++#define PVR_BUFFER_TYPE_UBO_PRELOAD (16)
+ #define PVR_BUFFER_TYPE_INVALID (~0)
+ 
+ struct pvr_pds_buffer {
+--- a/src/imagination/vulkan/pds/pvr_pipeline_pds.c	2026-12-23 01:14:44.887165265 +0200
++++ b/src/imagination/vulkan/pds/pvr_pipeline_pds.c	2026-12-23 01:14:44.887165265 +0200
+@@ -1617,7 +1617,8 @@
+       case PVR_BUFFER_TYPE_SPILL_INFO:
+       case PVR_BUFFER_TYPE_SCRATCH_INFO:
+       case PVR_BUFFER_TYPE_SAMPLE_LOCATIONS:
+-      case PVR_BUFFER_TYPE_GLOBAL_SHMEM: {
++      case PVR_BUFFER_TYPE_GLOBAL_SHMEM:
++      case PVR_BUFFER_TYPE_UBO_PRELOAD: {
+          struct pvr_const_map_entry_special_buffer *special_buffer_entry;
+ 
+          special_buffer_entry =
+@@ -1633,6 +1634,11 @@
+             special_buffer_entry->data = buffer->desc_set;
+             break;
+ 
++         case PVR_BUFFER_TYPE_UBO_PRELOAD:
++            special_buffer_entry->data =
++               (buffer->desc_set << 16) | buffer->binding;
++            break;
++
+          default:
+             break;
+          }
+--- a/src/imagination/vulkan/pvr_arch_pipeline.c	2026-12-23 01:14:44.891165239 +0200
++++ b/src/imagination/vulkan/pvr_arch_pipeline.c	2026-12-23 01:14:44.891165239 +0200
+@@ -536,6 +536,30 @@
+       goto err_free_static_consts;
+    }
+ 
++   for (unsigned desc_set = 0; desc_set < layout->set_count; ++desc_set) {
++      const pco_descriptor_set_data *desc_set_data =
++         &data->common.desc_sets[desc_set];
++
++      if (!desc_set_data->used || !desc_set_data->bindings)
++         continue;
++
++      for (unsigned binding = 0; binding < desc_set_data->binding_count;
++           ++binding) {
++         const pco_range *preload = &desc_set_data->bindings[binding].preload;
++
++         if (!preload->count || program.buffer_count >= PVR_PDS_MAX_BUFFERS - 8)
++            continue;
++
++         program.buffers[program.buffer_count++] = (struct pvr_pds_buffer){
++            .type = PVR_BUFFER_TYPE_UBO_PRELOAD,
++            .size_in_dwords = preload->count,
++            .destination = preload->start,
++            .desc_set = desc_set,
++            .binding = binding,
++         };
++      }
++   }
++
+    if (data->common.push_consts.range.count > 0) {
+       program.buffers[program.buffer_count++] = (struct pvr_pds_buffer){
+          .type = PVR_BUFFER_TYPE_PUSH_CONSTS,
+@@ -2638,6 +2662,31 @@
+       data->common.shareds += count;
+    }
+ 
++   /* UBO prefixes read at constant offsets: preloaded by the PDS. */
++   for (unsigned desc_set = 0;
++        stage == MESA_SHADER_FRAGMENT && desc_set < layout->set_count;
++        ++desc_set) {
++      pco_descriptor_set_data *desc_set_data =
++         &data->common.desc_sets[desc_set];
++
++      if (!desc_set_data->used || !desc_set_data->bindings)
++         continue;
++
++      for (unsigned binding = 0; binding < desc_set_data->binding_count;
++           ++binding) {
++         pco_binding_data *binding_data = &desc_set_data->bindings[binding];
++
++         if (!binding_data->preload_used)
++            continue;
++
++         binding_data->preload = (pco_range){
++            .start = data->common.shareds,
++            .count = binding_data->preload_used,
++         };
++         data->common.shareds += binding_data->preload_used;
++      }
++   }
++
+    if (data->common.uses.point_sampler) {
+       data->common.shareds = ALIGN_POT(data->common.shareds, 4);
+       data->common.point_sampler = (pco_range){
+--- a/src/imagination/vulkan/pvr_arch_cmd_buffer.c	2026-12-23 01:14:44.891165239 +0200
++++ b/src/imagination/vulkan/pvr_arch_cmd_buffer.c	2026-12-23 01:14:44.891165239 +0200
+@@ -5870,6 +5870,42 @@
+             break;
+          }
+ 
++         case PVR_BUFFER_TYPE_UBO_PRELOAD: {
++            const unsigned desc_set = special_buff_entry->data >> 16;
++            const unsigned binding = special_buff_entry->data & 0xffff;
++            const struct pvr_descriptor_set *descriptor_set =
++               desc_state->sets[desc_set];
++            const struct pvr_descriptor_set_layout_binding *layout_binding =
++               &descriptor_set->layout->bindings[binding];
++            struct pvr_buffer_descriptor buffer_desc;
++            uint64_t addr;
++
++            if (layout_binding->dynamic_buffer_idx != ~0U) {
++               buffer_desc =
++                  descriptor_set->dynamic_buffers[layout_binding->dynamic_buffer_idx];
++            } else {
++               memcpy(&buffer_desc,
++                      (const uint8_t *)descriptor_set->mapping +
++                         layout_binding->offset,
++                      sizeof(buffer_desc));
++               buffer_desc.offset = 0;
++            }
++
++            addr = buffer_desc.addr + buffer_desc.offset;
++
++            /* A bound range smaller than what the shader reads: read the
++             * zero page instead of past the buffer.
++             */
++            if (buffer_desc.size < special_buff_entry->size_in_dwords * 4)
++               addr = device->null_state.zero_bo->vma->dev_addr.addr;
++
++            PVR_WRITE(qword_buffer,
++                      addr,
++                      special_buff_entry->const_offset,
++                      pds_info->data_size_in_dwords);
++            break;
++         }
++
+          case PVR_BUFFER_TYPE_PUSH_CONSTS: {
+             struct pvr_cmd_buffer_state *state = &cmd_buffer->state;
+ 

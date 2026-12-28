@@ -1,0 +1,71 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pvr: reuse suballocator buffers instead of freeing them
+
+Per-draw uploads (descriptors, PDS data) fill a 2 MiB suballocator
+buffer every few hundred draws; each new one was a kernel allocation
+(pages zeroed, cache cleaned, GPU-mapped) and the full ones were freed
+again when the command buffer was reset. With Speed Dreams under Zink the
+GL driver thread spent ~45% and the submit thread ~35% of a CPU in the
+kernel doing this, limiting the race to ~12 fps. Up to 48 spare buffers
+per suballocator are now kept and reused (zeroed on reuse only where the
+caller asks, as with the existing single cached buffer).
+
+--- a/src/imagination/vulkan/pvr_bo.h	2026-12-23 01:14:44.923165034 +0200
++++ b/src/imagination/vulkan/pvr_bo.h	2026-12-23 01:14:44.923165034 +0200
+@@ -84,6 +84,13 @@
+    struct pvr_bo *bo;
+    /* Previous buffer that can be used when a new buffer object is needed */
+    struct pvr_bo *bo_cached;
++   /* More such buffers, of default_size: a frame of per-draw uploads fills
++    * many, and a new one is a kernel allocation (zeroed, cache-cleaned and
++    * mapped) that is freed again when the command buffer is reset.
++    */
++#define PVR_SUBALLOCATOR_MAX_SPARE 48
++   struct pvr_bo *spare[PVR_SUBALLOCATOR_MAX_SPARE];
++   unsigned spare_count;
+    /* Track from where to start the next sub-allocation */
+    uint32_t next_offset;
+ };
+--- a/src/imagination/vulkan/pvr_bo.c	2026-12-23 01:14:44.923165034 +0200
++++ b/src/imagination/vulkan/pvr_bo.c	2026-12-23 01:14:44.923165034 +0200
+@@ -636,6 +636,10 @@
+    pvr_bo_free(allocator->device, allocator->bo);
+    pvr_bo_free(allocator->device, allocator->bo_cached);
+ 
++   while (allocator->spare_count)
++      pvr_bo_free(allocator->device,
++                  allocator->spare[--allocator->spare_count]);
++
+    simple_mtx_destroy(&allocator->mtx);
+ }
+ 
+@@ -729,6 +733,11 @@
+       allocator->bo_cached = NULL;
+    }
+ 
++   if (!allocator->bo && allocator->spare_count &&
++       alloc_size <= allocator->spare[allocator->spare_count - 1]->bo->size) {
++      allocator->bo = allocator->spare[--allocator->spare_count];
++   }
++
+    if (!allocator->bo) {
+       result = pvr_bo_alloc(allocator->device,
+                             allocator->heap,
+@@ -774,9 +783,15 @@
+ 
+    simple_mtx_lock(&suballoc_bo->allocator->mtx);
+ 
++   struct pvr_suballocator *allocator = suballoc_bo->allocator;
++
+    if (p_atomic_read(&suballoc_bo->bo->ref_count) == 1 &&
+-       !suballoc_bo->allocator->bo_cached) {
+-      suballoc_bo->allocator->bo_cached = suballoc_bo->bo;
++       !allocator->bo_cached) {
++      allocator->bo_cached = suballoc_bo->bo;
++   } else if (p_atomic_read(&suballoc_bo->bo->ref_count) == 1 &&
++              suballoc_bo->bo->bo->size == allocator->default_size &&
++              allocator->spare_count < PVR_SUBALLOCATOR_MAX_SPARE) {
++      allocator->spare[allocator->spare_count++] = suballoc_bo->bo;
+    } else {
+       pvr_bo_free(suballoc_bo->allocator->device, suballoc_bo->bo);
+    }

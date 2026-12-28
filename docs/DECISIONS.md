@@ -92,6 +92,17 @@
 | 2026-12-28 | On a new system the setup pairs the nearest controller in pairing mode without a question, and gives it the PlayStation layout when nobody presses a button for 30 seconds | The owner's word: without a controller there is nothing to answer with. Only controllers, and only while the setup has none; everywhere else pairing is asked for. `docs/SETUP.md` |
 | 2026-12-28 | The launcher looks for a controller, and pairs one, whenever it is on the screen for 10 seconds with no controller and no keyboard | The owner's word: without a controller there was no way to the Bluetooth page. Widens the rule above: no longer only during the setup. A key or the mouse sends it away |
 
+## A second chip: Allwinner A733 (2026-12-28)
+
+- **One system for the chip, one card image for each board.** The boards differ in the device tree and in where the firmware lies, not in the system.
+- **MBR and no second place for a system.** The firmware lies in sectors 16 to 65039, where a GPT and our slot record would be. `lx-update` therefore writes only to
+  cards with a GPT, and says so on others. Two places need GRUB to choose between them; that comes after the board has started once.
+- **Start-up scripts are shared** (`os/board/common/`). What differs is in `/etc/sbc-board.conf` of each board.
+- **Kernel and Mesa from patched trees** (`os/board/a733/sources.sh`) and not Buildroot's own: the chip is in neither yet. Mesa's patches are those of
+  speed-dreams-console, measured there on this GPU.
+- **The finished card is never published**: it holds Orange Pi's own first loader and Wi-Fi firmware. `card.sh` makes it from the owner's copy of their image.
+- **Wi-Fi driver**: the version we already use, its SDIO half, instead of a second older one with linux-a733's patch.
+
 ## Proposed changes to interfaces shared with the P4
 
 - `abi/thrd_v2.patch`. The P4 Launcher must add a `cpu_info` (two equal cores) and a `set_affinity` that

@@ -1,0 +1,52 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pco: no fence after varying interpolation
+
+pco_legalize put a fence pseudo-op (a p0 flush and two br.next, 3-4
+instruction bundles) after every DITR/DITRP, and another before it when an
+earlier instruction uses its destination registers. The schedule pass
+already waits (wdf) on the iterator's data-return counter right after each
+DITR/DITRP, before its result is used: leave out the fence after it.
+
+The fence before it stays. An earlier version of this patch dropped both:
+the menus' text then had 50-160 dark pixels a frame, in other places each
+time (1280x720, eight shots of a still menu); with it, none.
+
+--- a/src/imagination/pco/pco_legalize.c
++++ b/src/imagination/pco/pco_legalize.c
+@@ -871,7 +871,7 @@
+  *
+  * The pre-fence is only inserted when necessary and
+  * ensures no registers are shared with the DITR/DITRP destination.
+- * A post-fence is always inserted.
++ * racesim: the post-fence is left out, see below.
+  *
+  * \param[in,out] instr PCO instr.
+  * \return True if progress was made.
+@@ -881,17 +881,19 @@
+    if (instr->op != PCO_OP_DITR && instr->op != PCO_OP_DITRP)
+       return false;
+ 
+-   pco_builder b =
+-      pco_builder_create(instr->parent_func, pco_cursor_after_instr(instr));
++   /* racesim: no post-fence. The schedule pass already puts a wdf on the
++    * iterator's data-return counter right after every DITR/DITRP, before any
++    * use of its result. The pre-fence is needed: without it the iterator can
++    * overwrite a register that an earlier instruction has yet to read (dark
++    * pixels in the menus' text, in other places every frame).
++    */
++   if (!ditr_needs_pre_fence(instr))
++      return false;
+ 
+-   /* Always insert a post-fence to enforce WDF ordering. */
++   pco_builder b =
++      pco_builder_create(instr->parent_func, pco_cursor_before_instr(instr));
+    pco_fence(&b);
+ 
+-   if (ditr_needs_pre_fence(instr)) {
+-      b.cursor = pco_cursor_before_instr(instr);
+-      pco_fence(&b);
+-   }
+-
+    return true;
+ }
+ 

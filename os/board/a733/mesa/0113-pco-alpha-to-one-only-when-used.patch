@@ -1,0 +1,106 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pco: lower alpha-to-one only when the pipeline can use it
+
+pco_nir_pfo lowered alpha-to-one in every fragment shader: a load of the
+per-draw fs-meta word, a bit extract, a compare and a select on the output
+alpha, 4 instruction bundles a pixel, for pipelines that never enable it
+(Zink always sets it statically, and off). Lower it only when the state is
+dynamic (keep the runtime test), or static and on (alpha = 1.0, no test).
+The pvr graphics pipelines don't cache compiled shaders, so the static
+state reaching the compiler needs no cache-key change.
+
+Measured on the BXM-4-64 at 1920x1080, a paused cockpit frame in Speed
+Dreams at 600 MHz: 29.2 -> 33.5 fps.
+
+--- a/src/imagination/pco/pco_data.h
++++ b/src/imagination/pco/pco_data.h
+@@ -133,7 +133,11 @@
+ 
+    struct {
+       bool color_write_enable;
++      bool alpha_to_one; /** Alpha-to-one is dynamic state. */
+    } meta_present;
++
++   /** Alpha-to-one is static state and enabled. */
++   bool alpha_to_one;
+ } pco_fs_data;
+ 
+ /** PCO compute shader-specific data. */
+--- a/src/imagination/pco/pco_nir_pvfio.c
++++ b/src/imagination/pco/pco_nir_pvfio.c
+@@ -751,7 +751,7 @@
+ 
+ static bool lower_alpha_to_one(nir_builder *b,
+                                nir_intrinsic_instr *intr,
+-                               UNUSED void *cb_data)
++                               void *cb_data)
+ {
+    if (intr->intrinsic != nir_intrinsic_store_output)
+       return false;
+@@ -771,18 +771,26 @@
+ 
+    b->cursor = nir_before_instr(&intr->instr);
+ 
+-   nir_def *alpha_to_one_enabled =
+-      nir_ine_imm(b,
+-                  nir_ubitfield_extract_imm(b,
+-                                            nir_load_fs_meta_pco(b),
+-                                            PVR_FS_META_ALPHA_TO_ONE_OFFSET,
+-                                            PVR_FS_META_ALPHA_TO_ONE_LENGTH),
+-                  0);
+-
+-   nir_def *alpha = nir_bcsel(b,
+-                              alpha_to_one_enabled,
+-                              nir_imm_float(b, 1.0f),
+-                              nir_channel(b, input, 3));
++   const pco_fs_data *fs = ((struct pfo_state *)cb_data)->fs;
++   nir_def *alpha;
++
++   if (!fs->meta_present.alpha_to_one) {
++      /* Static and enabled (pco_nir_pfo only runs this pass if so). */
++      alpha = nir_imm_float(b, 1.0f);
++   } else {
++      nir_def *alpha_to_one_enabled = nir_ine_imm(
++         b,
++         nir_ubitfield_extract_imm(b,
++                                   nir_load_fs_meta_pco(b),
++                                   PVR_FS_META_ALPHA_TO_ONE_OFFSET,
++                                   PVR_FS_META_ALPHA_TO_ONE_LENGTH),
++         0);
++
++      alpha = nir_bcsel(b,
++                        alpha_to_one_enabled,
++                        nir_imm_float(b, 1.0f),
++                        nir_channel(b, input, 3));
++   }
+ 
+    nir_src_rewrite(input_src, nir_vector_insert_imm(b, input, alpha, 3));
+ 
+@@ -845,7 +853,12 @@
+    /* TODO: instead of doing multiple passes, probably better to just cache all
+     * the stores
+     */
+-   if (!shader->info.internal) {
++   /* Only when alpha-to-one is dynamic, or static and enabled: it used to be
++    * lowered in every shader, a per-draw flag test and select on the output
++    * alpha (4 instruction bundles a pixel) for pipelines that never use it.
++    */
++   if (!shader->info.internal &&
++       (fs->meta_present.alpha_to_one || fs->alpha_to_one)) {
+       progress |= nir_shader_intrinsics_pass(shader,
+                                              lower_alpha_to_one,
+                                              nir_metadata_control_flow,
+--- a/src/imagination/vulkan/pvr_arch_pipeline.c
++++ b/src/imagination/vulkan/pvr_arch_pipeline.c
+@@ -2770,6 +2770,11 @@
+       if (state->ms)
+          data->fs.uses.alpha_to_coverage = state->ms->alpha_to_coverage_enable;
+ 
++      data->fs.meta_present.alpha_to_one =
++         BITSET_TEST(state->dynamic, MESA_VK_DYNAMIC_MS_ALPHA_TO_ONE_ENABLE);
++      data->fs.alpha_to_one = !data->fs.meta_present.alpha_to_one &&
++                              state->ms && state->ms->alpha_to_one_enable;
++
+       data->fs.no_sample_check =
+          state->ms &&
+          !BITSET_TEST(state->dynamic, MESA_VK_DYNAMIC_MS_RASTERIZATION_SAMPLES) &&

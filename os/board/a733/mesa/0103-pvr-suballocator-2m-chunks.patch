@@ -1,0 +1,27 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pvr: suballocate from 2 MiB buffers, not 128 KiB
+
+Per-draw driver data (descriptors, constants, PDS/USC uploads) comes from
+these suballocators; each time a 128 KiB chunk fills, a new one is a full
+pvr_bo_alloc (CREATE_BO + VM_MAP + mmap) and the old one is freed. With
+0102 Speed Dreams under Zink still made ~285 such allocations a frame.
+The upstream comment above already asks for these sizes to be tuned.
+
+--- a/src/imagination/vulkan/pvr_arch_device.c
++++ b/src/imagination/vulkan/pvr_arch_device.c
+@@ -59,11 +59,11 @@
+  * TODO: Investigate if a different default size can improve the overall
+  * performance of internal driver allocations.
+  */
+-#define PVR_SUBALLOCATOR_GENERAL_SIZE (128 * 1024)
+-#define PVR_SUBALLOCATOR_PDS_SIZE (128 * 1024)
+-#define PVR_SUBALLOCATOR_TRANSFER_SIZE (128 * 1024)
+-#define PVR_SUBALLOCATOR_USC_SIZE (128 * 1024)
+-#define PVR_SUBALLOCATOR_VIS_TEST_SIZE (128 * 1024)
++#define PVR_SUBALLOCATOR_GENERAL_SIZE (2 * 1024 * 1024)
++#define PVR_SUBALLOCATOR_PDS_SIZE (2 * 1024 * 1024)
++#define PVR_SUBALLOCATOR_TRANSFER_SIZE (2 * 1024 * 1024)
++#define PVR_SUBALLOCATOR_USC_SIZE (2 * 1024 * 1024)
++#define PVR_SUBALLOCATOR_VIS_TEST_SIZE (2 * 1024 * 1024)
+ 
+ static uint32_t pvr_get_simultaneous_num_allocs(

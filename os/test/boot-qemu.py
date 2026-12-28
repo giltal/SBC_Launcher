@@ -2,12 +2,14 @@
 """Boots a copy of sdcard.img in QEMU and checks what our start-up scripts did.
 
     boot-qemu.py <qemu-system-aarch64> <Image for QEMU> <sdcard.img> [host tools dir]
+    <Image for QEMU> may be a UEFI (.fd): then the card starts itself, with its own GRUB and kernel (A733 boards)
 
 First start: a new 8 GB card and an emulated screen. Second: the same card flashed again, no screen.
 Not a test of the board: other kernel options, no U-Boot, no GPU, another display driver, no Wi-Fi."""
 import os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
 qemu, kernel, card = sys.argv[1:4]
+uefi = kernel.endswith(".fd"); disk = "nvme0n1" if uefi else "mmcblk0"; D = disk + "p"; at = "@@32M" if uefi else "@@16M"
 tools = sys.argv[4] if len(sys.argv) > 4 else ""
 env = dict(os.environ, PATH=tools + ":" + os.environ["PATH"], MTOOLS_SKIP_CHECK="1")
 tmp = tempfile.mkdtemp()
@@ -20,7 +22,11 @@ ident = os.path.join(tmp, "id")                              # a throwaway key p
 subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", ident], check=True)
 key = os.path.join(tmp, "authorized_keys")
 open(key, "wb").write(open(ident + ".pub", "rb").read().strip() + b"\r\n")
-def add_key(): subprocess.run(["mcopy", "-i", img + "@@16M", key, "::authorized_keys"], check=True, env=env)
+def add_key():
+    subprocess.run(["mcopy", "-i", img + at, key, "::authorized_keys"], check=True, env=env)
+    if uefi:                                                  # QEMU's own device tree and console
+        e = os.path.join(tmp, "sbc.env"); open(e, "w").write('extraargs="console=ttyAMA0 loglevel=6"\ndtb=\n')
+        subprocess.run(["mcopy", "-o", "-i", img + at, e, "::sbc.env"], check=True, env=env)
 add_key()
 
 with socket.socket() as s:                                    # a free port, led to the board's SSH
@@ -31,10 +37,10 @@ def start(*screen):
   global q, out
   out = bytearray()
   q = subprocess.Popen(
-    [qemu, "-M", "virt,virtualization=on", "-cpu", "cortex-a53", "-smp", "4", "-m", "1024", "-nographic", "-monitor", f"unix:{tmp}/mon,server,nowait", "-serial", "stdio", "-no-reboot",
-     "-kernel", kernel, "-append",
+    [qemu, "-M", "virt,acpi=off" if uefi else "virt,virtualization=on", "-cpu", "cortex-a76" if uefi else "cortex-a53", "-smp", "4", "-m", "1024", "-nographic", "-monitor", f"unix:{tmp}/mon,server,nowait", "-serial", "stdio", "-no-reboot",
+     *(["-bios", kernel, "-device", "nvme,drive=sd,serial=1,bootindex=0"] if uefi else ["-kernel", kernel, "-append",
      "root=/dev/mmcblk0p2 rootfstype=squashfs ro rootwait console=ttyAMA0 loglevel=6 cgroup_enable=memory",
-     "-device", "sdhci-pci", "-device", "sd-card,drive=sd", "-drive", f"if=none,id=sd,format=raw,file={img}",
+     "-device", "sdhci-pci", "-device", "sd-card,drive=sd"]), "-drive", f"if=none,id=sd,format=raw,file={img}",
      "-device", "qemu-xhci", "-netdev", f"user,id=net,hostfwd=tcp:127.0.0.1:{port}-:22", *screen],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
   def pump(q, out):
@@ -95,14 +101,19 @@ try:
         q.stdin.write(b"root\n"); q.stdin.flush()
         check("root logs in on the console", bool(wait(r"# ", 15, up.end())), out[-500:].decode(errors="replace"))
         r = until("mount", "on /data", 20);  check("boot, data and read-only root are mounted",
-            all(re.search(p, r) for p in (r"on / type squashfs \(ro", r"p1 on /boot type vfat \(ro", r"p3 on /data type ext4 \(rw")), r)
+            all(re.search(p, r) for p in (r"on / type squashfs \(ro", D + r"1 on /boot type vfat \(ro", D + r"3 on /data type ext4 \(rw")), r)
         r = until("cat /run/sd.log; mount", r"/sd is ready", 60)
-        check("a new card gets /sd: exFAT, the rest of the card", "making exFAT" in r and re.search(r"p4 on /sd type exfat \(rw", r), r)
-        r = sh("sfdisk -l /dev/mmcblk0; cat /sys/block/mmcblk0/mmcblk0p4/start /sys/block/mmcblk0/mmcblk0p4/size; df -m /sd")
+        check("a new card gets /sd: exFAT, the rest of the card", "making exFAT" in r and re.search(D + r"4 on /sd type exfat \(rw", r), r)
+        r = sh(f"sfdisk -l /dev/{disk}; cat /sys/block/{disk}/{D}4/start /sys/block/{disk}/{D}4/size; df -m /sd")
         check("the partition table is sound and full", "4194304" in r and re.search(r"\n125[78]\d{4}\n", r) and "corrupt" not in r and "mismatch" not in r, r)
+        if uefi:
+            r = sh(f"lx-update good; lx-update install /tmp/none; dd if=/dev/{disk} bs=512 skip=1 count=65535 2>/dev/null | tr -d '\\000' | wc -c")
+            check("a card without a second place says so, and the firmware's place is never written to", "by itself yet" in r and re.search(r"(?m)^0$", r), r)
+            r = sh("free -m; cat /proc/cmdline; uname -r;  ls /lib/modules/*/updates /lib/firmware/powervr; ls -l /lib/firmware/aic8800d80")
+            print("  the kernel: " + r.strip().replace("\n", "\n  "))
         r = sh("ls -ld /sd/apps /sd/saves; su -s /bin/sh nobody -c 'id -u; echo kept > /sd/saves/a.txt && mkdir /sd/saves/d && echo written'; cat /sd/saves/a.txt")
         check("apps (user 65534) can write to /sd", "65534" in r and "written" in r and "kept" in r, r)
-        r = sh("dmesg | grep -e 'first picture' -e 'Run /sbin/init'; cat /run/lx-core.log; lx-ctl status")
+        r = until("dmesg | grep -e 'first picture' -e 'Run /sbin/init'; cat /run/lx-core.log; lx-ctl status", "first picture", 60)
         check("the launcher shows its picture", "first picture on the screen" in r and "app" in r, r)
         r = until("lx-ctl screen; cat /run/card.txt /data/setup.txt", "Hold the pairing button", 20); check("a new system begins with its setup, and looks for a controller", "Hold the pairing button" in r and "ready" in r and "step 0" in r, r)
         r = until("ls /sd/roms", "snes", 5); check("the setup made a folder for each system", "snes" in r and "quake" in r, r)
@@ -126,7 +137,7 @@ try:
         r = sh("dbclient -y -y -o BatchMode=yes root@127.0.0.1 true < /dev/null 2>&1; ls /data/dropbear")
         check("SSH answers and refuses a login without a key", "_host_key" in r and "No auth methods" in r, r)
         r = sh("ip addr; cat /run/udhcpd-usb.conf; ls -l /dev/ttyGS0; ps | grep udhcpd")
-        check("USB gadget: network address, DHCP and console", "10.55.0.1/24" in r and "ttyGS0" in r and "No such" not in r and "udhcpd /run" in r, r)
+        uefi or check("USB gadget: network address, DHCP and console", "10.55.0.1/24" in r and "ttyGS0" in r and "No such" not in r and "udhcpd /run" in r, r)
         # Plugged in only now, after the start-up scripts have run
         _, _, before = screen()
         monitor("device_add usb-net,netdev=net,id=nic")

@@ -2,21 +2,23 @@
 # Builds the image on Linux or WSL2, inside the Linux file system.
 #   os/build.sh dev            the whole dev image -> os/output/dev/images/sdcard.img
 #   os/build.sh dev <target>   one Buildroot target, such as linux-rebuild or menuconfig
+# BOARD=a733 before it: another board, in os/output/dev-a733 (its board/<board>/sources.sh, if there is one, comes first)
 set -eu
 OS=$(cd "$(dirname "$0")" && pwd)
 V=${1:?usage: os/build.sh dev [target]}; shift
 [ "$V" = dev ] || { echo "only the dev image exists so far"; exit 1; }
-O=$OS/output/$V
+BOARD=${BOARD:-rock2f}; O=$OS/output/$V; [ $BOARD = rock2f ] || O=$O-$BOARD
+[ ! -f "$OS/board/$BOARD/sources.sh" ] || [ -d "$OS/output/$BOARD-src/mesa" ] || { echo "first: os/board/$BOARD/sources.sh"; exit 1; }
 mkdir -p "$O"
 # WSL adds Windows folders to PATH; Buildroot refuses the spaces in them.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # The kernel keeps who built it, and where: not for everybody to read
 export KBUILD_BUILD_USER=sbc KBUILD_BUILD_HOST=launcher
 export BR2_DL_DIR="${BR2_DL_DIR:-$OS/dl}"
-F=$OS/configs/rock2f_$V.fragment
+F=$OS/configs/${BOARD}_$V.fragment
 # A fragment line "# replaces X" takes X out of the defconfig
 sed -n 's/^# replaces //p' "$F" > "$O/replaced"
-{ grep -vxFf "$O/replaced" "$OS/configs/rock2f_defconfig"; cat "$F"; } > "$O/combined_defconfig"
+{ grep -vxFf "$O/replaced" "$OS/configs/${BOARD}_defconfig"; cat "$F"; } > "$O/combined_defconfig"
 B="make -C $OS/buildroot BR2_EXTERNAL=$OS O=$O"
 # Again when an option changes, also one of our own packages
 if ! cmp -s "$O/combined_defconfig" "$O/.applied_defconfig" || [ ! -f "$O/.config" ] ||

@@ -1,0 +1,20 @@
+build: build dril for headless GBM, not only for GLX/X11
+
+Mesa 26.3.1 version of board/rpi5/patches/mesa3d/0001 (same reason): the
+dril target builds the per-display-driver DRI stubs (here sunxi-drm_dri.so,
+which linux-a733's mesa/0001 adds), and gbm_create_device() on the KMS
+display node needs the one matching it. Without X11 or GLX the stub is not
+built and EGL cannot be brought up on the display (kmsro: zink on powervr).
+
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -161,7 +161,8 @@
+   subdir('egl')
+ endif
+ if with_gallium
+-  if with_glx == 'dri' or with_platform_x11
++  # GBM on a display-only KMS device needs the dril stub too (no X11 here).
++  if with_glx == 'dri' or with_platform_x11 or with_gbm
+     subdir('gallium/targets/dril')
+   endif
+ endif

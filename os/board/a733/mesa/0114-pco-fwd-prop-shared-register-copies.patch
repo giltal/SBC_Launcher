@@ -1,0 +1,63 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pco: forward-propagate shared-register copies like movs
+
+Uniform and preloaded UBO loads are translated to mbyp copies of shared
+registers into temps, and pco_opt_fwd_prop only folds mov, so every use of
+a uniform paid a copy bundle first (5 in a typical textured+coloured
+fragment shader). Shared registers are constant for the whole shader:
+fold an unconditional, unmodified mbyp from them like a mov.
+Legalization already re-inserts a move where an instruction can't take a
+shared register in that source slot.
+
+Measured on the BXM-4-64 at 1920x1080, a paused cockpit frame in Speed
+Dreams at 600 MHz, game threads on the A76 cores: 33.9 -> 35.2 fps.
+
+--- a/src/imagination/pco/pco_opt.c
++++ b/src/imagination/pco/pco_opt.c
+@@ -401,6 +401,33 @@
+  * \param[in] instr Instruction to try and forward-propagate.
+  * \return True if forward-propagation was successful.
+  */
++/**
++ * \brief Whether an mbyp only copies shared registers.
++ *
++ * Uniform and preloaded-descriptor loads are emitted as mbyp copies of shared
++ * registers into temps. Shared registers are constant for the whole shader, so
++ * the copy can be propagated like a mov; legalization re-inserts a move where
++ * an instruction can't take the shared register directly. This removes one
++ * bundle a uniform component from most fragment shaders.
++ */
++static inline bool mbyp_is_shared_copy(const pco_instr *instr)
++{
++   pco_ref src = instr->src[0];
++
++   if (!pco_ref_is_reg(src) ||
++       pco_ref_get_reg_class(src) != PCO_REG_CLASS_SHARED)
++      return false;
++
++   if (pco_ref_has_mods_set(src))
++      return false;
++
++   if (pco_instr_has_exec_cnd(instr) &&
++       pco_instr_get_exec_cnd(instr) != PCO_EXEC_CND_E1_ZX)
++      return false;
++
++   return true;
++}
++
+ static inline bool try_fwd_prop_instr(pco_instr **writes, pco_instr *instr)
+ {
+    bool progress = false;
+@@ -408,7 +435,11 @@
+    pco_foreach_instr_src_ssa (psrc, instr) {
+       pco_instr *parent_instr = writes[psrc->val];
+ 
+-      if (!parent_instr || parent_instr->op != PCO_OP_MOV)
++      if (!parent_instr)
++         continue;
++
++      if (parent_instr->op != PCO_OP_MOV &&
++          !(parent_instr->op == PCO_OP_MBYP && mbyp_is_shared_copy(parent_instr)))
+          continue;
+ 
+       if (!can_fwd_prop_src(instr, psrc, &parent_instr->src[0]))

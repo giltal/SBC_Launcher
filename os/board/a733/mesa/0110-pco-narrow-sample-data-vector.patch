@@ -1,0 +1,33 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pco: build the sample data vector from the words it uses
+
+The smp intrinsics take a 16-wide data vector padded with undefs; it
+was zero-filled and kept 16 registers live per sample. Rebuild it from
+the first `range` words.
+
+--- a/src/imagination/pco/pco_trans_nir.c	2026-12-23 01:14:44.907165137 +0200
++++ b/src/imagination/pco/pco_trans_nir.c	2026-12-23 01:14:44.907165137 +0200
+@@ -2110,6 +2110,23 @@
+    pco_smp_flags smp_flags = { ._ = nir_intrinsic_smp_flags_pco(intr) };
+    unsigned data_comps = nir_intrinsic_range(intr);
+ 
++   /* The NIR data vector is always 16 wide, padded with undefs. Rebuild it
++    * from the words the sample reads, so the padding isn't zero-filled and
++    * doesn't hold 16 registers per pixel.
++    */
++   if (pco_ref_is_ssa(data) && data_comps &&
++       data_comps < pco_ref_get_chans(data)) {
++      pco_ref comps[NIR_MAX_VEC_COMPONENTS];
++      for (unsigned c = 0; c < data_comps; ++c) {
++         comps[c] = pco_ref_new_ssa32(tctx->func);
++         pco_comp(&tctx->b, comps[c], data, pco_ref_val16(c));
++      }
++
++      pco_ref narrow = pco_ref_new_ssa(tctx->func, 32, data_comps);
++      pco_vec(&tctx->b, narrow, data_comps, comps);
++      data = narrow;
++   }
++
+    data = pco_ref_chans(data, data_comps);
+ 
+    unsigned chans = pco_ref_get_chans(*dest);

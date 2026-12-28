@@ -1,0 +1,155 @@
+From: racesim <build@localhost>
+Subject: [PATCH] pvr/pco: keep hidden surface removal for shaders that cannot discard
+
+Every fragment shader got an implicit sample-mask discard and ISP feedback,
+so every draw was punch-through and hidden surface removal was off: each
+covered layer was shaded. Skip the sample-mask check when the pipeline has
+one sample, a full static mask and no alpha-to-coverage, and only emit the
+feedback for shaders that can actually discard. Zink is told those states
+are not dynamic so it bakes them into the pipeline.
+---
+--- a/src/imagination/vulkan/pvr_arch_pipeline.c
++++ b/src/imagination/vulkan/pvr_arch_pipeline.c
+@@ -2721,6 +2721,17 @@
+       if (state->ms)
+          data->fs.uses.alpha_to_coverage = state->ms->alpha_to_coverage_enable;
+ 
++      data->fs.no_sample_check =
++         state->ms &&
++         !BITSET_TEST(state->dynamic, MESA_VK_DYNAMIC_MS_RASTERIZATION_SAMPLES) &&
++         !BITSET_TEST(state->dynamic, MESA_VK_DYNAMIC_MS_SAMPLE_MASK) &&
++         !BITSET_TEST(state->dynamic,
++                      MESA_VK_DYNAMIC_MS_ALPHA_TO_COVERAGE_ENABLE) &&
++         state->ms->rasterization_samples <= VK_SAMPLE_COUNT_1_BIT &&
++         (state->ms->sample_mask & 1) &&
++         !state->ms->alpha_to_coverage_enable &&
++         !state->ms->sample_shading_enable;
++
+       if (BITSET_TEST(state->dynamic, MESA_VK_DYNAMIC_CB_COLOR_WRITE_ENABLES) ||
+           (state->cb && state->cb->color_write_enables !=
+                            BITFIELD_MASK(MESA_VK_MAX_COLOR_ATTACHMENTS))) {
+--- a/src/imagination/vulkan/pvr_physical_device.c
++++ b/src/imagination/vulkan/pvr_physical_device.c
+@@ -427,9 +427,9 @@
+       .extendedDynamicState3TessellationDomainOrigin = false,
+       .extendedDynamicState3DepthClampEnable = false,
+       .extendedDynamicState3PolygonMode = false,
+-      .extendedDynamicState3RasterizationSamples = true,
++      .extendedDynamicState3RasterizationSamples = false,
+       .extendedDynamicState3SampleMask = true,
+-      .extendedDynamicState3AlphaToCoverageEnable = true,
++      .extendedDynamicState3AlphaToCoverageEnable = false,
+       .extendedDynamicState3AlphaToOneEnable = true,
+       .extendedDynamicState3LogicOpEnable = false,
+       .extendedDynamicState3ColorBlendEnable = false,
+--- a/src/imagination/pco/pco_data.h
++++ b/src/imagination/pco/pco_data.h
+@@ -105,6 +105,12 @@
+ 
+    uint16_t rasterization_samples;
+ 
++   /* The pipeline is statically single-sampled, with an all-ones sample mask
++    * and no alpha-to-coverage: the implicit sample-mask check (a discard) is
++    * not needed.
++    */
++   bool no_sample_check;
++
+    pco_range tile_buffers;
+ 
+    pco_range sample_locations;
+--- a/src/imagination/pco/pco_internal.h
++++ b/src/imagination/pco/pco_internal.h
+@@ -1828,7 +1828,7 @@
+ bool pco_nir_lower_images(nir_shader *shader, pco_data *data, pco_ctx *ctx);
+ bool pco_nir_lower_interpolation(nir_shader *shader, pco_fs_data *fs);
+ bool pco_nir_lower_io(nir_shader *shader, pco_data *data);
+-bool pco_nir_lower_sample_mask_out(nir_shader *shader);
++bool pco_nir_lower_sample_mask_out(nir_shader *shader, bool add_check);
+ bool pco_nir_lower_shared_io_to_global(nir_shader *shader, unsigned usc_slots);
+ bool pco_nir_lower_subgroups(nir_shader *shader);
+ bool pco_nir_lower_tex(nir_shader *shader, pco_data *data, pco_ctx *ctx);
+--- a/src/imagination/pco/pco_nir.c
++++ b/src/imagination/pco/pco_nir.c
+@@ -1058,7 +1058,7 @@
+    NIR_PASS(_, nir, pco_nir_lower_tex, data, ctx);
+ 
+    if (nir->info.stage == MESA_SHADER_FRAGMENT) {
+-      if (!internal)
++      if (!internal && !data->fs.no_sample_check)
+          NIR_PASS(_, nir, pco_nir_lower_alpha_to_coverage);
+ 
+       NIR_PASS(_, nir, nir_lower_blend, &data->fs.blend_opts);
+@@ -1070,7 +1070,8 @@
+       NIR_PASS(_, nir, nir_opt_peephole_select, &peep_opts);
+       NIR_PASS(_, nir, pco_nir_lower_interpolation, &data->fs);
+       if (!internal)
+-         NIR_PASS(_, nir, pco_nir_lower_sample_mask_out);
++         NIR_PASS(_, nir, pco_nir_lower_sample_mask_out,
++                  !data->fs.no_sample_check);
+       NIR_PASS(_, nir, pco_nir_pfo, &data->fs);
+       NIR_PASS(_, nir, nir_lower_is_helper_invocation);
+       NIR_PASS(_, nir, pco_nir_lower_fs_intrinsics);
+--- a/src/imagination/pco/pco_nir_pvfio.c
++++ b/src/imagination/pco/pco_nir_pvfio.c
+@@ -499,11 +499,11 @@
+    return true;
+ }
+ 
+-bool pco_nir_lower_sample_mask_out(nir_shader *shader)
++bool pco_nir_lower_sample_mask_out(nir_shader *shader, bool add_check)
+ {
+    bool progress = nir_shader_intrinsics_pass(shader, lower_sample_mask_out, nir_metadata_control_flow, NULL);
+-   if (progress)
+-      return true;
++   if (progress || !add_check)
++      return progress;
+ 
+    /* If the sample check isn't present, then add one ourselves. */
+    nir_builder b = nir_builder_at(
+@@ -514,6 +514,32 @@
+    return true;
+ }
+ 
++/* Whether the fragment shader contains anything that can kill a fragment. */
++static bool fs_can_discard(nir_shader *shader)
++{
++   nir_foreach_function_impl (impl, shader) {
++      nir_foreach_block (block, impl) {
++         nir_foreach_instr (instr, block) {
++            if (instr->type != nir_instr_type_intrinsic)
++               continue;
++
++            switch (nir_instr_as_intrinsic(instr)->intrinsic) {
++            case nir_intrinsic_demote:
++            case nir_intrinsic_demote_if:
++            case nir_intrinsic_demote_samples:
++            case nir_intrinsic_terminate:
++            case nir_intrinsic_terminate_if:
++               return true;
++            default:
++               break;
++            }
++         }
++      }
++   }
++
++   return false;
++}
++
+ static bool lower_isp_fb(nir_builder *b, struct pfo_state *state)
+ {
+    nir_shader *shader = b->shader;
+@@ -553,7 +579,12 @@
+ 
+    nir_def *undef = nir_undef(b, 1, 32);
+ 
+-   nir_def *discard_cond = nir_is_helper_invocation(b, 1);
++   /* Without anything that can kill a fragment, there is nothing to feed back:
++    * a shader marked as discarding makes every draw a punch-through pass,
++    * which disables hidden surface removal and costs several clocks a pixel.
++    */
++   nir_def *discard_cond =
++      fs_can_discard(shader) ? nir_is_helper_invocation(b, 1) : NULL;
+ 
+    /* Drop depth writes and discard cond if early fragment tests. */
+    if (shader->info.fs.early_fragment_tests) {

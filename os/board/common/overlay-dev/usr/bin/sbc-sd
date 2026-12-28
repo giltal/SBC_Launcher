@@ -14,8 +14,12 @@ make() { echo "making exFAT on $sd"; say making; mkfs.exfat -L SBC "$sd" && sync
 
 if [ ! -b "$sd" ]; then
 	[ "$(cat "/sys/block/$card/size")" -gt $((START + 1048576)) ] || die "The card is too small: at least 3 GB are needed"
-	sfdisk --no-reread --no-tell-kernel --force --relocate gpt-bak-std "$disk" || die "The card cannot be written"
-	echo "start=$START, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=sd" |
+	if [ "$(blkid -p -s PTTYPE -o value "$disk")" = dos ]; then new="start=$START, type=7"      # a chip whose firmware lies where a GPT would be
+	else
+		sfdisk --no-reread --no-tell-kernel --force --relocate gpt-bak-std "$disk" || die "The card cannot be written"
+		new="start=$START, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=sd"
+	fi
+	echo "$new" |
 		sfdisk --no-reread --no-tell-kernel --force --append "$disk" || die "The card cannot be written"
 	sync; partx -a -n 4 "$disk"
 	i=0; while [ ! -b "$sd" ] && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
