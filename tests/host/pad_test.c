@@ -42,6 +42,15 @@ int main(void)
 	CHECK(n.kind == PAPP_PAD_GAMEPAD && n.nbuttons == 10 && view(&n) == PAPP_BTN_UP);
 	pad_event(&n, EV_ABS, ABS_Y, 127); CHECK(press(&n, BTN_JOYSTICK) == PAPP_BTN_X && press(&n, BTN_JOYSTICK + 1) == PAPP_BTN_A && press(&n, BTN_JOYSTICK + 9) == PAPP_BTN_START);
 
+	pad_t a = { .name = "8BitDo Ultimate 2C Wireless", .driver = "hid-generic" };      /* over Bluetooth: 16 buttons in Android's order, gas and brake for the triggers */
+	for (int c = 0; c < 16; c++) set(a.key, BTN_GAMEPAD + c);
+	axis(&a, ABS_X, 0, 255); axis(&a, ABS_Y, 0, 255); axis(&a, ABS_Z, 0, 255); axis(&a, ABS_RZ, 0, 255); axis(&a, ABS_GAS, 0, 255); axis(&a, ABS_BRAKE, 0, 255); axis(&a, ABS_HAT0X, 0, 7); pad_setup(&a);
+	char l[300]; bool line = false; FILE *gp = fopen("core/gamepads.txt", "r"); while (gp && !line && fgets(l, sizeof l, gp)) line = padmap_line(l, 0x2dc8, 0x301b, &a.map);
+	if (gp) fclose(gp);
+	static const int an[] = { BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START, BTN_MODE, BTN_THUMBL, BTN_C, BTN_Z };
+	static const uint32_t is[] = { PAPP_BTN_A, PAPP_BTN_B, PAPP_BTN_X, PAPP_BTN_Y, PAPP_BTN_L1, PAPP_BTN_R1, PAPP_BTN_L2, PAPP_BTN_R2, PAPP_BTN_SELECT, PAPP_BTN_START, PAPP_BTN_HOME, PAPP_BTN_L3, 0, 0 };
+	CHECK(line && a.kind == PAPP_PAD_GAMEPAD); for (int i = 0; i < 14; i++) CHECK(press(&a, an[i]) == is[i]);
+
 	pad_t f = { .name = "T.16000M", .driver = "hid-generic" };           /* a flight stick with a slider and a twist */
 	for (int c = 0; c < 16; c++) set(f.key, BTN_JOYSTICK + c);
 	axis(&f, ABS_X, 0, 16383); axis(&f, ABS_Y, 0, 16383); axis(&f, ABS_RZ, 0, 255); axis(&f, ABS_THROTTLE, 0, 255); axis(&f, ABS_HAT0X, -1, 1); axis(&f, ABS_HAT0Y, -1, 1);

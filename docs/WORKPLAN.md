@@ -130,7 +130,7 @@ Someone else can use it.
 
 - [ ] NET
 - [x] Wi-Fi picker, Bluetooth pads
-- [x] First-start setup (2026-12-28): the card, a controller found by itself, time zone, network, clock, newer system, apps. `docs/SETUP.md`. Still to try by a person: pairing on a new card
+- [x] First-start setup (2026-12-28): the card, a controller found by itself, time zone, network, clock, newer system, apps. `docs/SETUP.md`. Gone through by the owner on a new card with 2026.12.28-1900; what failed there is fixed in 2026.12.28-2017, which is still to be tried on a new card
 - [x] Store with an architecture field per app, checksums and signed catalogue (built 2026-12-26, `docs/STORE.md`; open since
       2026-12-26 with four apps, 2026-12-27 with 16 games more)
 - [ ] `release` image with two system slots, for SD and eMMC

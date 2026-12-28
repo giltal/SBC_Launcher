@@ -1284,7 +1284,8 @@ static void su_tick(int64_t now, int64_t *next)
 		if (s_su_bar) lv_bar_set_value(s_su_bar, (now - s_su_at) / 50000 % 101, LV_ANIM_OFF);
 		if (!strncmp(s_su_card, "ready", 5) && now - s_su_at > (s_su_made ? 2000000 : 0)) su_go(SU_FIND);
 		break;
-	case SU_FIND: if (pads && !(bt_state()->busy && now - s_su_at < 60000000)) su_go(s_su_mapped ? s_su_back : SU_PAD); else if (s_su_big) su_find(now); break;
+	case SU_FIND:                                       /* the buttons are there before the pairing is over: to leave now would break it off. It always ends: lx-bt gives up after a while */
+		if (pads && !bt_state()->busy) su_go(s_su_mapped ? s_su_back : SU_PAD); else if (s_su_big) su_find(now); break;
 	case SU_PAD:
 		if (!pads) { su_go(SU_FIND); break; }
 		if (su_known() || now - s_su_at >= MAP_WAIT_US) { su_act(SU_NEXT); break; }       /* without lines of its own a controller has that layout already: see pad_view() */

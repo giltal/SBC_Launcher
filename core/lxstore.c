@@ -229,18 +229,20 @@ static bool holds(const char *dir, bool dirs)              /* is there an app in
 	if (d) closedir(d);
 	return yes || (!d && dirs);
 }
-static const char *home_of(const char *id)                /* the folder of the home screen for a new app, as on the P4; NULL = the main page */
+static const char *home_of(const item_t *a)               /* the folder of the home screen for a new app: by its id, as on the P4, else by its category; NULL = the main page */
 {
+	const char *id = a->id; static const char *const cat[][2] = { { "games", "Games" }, { "emulators", "Emulators" }, { "education", "Education" } };
 	static const struct { const char *id, *folder; } k[] = { { "emu.", "Emulators" }, { "game.", "Games" }, { "edu.", "Education" }, { "tool.files", "Tools" } };
 	for (unsigned i = 0; i < sizeof k / sizeof *k; i++) { size_t n = strlen(k[i].id); if (!strncmp(id, k[i].id, k[i].id[n - 1] == '.' ? n : n + 1)) return k[i].folder; }
+	for (unsigned i = 0; i < sizeof cat / sizeof *cat; i++) if (!strcmp(a->cat, cat[i][0])) return cat[i][1];
 	return NULL;
 }
 static const char *install(const item_t *a, const char *have)
 {
 	static char why[160]; char dir[300], to[340], p[320], q[360]; struct statvfs v; struct stat st; papp_manifest_t m; Elf64_Ehdr h; bool fresh, pic = false;
 	snprintf(p, sizeof p, "%s/apps", s_sd); mkdir(p, 0777); snprintf(s_tmp, sizeof s_tmp, "%s/.store", p);
-	const char *in = home_of(a->id); char fold[300]; struct stat fs; snprintf(fold, sizeof fold, "%s/%s", p, in ? in : "");
-	if (in && !*have) { snprintf(q, sizeof q, "%s/%s", p, a->dir); if (!lstat(q, &fs)) in = NULL; else if (mkdir(fold, 0777) ? errno != EEXIST || lstat(fold, &fs) || !S_ISDIR(fs.st_mode) || holds(fold, false) : false) in = NULL; }
+	const char *in = home_of(a); char fold[300]; struct stat fs; snprintf(fold, sizeof fold, "%s/%s", p, in ? in : "");
+	if (in && !*have) { snprintf(q, sizeof q, "%s/%s", p, a->dir); if (!lstat(q, &fs)) in = NULL; else if (!lstat(fold, &fs) && (!S_ISDIR(fs.st_mode) || holds(fold, false))) in = NULL; }
 	if (*have) snprintf(to, sizeof to, "%s", have); else snprintf(to, sizeof to, "%s/%s/%s.papp", in ? fold : p, a->dir, a->dir);
 	snprintf(dir, sizeof dir, "%.*s", (int)(strrchr(to, '/') - to), to); fresh = lstat(dir, &st);
 	if (!fresh && !*have) {                            /* whose is it? */
@@ -265,6 +267,7 @@ static const char *install(const item_t *a, const char *have)
 	if (s_stop) return "Stopped.";
 	if (fresh) {                                       /* the whole directory appears at once: never half an app */
 		snprintf(q, sizeof q, "%s/%s", s_tmp, strrchr(to, '/') + 1);
+		if (in && !*have) mkdir(fold, 0777);         /* only now: a download that was stopped leaves nothing */
 		if (rename(p, q) || rename(s_tmp, dir)) { unlink(q); return "The app could not be put in its place on the card."; }
 	} else {
 		if (pic) { snprintf(q, sizeof q, "%s/icon.png", s_tmp); char r[340]; snprintf(r, sizeof r, "%s/icon.png", dir); if (rename(q, r)) unlink(q); }

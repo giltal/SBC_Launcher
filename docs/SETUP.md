@@ -17,6 +17,8 @@ A card with a new image opens the setup by itself. It is in `core/ui.c`; `sbc-la
 
 - Without a network, steps 8 to 10 are left out.
 - A controller that is lost for 5 seconds during the setup brings step 2 back, then the step it was on.
+- The setup stays on step 2 until the pairing is over, also when the controller's buttons are there already: to leave would break the pairing off.
+- A game from the Store goes into the folder Games, an emulator into Emulators, by its category (`home_of()` in `core/lxstore.c`).
 - PlayStation layout: the launcher's own order for a controller it does not know. A line for the model in `gamepads.txt` still wins.
   One with a line in `/sd/config/gamepads_mine.txt`, which flashing keeps, is not asked again.
 - `/data/setup.txt` holds the step, then `done` or `skipped`. Flashing erases `/data`, so a new image means a new setup.

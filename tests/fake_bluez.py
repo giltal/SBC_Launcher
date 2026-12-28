@@ -22,6 +22,7 @@ class Dev(Obj):
         def done(*x): s.change(Paired=True); ok()
         def no(e): log('agent refused', e.get_dbus_name()); bad(Err('AuthenticationRejected'))
         if s.k.get('refuses'): GLib.timeout_add(100, lambda: bad(Err('AuthenticationFailed')))
+        elif s.k.get('slow'): GLib.timeout_add(2000, done)
         elif s.k.get('keys'): ag.DisplayPasskey(s, dbus.UInt32(4711), dbus.UInt16(0), dbus_interface=I, reply_handler=lambda: GLib.timeout_add(700, done), error_handler=no)
         else:       # first another device tries to use the moment
             ag.RequestAuthorization(devs[4], dbus_interface=I, reply_handler=lambda: log('A STRANGER WAS LET IN'), error_handler=lambda e: ag.RequestAuthorization(s, dbus_interface=I, reply_handler=done, error_handler=no))
@@ -36,7 +37,7 @@ class Adapter(Obj):
         def come():
             for d in devs:
                 if d not in shown: shown.append(d); root.InterfacesAdded(d, {d.iface: d.p})
-        GLib.timeout_add(150, come)
+        GLib.timeout_add(62000 if sys.argv[2:] == ['late'] else 150, come)
     @dbus.service.method('org.bluez.Adapter1')
     def StopDiscovery(s): log('scan 0')
     @dbus.service.method('org.bluez.Adapter1', 'o')
@@ -57,4 +58,5 @@ devs = [Dev(1, 'Old pad', 'input-gaming'), Dev(2, 'Wireless Controller', 'input-
         Dev(6, None, None), Dev(7, 'Small pad', None, uuids=['00001812-0000-1000-8000-00805f9b34fb'])]
 devs[0].p.update(Paired=True); del devs[0].p['RSSI']; shown = devs[:1]
 if sys.argv[2:] == ['new']: devs.pop(0); shown = []; devs.insert(0, Dev(8, 'Weak pad', 'input-gaming'))        # a system that knows nobody yet
+if sys.argv[2:] == ['late']: devs = [Dev(9, 'Slow pad', 'input-gaming', slow=1)]; shown = []      # somebody who first has to find the button
 name = dbus.service.BusName('org.bluez', bus); GLib.MainLoop().run()

@@ -656,6 +656,11 @@ Bluetooth bus, as BlueZ makes one, reached lx-core as a pad. Not tried: a real o
 The same evening system 2026.12.27-2030 was installed with `lx-update install --unsigned` into a: made the good one within 29 s of the start, first picture of lx-core at 5.62 s on the kernel clock.
 The owner had paired an 8BitDo Ultimate 2C Wireless (2dc8:301b, low energy). After the restart it connected by itself: input device at 9.3 s, player 1 in lx-core, driver `hid-generic`.
 
+**First start on a new card.** 2026-12-28, image 2026.12.28-1900 on a spare 32 GB card: the partition was made and the setup opened by itself. The same pad paired, its input device came, and the
+setup went on in that moment, which cancelled the pairing (`AuthenticationCanceled`): it did so once the search had lasted over 60 s. Twice in vain, the third try was quick enough. Now it waits for
+the end of the pairing; `ui_setup.py --part setup3` has a pad that comes after a minute. Over Bluetooth this pad has 16 buttons in Android's order (A B C X Y Z L1 R1 L2 R2 SELECT START HOME L3 R3), as the
+owner's answers to the button questions showed: it has a line in `core/gamepads.txt`. Its right stick's button (number 15) is beyond the 14 the launcher counts.
+
 **Sticks that keep going.** 2026-12-27, the same pad, system 2030. It sends 137 reports a second. From the radio to the input device they took 11.65 ms in the middle and up to 89 ms; the system wrote 210 times
 a second to the card, 550 MB in 50 minutes, and the log filled. With `/var/lib/bluetooth` in memory: 0.4 to 0.6 ms, at most 2.4 ms, no writes. Cause: kernel 6.1.118 tells
 bluetoothd "connected" with every packet, and it stores "last used" each time. `os/patches/linux/0001-bluetooth-say-connected-once.patch`; `check-image.sh` looks for it.

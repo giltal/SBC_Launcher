@@ -1,5 +1,5 @@
 """The setup of a new system, with stand-ins for BlueZ, wpa_supplicant, lx-update and lx-store.
-python3 tests/ui_setup.py --part setup|setup2 --bin build/pc --apps build/apps-pc      setup: from a new card to the end, with a controller over Bluetooth; setup2: everything else"""
+python3 tests/ui_setup.py --part setup|setup2|setup3 --bin build/pc --apps build/apps-pc      setup: from a new card to the end, with a controller over Bluetooth; setup2: everything else; setup3: a controller that comes after a minute"""
 import uikit
 from uikit import *
 part = a.part or 'setup'; card_txt = tmp + '/card.txt'; done = data + '/setup.txt'; home = tmp + '/home.txt'
@@ -32,13 +32,18 @@ while (r := os.read(0, 999)):
 got = lambda: open(tmp + '/got').read() if os.path.exists(tmp + '/got') else ''
 uikit.tail = ['--setup', card_txt, '--home-text', home, '--update', upd, '--store', shop, '--wifi', tmp + '/wpa', '--bt', a.bin + '/lx-bt']; procs = []
 try:
-    if part == 'setup':
+    if part != 'setup2':
         bluez = os.path.exists(a.bin + '/lx-bt') and shutil.which('dbus-daemon') and not subprocess.run(['/usr/bin/python3', '-c', 'import dbus, gi'], stderr=subprocess.DEVNULL).returncode
         if bluez:
             open(tmp + '/bus.conf', 'w').write(f'<busconfig><type>system</type><listen>unix:path={tmp}/bus</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/><allow user="*"/></policy></busconfig>'); open(tmp + '/bz.log', 'w')
-            os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = f'unix:path={tmp}/bus'; procs.append(subprocess.Popen(['dbus-daemon', '--nofork', '--config-file', tmp + '/bus.conf'])); wait(lambda: os.path.exists(tmp + '/bus')); procs.append(subprocess.Popen(['/usr/bin/python3', here + '/fake_bluez.py', tmp + '/bz.log', 'new']))
+            os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = f'unix:path={tmp}/bus'; procs.append(subprocess.Popen(['dbus-daemon', '--nofork', '--config-file', tmp + '/bus.conf'])); wait(lambda: os.path.exists(tmp + '/bus')); procs.append(subprocess.Popen(['/usr/bin/python3', here + '/fake_bluez.py', tmp + '/bz.log', 'new' if part == 'setup' else 'late']))
         else: print('SKIP pairing: needs dbus headers, dbus-daemon, python3-dbus and python3-gi')
-        procs.append(subprocess.Popen(['python3', here + '/fake_wpa.py', tmp + '/wpa', tmp + '/wpa.log'])); bz = lambda: open(tmp + '/bz.log').read()
+        bz = lambda: open(tmp + '/bz.log').read()
+    if part == 'setup3' and bluez:       # on the board, 2026-12-28: its buttons came before the pairing was over, the setup went on and broke it off
+        card_is('ready'); start(); check('it looks for a controller', says('Looking for a controller', 9)); check('one comes after a minute', wait(lambda: 'pair Slow pad' in bz(), 75), bz()); ctl('input', 'pad', 1, '0'); time.sleep(1)
+        check('its buttons are there: the pairing is not broken off', 'Setup  2 / 11' in screen() and 'cancel' not in bz(), bz()); check('it ends well, then the buttons', says('Press any button on it') and 'connect Slow pad' in bz() and 'cancel' not in bz(), bz())
+    elif part == 'setup':
+        procs.append(subprocess.Popen(['python3', here + '/fake_wpa.py', tmp + '/wpa', tmp + '/wpa.log']))
         start(); check('until the start-up scripts have looked, the home screen', where() == 'home')
         card_is('making'); check('a new system: the setup begins by itself', wait(lambda: where() == 'setup') and 'leave the power on' in screen()); time.sleep(0.3); shot('su-card'); check('it is kept that it has begun', kept().startswith('step'))
         card_is('ready'); ctl('card'); check('the card is ready', says('GB free')); check('there is a folder for each system', wait(lambda: os.path.isdir(sd + '/roms/snes') and os.path.isdir(sd + '/roms/quake')))
@@ -59,7 +64,7 @@ try:
         check('they are installed one after another', says('1 of 3: Hello, 50%') and says('3 of 3: Tester')); shot('su-get'); check('one failed: it is named', says('These could not be installed: Bad one')); open(tmp + '/good', 'w'); pad('LEFT', 'A'); check('Try again: the list once more', says('Pick what to get now', 8), got())
         ctl('input', 'pad', 1, 'off'); check('the controller is gone: it looks for it again', says('Hold the pairing button', 9)); ctl('input', 'pad', 1, '0'); check('and goes on where it was', says('Pick what to get now')); pad('A'); check('all done', step(11, 12)); shot('su-done'); pad('A'); check('Finish: the home screen', wait(lambda: where() == 'home') and kept().startswith('done'), kept())
         stop(); start(); time.sleep(1); check('not again at the next start', where() == 'home'); ctl('input', 'pad', 1, '0'); go('Search apps'); go(''); pad('RIGHT', 'A'); go('Run setup'); pad('A'); check('Settings: Run setup', step(4) and 'Leave' in screen()); ctl('input', 'pad', 1, hex(1 << BTN['HOME'])); ctl('input', 'pad', 1, '0'); check('HOME does not end it', where() == 'setup'); pad('B'); check('B does', wait(lambda: where() == 'home') and kept().startswith('done'))
-    else:
+    elif part == 'setup2':
         write(data + '/launcher.conf', 'volume 40\n'); card_is('ready'); start(); time.sleep(0.8); check('a system in use before there was a setup: none', where() == 'home' and not kept()); stop(); os.unlink(data + '/launcher.conf')
         os.makedirs(sd + '/config'); write(sd + '/config/autostart.txt', sd + '/apps/hello/hello.papp\n'); install('hello', 'hello'); os.path.exists(tmp + '/once') and os.unlink(tmp + '/once'); card_is('failed The card cannot be written'); start(); check('the card failed: it says why', wait(lambda: where() == 'setup') and says('The card cannot be written') and ring() == 'Restart'); shot('su-bad')
         card_is('ready'); ctl('input', 'pad', 1, '0'); t = time.time(); check('a controller is there already: no search', says('Press any button on it')); check('an app for the start waits', not running())

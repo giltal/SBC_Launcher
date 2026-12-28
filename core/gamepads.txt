@@ -11,5 +11,6 @@
 054C:0268  A=B B=A X=Y Y=X  # Sony DualShock 3
 054C:09CC  A=B B=A X=Y Y=X  # Sony DualShock 4 (v2)
 2DC8:310A  SELECT=START START=SELECT  # 8BitDo Ultimate 2C Wired
+2DC8:301B  X=A A=B B=- Y=X L1=Y R1=- L2=L1 R2=R1 SELECT=L2 START=R2 L3=SELECT R3=START MISC=L3  # 8BitDo Ultimate 2C Wireless over Bluetooth (Android's button order)
 0079:0011  # Generic USB NES pad (DragonRise)
 046D:C299  HOME=- MISC=-  kind=wheel Z=-RT RZ=-LT pic=wheel  # Logitech G25 (native mode: gas Z, brake Rz, clutch Y; gears = buttons 13-19)
