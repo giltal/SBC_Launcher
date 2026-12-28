@@ -660,6 +660,9 @@ The owner had paired an 8BitDo Ultimate 2C Wireless (2dc8:301b, low energy). Aft
 a second to the card, 550 MB in 50 minutes, and the log filled. With `/var/lib/bluetooth` in memory: 0.4 to 0.6 ms, at most 2.4 ms, no writes. Cause: kernel 6.1.118 tells
 bluetoothd "connected" with every packet, and it stores "last used" each time. `os/patches/linux/0001-bluetooth-say-connected-once.patch`; `check-image.sh` looks for it.
 
+2026-12-28, system 2026.12.28-0146, installed with `lx-update install --unsigned` into b: made the good one within 25 s of the start, first picture of lx-core at 5.60 s on the kernel clock.
+The same pad connected by itself. 4111 reports in 30 s: 0.14 ms in the middle, at most 0.4 ms, no card writes in that time. `/var/lib/bluetooth` is on the card as before.
+
 ## Wheels with force
 
 2026-12-28, system 2030, a Logitech G25 made through uinput (`vpad wheel`), as the kernel's `hid-lg4ff` would show it: steering, pedals and paddle arrive, the spring of the user holds outside
