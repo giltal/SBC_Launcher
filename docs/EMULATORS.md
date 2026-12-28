@@ -24,6 +24,7 @@ crash report, and nothing to install in the image.
 
 The two arcade ones may not be used for money, so they do not belong in the Store. The others may, with their source.
 
+The P4's emulators against RetroArch-PI's, game by game: `docs/EMULATOR_COMPARISON.md`.
 Speeds on the ROCK 2F: `docs/FACTS_ROCK2F.md`. Nintendo 64, Dreamcast and PSP draw with the GPU and need an image of 2026-12-27 or later.
 
 ## Files on the card
