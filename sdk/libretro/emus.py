@@ -5,6 +5,8 @@ LR = "https://github.com/libretro/"
 # P4's saves are called .sav and are in another format; they stay as they are. No .zip: the picker looks inside, these cores go by the file type.
 GPX = dict(src="genesisplusgx", git=(LR + "Genesis-Plus-GX", "5d0164bc3f6795c84bc1f0035554743d14604acc"), make=["-f", "Makefile.libretro", "platform=unix"], out="genesis_plus_gx_libretro.so",
            license="Genesis Plus GX (non-commercial)", stick=1, state_ext=".state")
+GAMBATTE = dict(src="gambatte", git=(LR + "gambatte-libretro", "5ab5012179b54dd2f8c142f324d3e714c98cecac"), make=["platform=unix"], out="gambatte_libretro.so", license="GPL-2.0", stick=1, xy_menu=1,
+                by_label=1, state_ext=".state")
 EMUS = {
     "nes": dict(name="NES", src="fceumm", git=(LR + "libretro-fceumm", "61d40c753596cea0895701c3a8d27c50714b21b3"), make=["-f", "Makefile.libretro", "platform=unix"], out="fceumm_libretro.so", ext=".nes",
                 roots=["nes"], license="GPL-2.0", stick=1, xy_menu=1, by_label=1, state_ext=".state"),
@@ -25,11 +27,15 @@ EMUS = {
                 out="pcsx_rearmed_libretro.so", ext=".cue,.chd,.pbp,.m3u,.iso", roots=["psx"], license="GPL-2.0", stick=0,
                 opts=dict(pcsx_rearmed_drc="enabled", pcsx_rearmed_spu_thread="enabled", pcsx_rearmed_gpu_thread_rendering="auto", pcsx_rearmed_frameskip_type="auto", pcsx_rearmed_neon_enhancement_enable="enabled",
                           pcsx_rearmed_show_bios_bootlogo="disabled", pcsx_rearmed_dithering="disabled")),
+    "gb": dict(GAMBATTE, name="Game Boy", ext=".gb", roots=["gb"], opts=dict(gambatte_gb_colorization="internal", gambatte_gb_internal_palette="Special 1")),      # green with contrast, near the P4's; "GB - DMG" is murky on a TV
+    "gbc": dict(GAMBATTE, name="Game Boy Color", ext=".gbc", roots=["gbc"]),
+    "a78": dict(name="Atari 7800", src="prosystem", git=(LR + "prosystem-libretro", "8a88014287c7a01cd568067e5a557d0a2b2a051f"), make=["platform=unix"], out="prosystem_libretro.so", ext=".a78",
+                roots=["a78", "atari7800"], license="GPL-2.0", stick=1, xy_menu=1, by_label=1, state_ext=".state"),
     "arcade": dict(name="Arcade", src="mame2003plus", git=(LR + "mame2003-plus-libretro", "7c1aba12a23fcb8dcd3ca23b6593a84399133e59"), make=["platform=unix"], cflags=["-fcommon"], out="mame2003_plus_libretro.so", ext=".zip",
-                   roots=["arcade", "mame"], license="MAME (non-commercial)", stick=1, help="The game file must be one for MAME 2003-Plus, with its usual name.",
+                   roots=["arcade", "mame"], license="MAME (non-commercial)", stick=1, names="mame", help="The game file must be one for MAME 2003-Plus, with its usual name.",
                    opts={"mame2003-plus_skip_disclaimer": "enabled", "mame2003-plus_skip_warnings": "enabled"}),
     "fba": dict(name="Arcade FBA", src="fbalpha2012", git=(LR + "fbalpha2012", "c1de0e8c43d6560d9232e57ada6bbb8460168b5a"), make=["-C", "svn-current/trunk", "-f", "makefile.libretro", "platform=unix"], patches="libretro-fbalpha2012",
-                out="svn-current/trunk/fbalpha2012_libretro.so", ext=".zip", roots=["fba", "neogeo"], license="FB Alpha (non-commercial)", stick=1, help="The game file must be one for FB Alpha 2012, with its usual name; Neo Geo games need neogeo.zip beside them."),
+                out="svn-current/trunk/fbalpha2012_libretro.so", ext=".zip", roots=["fba", "neogeo"], license="FB Alpha (non-commercial)", stick=1, names="fba", help="The game file must be one for FB Alpha 2012, with its usual name; Neo Geo games need neogeo.zip beside them."),
     "n64": dict(name="Nintendo 64", src="paralleln64", git=(LR + "parallel-n64", "334998e6129debe50f7ef9c5cd1e995460ae2da8"), make=["platform=unix", "ARCH=aarch64", "HAVE_NEON=1", "FORCE_GLES=1"], patches="libretro-paralleln64",
                 cflags=["-DARM_FIX", "-DUSE_SSE2NEON"], first="linkage_aarch64.o", out="parallel_n64_libretro.so", ext=".z64,.n64,.v64", roots=["n64"], license="GPL-2.0", gl=1, keep=1, clock="full",
                 opts={"parallel-n64-cpucore": "dynamic_recompiler", "parallel-n64-gfxplugin": "rice", "parallel-n64-gfxplugin-accuracy": "low", "parallel-n64-rspplugin": "hle", "parallel-n64-screensize": "640x480",

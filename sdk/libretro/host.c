@@ -466,6 +466,21 @@ static int play(const char *game, bool resume, bool fast, int seconds)
 	return 0;
 }
 
+/* The picker shows full names if the game folder has a gamenames.txt. Ours comes from the core itself. One without our first line is the user's: it stays */
+static void names_put(const char *root)
+{
+#ifdef EMU_NAMES
+	static const char first[] = "# From " EMU_NAME " " PAPP_APP_VERSION ", which renews this file. Without this line it is left alone.\n";
+	char p[300]; snprintf(p, sizeof p, "%s/gamenames.txt", root); size_t n = 0; char *b = (char *)file_read(p, &n, 4 << 20);
+	bool there = b || !access(p, F_OK), ours = b && n > 7 && !memcmp(b, "# From ", 7), same = ours && n >= sizeof first - 1 && !memcmp(b, first, sizeof first - 1); free(b);
+	if ((there && !ours) || same) return;
+	size_t k = sizeof first - 1, m = sizeof emu_names - 1; char *o = malloc(k + m); if (!o) return;
+	memcpy(o, first, k); memcpy(o + k, emu_names, m); if (!file_write(p, o, k + m)) papp_log("%s: %s\n", p, strerror(errno)); free(o);
+#else
+	(void)root;
+#endif
+}
+
 int main(int argc, char **argv)
 {
 	if (argc > 1) {
@@ -477,6 +492,7 @@ int main(int argc, char **argv)
 		return play(argv[1], argc > 2 && !strcmp(argv[2], "resume"), fast, timed ? argc > 3 ? atoi(argv[3]) : 30 : 0);
 	}
 	const char *root = emu_roots[0]; for (int i = 0; emu_roots[i]; i++) if (!access(emu_roots[i], R_OK)) { root = emu_roots[i]; break; }
+	names_put(root);
 	papp_pick_cfg_t c = { .title = EMU_NAME, .root = root, .extensions = EMU_EXT, .save_dir = EMU_STATES ? "/sd/odroid/data/" EMU_DIR : NULL, .save_ext = EMU_STATE_EXT, .flags = PAPP_PICK_EXCLUDE_F, .exclude = EMU_EXCLUDE };
 	static papp_pick_result_t r; int a = papp_ui_pick_file(&c, &r);
 	if (a == PAPP_PICK_CANCEL || papp_exit_requested()) return 0;

@@ -2,7 +2,7 @@
 
 **Done the same day:** NES, SNES, Genesis, Master System, Game Gear and PC Engine are replaced, with current versions (`docs/EMULATORS.md`). 23 games on the board: all with a
 picture, 100 % speed, no sound gaps; processor at 2016 MHz: NES 9-24 %, SNES 23-53 %, Genesis 17-22 %, Master System and Game Gear 7-14 %, PC Engine 14-16 % of one
-core. At the automatic clock too, in eight of them: 100 %, Kirby Super Star 99 % in the 5 s looked at. Saved, left and resumed in each. Not played or listened to by a person. What follows is the comparison before that.
+core. At the automatic clock too, in eight of them: 100 %, Kirby Super Star 99 % in the 5 s looked at. Game Boy, Game Boy Color and Atari 7800 followed: eleven more games, 100 %, 6-12 %. Saved, left and resumed in each. Not played or listened to by a person. What follows is the comparison before that.
 
 2026-12-28, ROCK 2F, system 2026.12.28-0146. The same game files in both, one after another, processor held at 2016 MHz. "CPU" is of one core (there are four).
 RetroArch-PI's cores were built for a trial with our libretro host, at the versions it pins; they are not in the launcher. Looked at on screenshots of the first

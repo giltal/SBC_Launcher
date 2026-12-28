@@ -21,6 +21,7 @@ sys.path[:0] = [HERE, os.path.join(SDK, "tools")]
 import papp_build  # noqa: E402
 import papp_check  # noqa: E402
 from emus import EMUS  # noqa: E402
+import names  # noqa: E402
 
 SRC = os.path.abspath(os.path.expanduser(os.environ.get("LIBRETRO_SRC", "~/lr")))
 PATCHES = os.path.abspath(os.path.expanduser(os.environ.get("LIBRETRO_PATCHES", "~/RetroArch-PI/buildroot-external/package/retroarch")))
@@ -57,20 +58,20 @@ def patch(name, e, d):
                     m.write(f + "\n")
 
 
-def config(name, e):
+def config(name, e, known={}):
     q = lambda s: json.dumps(s, ensure_ascii=False)
     d = {"ID": q("emu." + name), "NAME": q(e["name"]), "DIR": q(name), "EXT": q(e["ext"]), "HELP": q(e.get("help", "")), "STATE_EXT": q(e.get("state_ext", ".sav")), "EXCLUDE": q(e.get("exclude", "neogeo.zip")),
          "SQUARE": e.get("square", 0), "XY_MENU": e.get("xy_menu", 0), "BY_LABEL": e.get("by_label", 0), "STICK_IS_PAD": e.get("stick", 0), "STATES": e.get("states", 1), "STATE_AFTER": e.get("state_after", 2),
          "LATENCY": e.get("latency", 100), "GL": e.get("gl", 0), "KEEP": e.get("keep", 0) if os.environ.get("EMU_KEEP") != "0" else 0, "GL_RESIZE": e.get("gl_resize", 1), "UNLOAD": e.get("unload", 1), "OWN_PACE": e.get("own_pace", 0), "DEVICE": e.get("device", "RETRO_DEVICE_JOYPAD")}
     t = "#pragma once\n" + "".join(f"#define EMU_{k} {v}\n" for k, v in d.items())
     t += "static const char *const emu_roots[] = { " + ", ".join(q("/sd/roms/" + r) for r in e["roots"]) + ", 0 };\n"
-    return t + "static const char *const emu_opts[][2] = { " + "".join("{ %s, %s }, " % (q(k), q(v)) for k, v in e.get("opts", {}).items()) + "{ 0, 0 } };\n"
+    return t + "static const char *const emu_opts[][2] = { " + "".join("{ %s, %s }, " % (q(k), q(v)) for k, v in e.get("opts", {}).items()) + "{ 0, 0 } };\n" + ("#define EMU_NAMES 1\nstatic const char emu_names[] =\n" + "".join(q(f"{k}={v}\n") + "\n" for k, v in sorted(known.items())) + ";\n" if known else "")
 
 
 def host(name, e, work):
     """The launcher's side, compiled as papp_build.py does it. -> objects"""
     with open(os.path.join(work, "emu_cfg.h"), "w", encoding="utf-8") as f:
-        f.write(config(name, e))
+        f.write(config(name, e, names.table(e["names"], os.path.join(SRC, e["src"])) if "names" in e else {}))
     ver = os.path.join(HERE, "version.txt")
     with open(os.path.join(SDK, "runtime", "gl_calls.c"), encoding="utf-8") as f, open(os.path.join(work, "gl_weak.h"), "w") as g:
         g.write("".join(f"#pragma weak {n}\n" for n in sorted(set(re.findall(r"\bgl[A-Z]\w*", f.read())))))      # a core's own come first
@@ -165,7 +166,7 @@ if __name__ == "__main__":
         w = os.path.join(os.environ["PAPP_OUT"], "test-cfg" + (gl := "gl" if "gl" in sys.argv[3:] else ""))
         os.makedirs(w, exist_ok=True)
         with open(os.path.join(w, "emu_cfg.h"), "w") as h:
-            h.write(config("test" + gl, dict(gl=int(bool(gl)), keep=int(bool(gl)), name="Test Emulator", ext=".tst", roots=["none", "test"], stick=1, xy_menu=1, state_ext=".state", opts=dict(test_speed="fast", test_colour="pink"))))
+            h.write(config("test" + gl, dict(gl=int(bool(gl)), keep=int(bool(gl)), name="Test Emulator", ext=".tst", roots=["none", "test"], stick=1, xy_menu=1, state_ext=".state", opts=dict(test_speed="fast", test_colour="pink")), {} if gl else {"slug": "The Slug: \"Test\" 1"}))
         sys.exit(subprocess.run([sys.executable, os.path.join(SDK, "tools", "papp_build.py"), "--name", "test" + gl, "--src", os.path.join(HERE, "host.c"), sys.argv[2], "--menu", hex(papp_build.MENU), "--inc", w, HERE]).returncode)
     for n in sys.argv[1:] or EMUS:
         build(n)

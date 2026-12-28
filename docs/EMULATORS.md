@@ -1,8 +1,8 @@
 # Emulators from libretro cores
 
-Some of the P4's emulators (Game Boy, Neo Geo, Atari and so on) are built from the P4's source, `docs/APPS.md`. The larger ones, which the P4 is
+Some of the P4's emulators (Neo Geo, Atari 800, Lynx and so on) are built from the P4's source, `docs/APPS.md`. The larger ones, which the P4 is
 too small for, are libretro cores: the same ones that RetroArch-PI uses, at the versions it pins, with its patches and its measured options. NES, SNES, Genesis,
-Master System, Game Gear and PC Engine are libretro cores too since 2026-12-28, at the versions of that day.
+Master System, Game Gear, PC Engine, Game Boy, Game Boy Color and Atari 7800 are libretro cores too since 2026-12-28, at the versions of that day.
 
 There is no RetroArch in it. `sdk/libretro/host.c` is the other side of the libretro interface, written against the launcher's own API, and
 one core is linked with it into one app. So each emulator is an ordinary app: the launcher's picker, HOME menu, volume, memory limit and
@@ -18,6 +18,8 @@ crash report, and nothing to install in the image.
 | `genesis` | Genesis | `gen` | Genesis Plus GX | its own, non-commercial |
 | `sms`, `gg` | Master System, Game Gear | `sms`, `gg` | Genesis Plus GX | its own, non-commercial |
 | `pce` | PC Engine | `pce` | Beetle PCE Fast | GPL-2.0 |
+| `gb`, `gbc` | Game Boy, Game Boy Color | `gb`, `gbc` | Gambatte | GPL-2.0 |
+| `a78` | Atari 7800 | `a78` | ProSystem | GPL-2.0 |
 | `a26` | Atari 2600 | `a26` | Stella 2023 | GPL-2.0 |
 | `gba` | Game Boy Advance | `gba` | gpSP | GPL-2.0 |
 | `sgx` | SuperGrafx, PC Engine | `sgx` | Beetle SuperGrafx | GPL-2.0 |
@@ -42,13 +44,16 @@ Speeds on the ROCK 2F: `docs/FACTS_ROCK2F.md`. Nintendo 64, Dreamcast and PSP dr
 - `/sd/odroid/data/<app>/`: saved games. `<game>.sav` is the menu's "Save game", `<game>.srm` the cartridge's battery, written ten seconds after a change
   at the latest. Memory cards are there too.
 
-- The six that replaced the P4's (NES, SNES, Genesis, Master System, Game Gear, PC Engine) call the menu's "Save game" `<game>.state`. The P4's `.sav` files are in
+- `gamenames.txt` in `arcade` and `fba`: the full names the picker shows ("Metal Slug 3" for `mslug3.zip`). The app writes it when its list opens, from the core's own
+  source (`sdk/libretro/names.py`), and renews it with each version. Take out its first line and it is yours: the app then leaves it alone. For the P4's Neo Geo app
+  the file is the P4's, `SDcard/roms/neogeo/gamenames.txt`.
+- The nine that replaced the P4's (NES, SNES, Genesis, Master System, Game Gear, PC Engine, Game Boy, Game Boy Color, Atari 7800) call the menu's "Save game" `<game>.state`. The P4's `.sav` files are in
   another format: they are not offered and not touched.
 
 ## Buttons
 
-A pad's buttons are where the console had them; on the Game Boy Advance, NES, Master System, Game Gear and PC Engine A is A (or 2, or I) and B is B, as on the P4. The game menu (save, load, restart, volume, exit) opens
-with HOME, Game menu on all of them, also those built from the P4's source. Short cuts: X on Atari 2600, Game Boy Advance, SuperGrafx, NES, Master System, Game Gear and PC Engine, whose games have no X, and with SELECT and START together on the others. HOME always works.
+A pad's buttons are where the console had them; on the Game Boys, NES, Master System, Game Gear, PC Engine and Atari 7800 A is A (or 2, or I) and B is B, as on the P4. The game menu (save, load, restart, volume, exit) opens
+with HOME, Game menu on all of them, also those built from the P4's source. Short cuts: X on Atari 2600 and 7800, the Game Boys, SuperGrafx, NES, Master System, Game Gear and PC Engine, whose games have no X, and with SELECT and START together on the others. HOME always works.
 
 ## Adding one
 

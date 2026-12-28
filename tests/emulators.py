@@ -47,6 +47,13 @@ def retro():
     shape('a quarter turn', '1 1 320 240 75', (555, 0, 1365, 1080)); shape('half a turn', '2 2 320 240 133', (240, 0, 1680, 1080)); shape('three quarters', '0 3 320 240 75', (555, 0, 1365, 1080)); shape('no shape given', '2 0 480 270 0', (0, 0, 1920, 1080))
     out = subprocess.run([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', '/sd/apps/test/test.papp', '/sd/roms/test/tiny.tst', 'speed', '6', 'test_speed=faster'], capture_output=True, text=True); out = out.stdout + out.stderr
     m = re.search(r'speed (\d+)', out); check('test: as fast as it can, with an option of the test', m and int(m[1]) > 150 and 'options faster red' in out, out)
+def names():
+    '''Full names in the list: the app's own, in place of older ones it wrote, but never in place of the user's'''
+    open(f'{sd}/roms/test/slug.tst', 'w').write('2 0 160 120 133\n'); at = f'{sd}/roms/test/gamenames.txt'
+    check('test: the names are in the game folder', open(at).read().startswith('# From Test Emulator ') and 'slug=The Slug: "Test" 1' in open(at).read())
+    for text, see, what in (('# From Test Emulator 0.1\nslug=Old\n', 'The Slug: "Test" 1', 'the list has the full name, renewed'), ('slug=Mine\n', 'Mine', 'names the user wrote stay')):
+        open(at, 'w').write(text); p = subprocess.Popen([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', '/sd/apps/test/test.papp'], stdout=open(f'{tmp}/names.out', 'w'), stderr=subprocess.STDOUT)
+        check('test: ' + what, wait(lambda: where() == 'pick' and see in screen()), (screen(), open(f'{tmp}/names.out').read())); ctl('stop', 2000); p.wait()
 def gl():                                                # drawn by the GPU, but only every second picture that is reported: the one before has to stay
     open(f'{sd}/roms/test/gl.tst', 'w').write('2 0 640 480 133\n'); at = f'{tmp}/gl.out'
     p = subprocess.Popen([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', '/sd/apps/testgl/testgl.papp', '/sd/roms/test/gl.tst', 'play', '6', 'look=1'], stdout=open(at, 'w'), stderr=subprocess.STDOUT)
@@ -59,7 +66,7 @@ try:
     start()
     for n, g in (('nes', 'tiny'), ('nes', 'Zipped'), ('gb', 'tiny'), ('sms', 'tiny'), ('test', 'tiny')):
         if a.part in (None, n): play(n, g)
-    if a.part in (None, 'test'): retro()
+    if a.part in (None, 'test'): retro(); names()
     if a.part == 'testgl': gl()
 finally: finish()
 sys.exit(bool(failed))
