@@ -30,7 +30,8 @@ crash report, and nothing to install in the image.
 | `arcade` | Arcade | `arcade` | MAME 2003-Plus | MAME, not for sale |
 | `fba` | Neo Geo, Capcom and others | `fba` | FB Alpha 2012 | FB Alpha, not for sale |
 
-The two arcade ones may not be used for money, so they do not belong in the Store; the same holds for Snes9x and Genesis Plus GX. The others may, with their source.
+The two arcade ones, Snes9x and Genesis Plus GX may be given away, with their licence (it is inside the app) and source, but never be sold or be part of something that is. So they may
+be in the Store as long as the Store and the launcher are free of charge. MAME's notice at the start of a game has to stay; whoever builds on FB Alpha may not ask for donations.
 
 The P4's emulators against RetroArch-PI's, game by game: `docs/EMULATOR_COMPARISON.md`.
 Speeds on the ROCK 2F: `docs/FACTS_ROCK2F.md`. Nintendo 64, Dreamcast and PSP draw with the GPU and need an image of 2026-12-27 or later.

@@ -108,13 +108,13 @@ Decided: only apps that were played on a board, and no community apps at first. 
 
 - **Space Karting HD**, **Dustline HD** and **Gorgewing HD**: in the Store since 2026-12-28 (list 1798415175, signed by the owner); Space Karting HD 1.1.0 since 2026-12-29 (list 1798574094). List 1798396209 (`build/store-out-hd`) was signed but never published: its apps had
   no pictures and other folder names. `make` refuses such a list now.
-- **Emulators**: twelve with a free licence (GPL) since 2026-12-29 (list 1798575949). SNES, Genesis, Master System, Game Gear and the arcade ones are not among them: no commercial use.
+- **Emulators**: twelve with a free licence (GPL) since 2026-12-29 (list 1798575949). Nine more are prepared, not published yet:
+  Atari 800, Lynx and Spectrum (free licences), and SNES, Genesis, Master System, Game Gear, MAME and FB Alpha, which may be given away but not sold:
+  **if boards or the launcher are ever sold, these six have to leave the Store first.**
   The setup of a new board offers what the Store has, by category.
 
 Open:
 
-- **Master System** (the P4's): its core is GPL, the Z80 part in it forbids commercial use. These two do not go together, whoever publishes it. Better replace that part first.
-  Neo Geo has the same Z80 code.
-- **NES** (LGPL-2.0) and **Game Boy** (gnuboy; no licence file in its folder, to be looked up): played with our own small test games only.
-- **SNES** (snes9x): may be given away, not sold: never on a board that is sold.
+- **Neo Geo** (the P4's gngeo): GPL with a Z80 part that forbids commercial use; the two do not go together, whoever publishes it. FB Alpha plays Neo Geo.
+- **ColecoVision, Neo Geo Pocket, Game & Watch** (the P4's): licences not looked up.
 - The P4's sources were built with this repository's SDK: it must be public before a GPL app is published.

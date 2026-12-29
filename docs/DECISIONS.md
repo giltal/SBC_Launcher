@@ -81,6 +81,7 @@
 | 2026-12-26 | The large emulators are libretro cores at the versions RetroArch-PI pins, each one an ordinary app with our own host in it (`docs/EMULATORS.md`) | The owner asked for RetroArch-PI's emulators. With RetroArch itself there would be a second menu, a second set of button settings and one program that must be right for all |
 | 2026-12-26 | Emulators' GPU cores draw through `papp_gpu` like every app | They get no rights over the display |
 | 2026-12-26 | MAME and FB Alpha are not put in the Store | Their licences forbid any use for money. The owner can still have them on a card |
+| 2026-12-29 | **They are, with SNES, Genesis, Master System and Game Gear** (the owner; replaces the line above) | Their licences allow giving them away. Conditions: free of charge, licence text inside the app, source linked, MAME's notice shown, no donations asked for with FB Alpha. Selling boards with them needs the authors' leave |
 | 2026-12-27 | Mesa's Lima driver gets a patch of ours, `os/patches/mesa3d`, through Buildroot's own patch folder | Half of the Dreamcast's drawing thread was spent there. Every GL app gains |
 | 2026-12-27 | System updates over the network now, not in Phase 5, on the owner's word | Flashing lost the owner's exFAT partition with all apps and games |
 | 2026-12-27 | `lx-update` in place of RAUC | One key for the owner, the Store's; no D-Bus; the board's U-Boot needs a script of ours in any case. `docs/UPDATE.md` |
