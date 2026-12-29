@@ -682,7 +682,9 @@ static void status(void)
 	else { put(s_clock, "--:--"); put(s_date, "Clock not set"); }
 	if (slow++ % 5 == 0) {
 		if (!statvfs(s_path.sd, &v) && v.f_blocks) { snprintf(b, sizeof b, "%.1f GB free", (double)v.f_bavail * v.f_frsize / 1e9); put(s_free, b); } else put(s_free, "no card");
-		if (file_line("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", 0, l, sizeof l)) snprintf(b, sizeof b, "%ld MHz x%ld", atol(l) / 1000, sysconf(_SC_NPROCESSORS_ONLN)); else snprintf(b, sizeof b, "%ld cores", sysconf(_SC_NPROCESSORS_ONLN));
+		clock_kind_t k[2]; int n = clock_kinds(k, 2);
+		if (n == 2) snprintf(b, sizeof b, "%dx %s %d + %dx %s %d MHz", k[0].cores, k[0].name, k[0].mhz, k[1].cores, k[1].name, k[1].mhz);
+		else if (n) snprintf(b, sizeof b, "%d MHz x%ld", k[0].mhz, sysconf(_SC_NPROCESSORS_ONLN)); else snprintf(b, sizeof b, "%ld cores", sysconf(_SC_NPROCESSORS_ONLN));
 		put(s_sys[0], b);
 	}
 	FILE *f = fopen("/proc/meminfo", "re");
@@ -694,9 +696,11 @@ static void status(void)
 	file_line(s_path.text, 1, l, sizeof l); put(s_sys[4], l);
 	if (s_note_at && now_us() > s_note_at) { s_note_at = 0; put(s_state, LV_SYMBOL_OK " System ready"); }
 	if (lv_display_get_screen_active(s_disp[0]) == s_set) {
-		char in[600], net[100], pin[100], t[1500]; input_status(in, sizeof in); file_line(s_path.text, 1, net, sizeof net); file_line(s_path.text, 2, pin, sizeof pin); sysinfo(&si);
-		snprintf(t, sizeof t, "%s\n%dx%d, %d Hz\n%ld MB free of %ld MB\n%s, %s\n%s   %s\n%s\n%ld h %ld min",
-			*g_profile.name ? g_profile.name : g_profile.board, g_disp_w, g_disp_h, g_disp_hz, mem / 1024, all / 1024, lv_label_get_text(s_free), lv_label_get_text(s_napps), *net ? net : "none", pin, in, si.uptime / 3600, si.uptime / 60 % 60);
+		char in[600], net[100], pin[100], cpu[120] = "", t[1700]; clock_kind_t k[4]; int n = clock_kinds(k, 4);
+		for (int i = 0, at = 0; i < n && at < (int)sizeof cpu - 40; i++) at += snprintf(cpu + at, sizeof cpu - at, "%s%dx %s up to %d MHz", i ? " + " : ", ", k[i].cores, k[i].name, k[i].top_mhz);
+		input_status(in, sizeof in); file_line(s_path.text, 1, net, sizeof net); file_line(s_path.text, 2, pin, sizeof pin); sysinfo(&si);
+		snprintf(t, sizeof t, "%s%s\n%dx%d, %d Hz\n%ld MB free of %ld MB\n%s, %s\n%s   %s\n%s\n%ld h %ld min",
+			*g_profile.name ? g_profile.name : g_profile.board, cpu, g_disp_w, g_disp_h, g_disp_hz, mem / 1024, all / 1024, lv_label_get_text(s_free), lv_label_get_text(s_napps), *net ? net : "none", pin, in, si.uptime / 3600, si.uptime / 60 % 60);
 		put(s_info, t);
 	}
 }
@@ -1721,13 +1725,14 @@ bool ui_child_ended(pid_t p, int st)
 }
 
 /* -- the speed display: clocks and pictures a second in a corner, over a running app -- */
-static const rect_t k_meter = { 836, 12, 432, 36 };    /* all of it can be divided by 4: whole pixels on every screen */
+static rect_t s_meter_rect = { 836, 12, 432, 36 };    /* all of it can be divided by 4: whole pixels on every screen */
 static void build_meter(void)
 {
-	static const int w[3] = { 160, 156, 100 };
+	int w[3] = { 160, 156, 100 }; clock_kind_t k[2];
+	if (clock_kinds(k, 2) == 2) { w[0] += 104; s_meter_rect.x -= 104; s_meter_rect.w += 104; }     /* two clocks */
 	s_meter_scr = lv_obj_create(NULL); lv_obj_remove_style_all(s_meter_scr); lv_obj_remove_flag(s_meter_scr, LV_OBJ_FLAG_SCROLLABLE);
-	for (int i = 0, x = k_meter.x; i < 3; x += w[i++] + 8) {
-		lv_obj_t *b = box(s_meter_scr, x, k_meter.y, w[i], k_meter.h); lv_obj_set_style_bg_color(b, C(0), 0); lv_obj_set_style_bg_opa(b, LV_OPA_40, 0); lv_obj_set_style_radius(b, 10, 0);
+	for (int i = 0, x = s_meter_rect.x; i < 3; x += w[i++] + 8) {
+		lv_obj_t *b = box(s_meter_scr, x, s_meter_rect.y, w[i], s_meter_rect.h); lv_obj_set_style_bg_color(b, C(0), 0); lv_obj_set_style_bg_opa(b, LV_OPA_40, 0); lv_obj_set_style_radius(b, 10, 0);
 		s_meter_val[i] = label(b, F(20), C_TEXT, ""); lv_obj_center(s_meter_val[i]);
 	}
 }
@@ -1739,9 +1744,10 @@ static void meter_tick(int64_t now, int64_t *next)
 	s_meter_up = on;
 	if (!on) return;
 	if (now >= s_meter_at) {
-		char t[24]; int c = clock_cpu_mhz(), g = clock_gpu_mhz();
+		char t[40]; clock_kind_t k[2]; int c = clock_cpu_mhz(), g = clock_gpu_mhz();
 		display_menu_due();
-		if (c) snprintf(t, sizeof t, "CPU %d MHz", c); else snprintf(t, sizeof t, "CPU --");
+		if (c && clock_kinds(k, 2) == 2) snprintf(t, sizeof t, "%s %d, %s %d MHz", k[0].name, k[0].mhz, k[1].name, k[1].mhz);
+		else if (c) snprintf(t, sizeof t, "CPU %d MHz", c); else snprintf(t, sizeof t, "CPU --");
 		put(s_meter_val[0], t);
 		if (g) snprintf(t, sizeof t, "GPU %d MHz", g); else snprintf(t, sizeof t, "GPU --");
 		put(s_meter_val[1], t);
@@ -1775,7 +1781,7 @@ int ui_tick(void)
 		uint32_t t = lv_timer_handler(); int k = over() || s_meter_up ? UI_MENU : UI_HOME;
 		if (t != LV_NO_TIMER_READY && now + t * 1000LL < next) next = now + t * 1000LL;
 		if (s_dirty[k] && display_ui_ready(k)) {
-			int64_t a = now_us(); s_dirty[k] = false; display_menu_part(s_meter_up ? k_meter : (rect_t){0});
+			int64_t a = now_us(); s_dirty[k] = false; display_menu_part(s_meter_up ? s_meter_rect : (rect_t){0});
 			lv_display_refr_timer(s_refr[k]);
 			s_draw_us = now_us() - a; s_draws++; if (s_draw_us > s_draw_max) s_draw_max = s_draw_us;
 		}

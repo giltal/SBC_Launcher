@@ -32,6 +32,19 @@ What differs from the P4:
 The processor goes as fast as an app needs by itself. An app that still stutters may ask for more with `papp_build.py --clock steady` (never slow) or `--clock full`
 (always at its fastest), or `clock=` in its own `build.py`. Settings -> Speed display shows the clocks and the pictures a second over the app; use it to see whether that helps.
 
+Some boards have two kinds of cores: the A733 has 2 fast ones (Cortex-A76) and 6 small ones (Cortex-A55). How an app sees and uses them (`papp/papp.h`, interface THRD):
+
+    papp_cpu_info_t c; papp_if_thrd()->cpu_info(&c);
+    c.count                                 /* 8 */
+    c.performance_mask, c.efficiency_mask   /* 0x03 and 0xFC: bit n = core n. No second kind: efficiency_mask is 0 */
+    c.cpu[n].kind, .part, .capacity, .max_mhz, .cluster      /* PAPP_CPU_PERFORMANCE, 0xD0B (A76; 0xD05 = A55), 1024 = the fastest, MHz, same number = same clock */
+
+- Cores are numbered fastest first: 0 is always a fast one. On other chips the kernel's numbers differ; apps never see those.
+- The main thread starts on the fast cores. A thread says where it wants to be: `papp_thread_cfg_t.core` = `PAPP_CORE_PERFORMANCE`, `PAPP_CORE_EFFICIENCY`, `PAPP_CORE_ANY` or a number;
+  `set_affinity` moves it later. Where there is one kind, both kinds mean every core.
+- Threads made with `pthread_create` stay where their maker is: on the two fast ones, if that is the main thread. Work for many cores needs `PAPP_CORE_ANY` or `set_affinity`.
+- `clock=` raises the fast cores only. The speed display, the home screen and Settings show both kinds.
+
 An app with a menu of its own can have it in the HOME menu, as "Game menu": `papp_build.py --menu <button>` (or `menu=`) names the button that opens it, as a number of
 `PAPP_BTN_*`. The launcher presses it for the first player for 0.2 s. `PAPP_BTN_MENU` (0x80000000) is on no pad, so it takes no button from the game. Not shown while the app is
 asking something, a file for example. The P4's emulators get it by themselves (`MENUS` in `papp_build.py`).

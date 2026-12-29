@@ -69,7 +69,8 @@ What came up, and may again:
 - A part of the file that is writable and executable at once is refused. Flycast's code buffer is ordinary memory instead, made executable when it runs (`patches/dc`).
 - A core that keeps the time itself must not wait for the sound too, or every picture waits twice: `own_pace`. Dreamcast went from 12 to 30 pictures a second with it.
 - A core with functions of its own named like OpenGL's gets them: ours give way.
-- `clock="full"` in `emus.py` keeps the processor at its fastest while the emulator runs. Measure first: it helps Nintendo 64, and does nothing for Dreamcast.
+- `clock="full"` in `emus.py` keeps the processor at its fastest while the emulator runs. Measure first: it helps Nintendo 64 and, on the A733, PSP (Burnout Legends 51 to 57 pictures a second), and does nothing for Dreamcast.
+  Which cores is not a question: an app starts on the fast ones, and the threads of an emulator stay there with it.
 - A core that reports pictures it has not drawn, or draws only parts, needs `keep`: a frame that stays. Speed and screenshots do not show the fault; `play 30 look=1` does.
 - A buffer that is written over while the GPU still reads it makes the core wait: up to 25 ms a picture in Flycast (`patches/dc`).
 - Mesa's Lima driver did too much for each draw: `os/patches/mesa3d`. With both, a busy street in Jet Grind Radio went from 13 to 26 pictures a second.

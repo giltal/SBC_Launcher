@@ -112,6 +112,8 @@ void clock_on(bool on);                      /* false: it is frozen or has ended
 const char *clock_name(void);
 int  clock_cpu_mhz(void);                    /* now; 0 = not known */
 int  clock_gpu_mhz(void);
+typedef struct { const char *name; int part, cores, mhz, top_mhz; } clock_kind_t;      /* "A76"; mhz: now */
+int  clock_kinds(clock_kind_t *k, int max);  /* fastest first; 2 where there are big and small cores */
 
 /* -- audio.c: the mixer, on a thread of its own; alsa.c: the real output -- */
 enum { AUDIO_RATE = 48000, AUDIO_BLOCK = 240 };

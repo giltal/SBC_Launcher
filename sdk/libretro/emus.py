@@ -45,6 +45,6 @@ EMUS = {
                opts=dict(reicast_internal_resolution="640x480", reicast_threaded_rendering="enabled", reicast_auto_skip_frame="some", reicast_enable_dsp="disabled", reicast_anisotropic_filtering="off", reicast_hle_bios="disabled")),
     "psp": dict(name="PSP", src="ppsspp", git=("https://github.com/hrydgard/ppsspp", "v1.20.4"), patches="libretro-ppsspp", cmake=dict(LIBRETRO="ON", BUILD_SHARED_LIBS="OFF", USING_GLES2="ON", USING_EGL="OFF", USING_X11_VULKAN="OFF",
                 USE_WAYLAND_WSI="OFF", USE_VULKAN_DISPLAY_KHR="OFF", USE_FFMPEG="ON", USE_SYSTEM_FFMPEG="OFF", USE_SYSTEM_LIBPNG="OFF", USE_DISCORD="OFF", USE_MINIUPNPC="OFF", HEADLESS="OFF", UNITTEST="OFF"),
-                out="lib/ppsspp_libretro.so", ext=".iso,.cso,.pbp,.chd", roots=["psp"], license="GPL-2.0", gl=1, square=1,
+                out="lib/ppsspp_libretro.so", ext=".iso,.cso,.pbp,.chd", roots=["psp"], license="GPL-2.0", gl=1, square=1, clock="full",
                 opts=dict(ppsspp_backend="opengl", ppsspp_cpu_core="JIT", ppsspp_internal_resolution="480x272", ppsspp_texture_anisotropic_filtering="disabled", ppsspp_auto_frameskip="enabled", ppsspp_frameskip="2", ppsspp_button_preference="Cross")),
 }
