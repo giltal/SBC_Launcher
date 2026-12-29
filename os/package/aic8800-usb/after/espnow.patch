@@ -1,26 +1,27 @@
-ESP-NOW with the AIC8800, switched on with the module's parameter espnow=1. At every stay on a channel:
+ESP-NOW with the AIC8800, while the module's parameter espnow is 1 (lx-espnow sets it). From the next stay on a channel on:
 - the chip's receive filter also takes packets of "other networks": ESP-NOW marks what it sends to all that way;
 - the chip no longer keeps the air free for Bluetooth ("enable_nullcts"): that made us deaf for 32 of every 85 ms.
-Both stay so until the driver is loaded again.
+With 0 again, the next stay puts both back. Applied after Radxa's own series: see aic8800-usb.mk.
 
---- a/rwnx_main.c
-+++ b/rwnx_main.c
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.c
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.c
 @@ -548,6 +548,8 @@
  struct semaphore aicwf_deinit_sem;
  atomic_t aicwf_deinit_atomic;
  
-+static bool espnow;
++static bool espnow, espnow_set;
 +module_param(espnow, bool, 0644);
  int aicwf_dbg_level = LOGERROR;
  module_param(aicwf_dbg_level, int, 0660);
  #ifdef CONFIG_DYNAMIC_PWR
-@@ -4871,6 +4873,10 @@
+@@ -4871,6 +4873,11 @@
              rwnx_txq_offchan_deinit(rwnx_vif);
              return -EBUSY;
          }
-+        if (espnow) {
-+            rwnx_send_coex_req(rwnx_hw, 0, 0);
-+            rwnx_send_set_filter(rwnx_hw, FIF_OTHER_BSS | FIF_PROBE_REQ);
++        if (espnow || espnow_set) {
++            espnow_set = espnow;
++            rwnx_send_coex_req(rwnx_hw, 0, !espnow_set);
++            rwnx_send_set_filter(rwnx_hw, FIF_PROBE_REQ | (espnow_set ? FIF_OTHER_BSS : 0));
 +        }
      } else {
          /* Free the allocated element */

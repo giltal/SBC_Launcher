@@ -16,6 +16,7 @@ enum { APP_UID = 65534, APP_GID = 65534, KILL_AFTER_EXIT_MS = 1000 };
 #define EXIT_OPEN 0x4F50454E                     /* PAPP_EXIT_OPEN_APP */
 
 static char s_cache[200];                        /* "MESA_SHADER_CACHE_DIR=..." */
+static const char *s_espn, *s_wifi; static bool s_radio;      /* lx-espnow; this app has asked for it */
 static const char *s_run, *s_cg_root;            /* s_cg_root: our control group for apps, or NULL */
 static char s_cg[160];                           /* the running app's */
 static pid_t s_pid;                              /* 0 = no app */
@@ -56,9 +57,9 @@ static int kill_group(void)
 	return s_reaped ? 0 : kill(s_pid, SIGKILL);
 }
 
-int app_init(const char *run, const char *root, const char *data)
+int app_init(const char *run, const char *root, const char *data, const char *espnow, const char *wifi)
 {
-	s_run = run; s_cg_root = root;
+	s_run = run; s_cg_root = root; s_espn = espnow; s_wifi = wifi;
 	/* Compiled shaders are kept between starts. The folder belongs to the apps' user, like nothing else in data */
 	char c[160]; snprintf(c, sizeof c, "%.140s/shaders", data);
 	if ((mkdir(c, 0700) == 0 || errno == EEXIST) && (geteuid() || lchown(c, APP_UID, APP_GID) == 0)) snprintf(s_cache, sizeof s_cache, "MESA_SHADER_CACHE_DIR=%s", c);
@@ -146,7 +147,7 @@ int app_start(int argc, char **argv)
 	close(sv[1]); close(lp[1]); if (drm >= 0) close(drm);
 	s_sock = sv[0]; s_log = lp[0];
 	fcntl(s_sock, F_SETFL, O_NONBLOCK); fcntl(s_log, F_SETFL, O_NONBLOCK);
-	s_reaped = s_frozen = false; s_deadline = 0; s_len = 0; s_status = 0;
+	s_reaped = s_frozen = s_radio = false; s_deadline = 0; s_len = 0; s_status = 0;
 	s_start = now_us(); s_frames0 = g_frames; s_menu = 0;
 	s_res = (app_result_t){ .running = true };
 	if (argv[0] != s_path) { free(s_path); s_path = strdup(argv[0]); }
@@ -204,6 +205,23 @@ int app_open(const char *path, const char *arg, const char *back)
 	return s_next ? PAPP_E_OK : PAPP_E_NOMEM;
 }
 
+/* ESP-NOW: a program of its own has the rights over the radio. It talks to the app and ends with it, so there is nothing more to do here */
+static void radio(void)
+{
+	lx_msg_t m = { .type = LX_RADIO }; int s[2] = { -1, -1 }; pid_t p = -1;
+	if (*g_profile.espnow && !access(s_espn, X_OK) && !socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, s)) {
+		if (!(p = fork())) {
+			sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, NULL);
+			dup2(s[1], 0); close_range(3, ~0u, 0); bool set = strcmp(g_profile.espnow, "none");
+			execl(s_espn, "lx-espnow", "--wpa", s_wifi, set ? "--knob" : NULL, g_profile.espnow, (char *)NULL);
+			dprintf(2, "lx-core: %s: %s\n", s_espn, strerror(errno)); _exit(127);
+		}
+		close(s[1]);
+	}
+	lx_send(s_sock, &m, p > 0 ? s[0] : -1, MSG_DONTWAIT);
+	if (s[0] >= 0) close(s[0]);
+}
+
 static void refuse(const char *what)
 {
 	logf_("app: %s: ending it", what);
@@ -246,6 +264,7 @@ static void message(lx_msg_t *m, int *fd)
 		break;
 	case LX_AUDIO_CLOSE: audio_close(m->audio.id); break;
 	case LX_RUMBLE: input_rumble(m->rumble.player & 3, m->rumble.strong, m->rumble.weak, m->rumble.ms); break;
+	case LX_RADIO: if (s_radio) refuse("asked for the radio twice"); else { s_radio = true; radio(); } break;
 	case LX_WHEEL: input_wheel(m->wheel.player & 3, m->wheel.what, m->wheel.value); break;
 	case LX_ASK: if (*fd < 0 || !ui_ask(*fd)) refuse("a question it cannot ask"); break;
 	case LX_ASK_DONE: ui_ask_done(m->done.loading); break;

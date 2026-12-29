@@ -327,7 +327,8 @@ BR2_PACKAGE_HOST_GENIMAGE=y</code></pre>
 <tr><td><strong><code>GPU</code> v1</strong></td><td><strong>New</strong></td><td>EGL and GL behind nine calls</td></tr>
 <tr><td><code>NET</code> v1</td><td>Phase 5</td><td>Sockets and TLS from the system; Wi-Fi through wpa_supplicant</td></tr>
 <tr><td><code>CODC</code>, <code>MICR</code>, <code>BLE</code>, <code>USBH</code>, <code>IRQ</code></td><td>After 1.0</td><td>FFmpeg or Rockchip decoder, ALSA, BlueZ, libusb, libgpiod</td></tr>
-<tr><td><code>ESPN</code>, <code>CAM</code>, <code>PWR</code>, <code>HIDD</code></td><td>Absent</td><td>Optional imports stay NULL, as on P4 boards without the hardware</td></tr>
+<tr><td><code>ESPN</code></td><td>With the board's own Wi-Fi, where its driver can</td><td><code>lx-espnow</code> has the radio, the app only a socket to it: <code>docs/ESPNOW.md</code></td></tr>
+<tr><td><code>CAM</code>, <code>PWR</code>, <code>HIDD</code></td><td>Absent</td><td>Optional imports stay NULL, as on P4 boards without the hardware</td></tr>
 </tbody></table>
 <h3>The new header, complete</h3>
 <style>.cp{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.cp span{font-weight:600}.cp button{min-height:44px;padding:0 18px;border:0;background:var(--deep);color:#fff;font:600 15px Inter,sans-serif;border-radius:6px;cursor:pointer}.cp button:hover{background:#0b5e51}.tall{max-height:620px;overflow:auto}</style>

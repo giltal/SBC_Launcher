@@ -11,7 +11,7 @@
 atomic_bool g_exit;
 struct run_cfg g_cfg = { .drm = -1 };
 static papp_module_t *s_mod;
-static const papp_iface_hdr_t *const s_ifaces[] = { &g_if_sys.hdr, &g_if_mem.hdr, &g_if_fs.hdr, &g_if_thrd.hdr, &g_if_disp.hdr, &g_if_audi.hdr, &g_if_inpt.hdr, &g_if_ui.hdr, &g_if_gpu.hdr };
+static const papp_iface_hdr_t *const s_ifaces[] = { &g_if_sys.hdr, &g_if_mem.hdr, &g_if_fs.hdr, &g_if_thrd.hdr, &g_if_disp.hdr, &g_if_audi.hdr, &g_if_inpt.hdr, &g_if_ui.hdr, &g_if_gpu.hdr, &g_if_espn.hdr };
 
 int core_send(const lx_msg_t *m, int fd) { return lx_send(LX_FD_SOCKET, m, fd, 0); }
 
@@ -45,9 +45,10 @@ static void *socket_thread(void *arg)
 	lx_msg_t m; int fd, r;
 	while ((r = lx_recv(LX_FD_SOCKET, &m, &fd, 0)) != 0) {
 		if (r < 0) { if (errno == EINTR) continue; break; }
+		if (m.type == LX_RADIO) { espn_radio(fd); continue; }
 		if (fd >= 0) close(fd);
 		if (m.type == LX_RELEASED) { disp_released(m.released.id); gpu_released(m.released.id, m.released.shown_us); }
-		else if (m.type == LX_EXIT_REQUEST) { atomic_store(&g_exit, true); disp_wake(); gpu_wake(); ui_answer(NULL); }
+		else if (m.type == LX_EXIT_REQUEST) { atomic_store(&g_exit, true); disp_wake(); gpu_wake(); espn_wake(); ui_answer(NULL); }
 		else if (m.type == LX_ANSWER) ui_answer(&m);
 	}
 	_exit(127);                                                /* no launcher, no app */
@@ -109,7 +110,7 @@ int main(int argc, char **argv)
 	static const int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
 	for (int i = 0; i < 5; i++) sigaction(sigs[i], &sa, NULL);
 
-	thrd_init();
+	thrd_init(); espn_init();
 	pthread_t t; pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 131072);
 	if (pthread_create(&t, &a, socket_thread, NULL)) fail(LX_START_CANNOT_LOAD, "no thread");
 	on_exit(at_exit, NULL);                                    /* before dlopen: runs after the app's own destructors */

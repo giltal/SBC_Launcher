@@ -42,6 +42,13 @@ else echo "SKIP loader run: qemu or arm64 glibc missing"; fi
 gcc -Wall -Wextra -Iabi tests/host/pad_test.c core/pad.c -o $B/pad_test; $B/pad_test > $B/log || { cat $B/log; exit 1; }
 echo "PASS pads, sticks, wheels and keys as the kernel reports them"
 
+gcc -Wall -Wextra tests/host/espnow_frame.c -o $B/espnow_frame
+for v in 1 2; do for n in 0 1 250 251 500 1470; do
+  r=$($B/espnow_frame $v 5 77 $n | $B/espnow_frame | cut -d' ' -f1,2)
+  [ "$r" = "$n $v" ] || { [ $v = 1 ] && [ $n -gt 250 ] && [ "${r%% *}" = -1 ]; } || { echo "FAIL ESP-NOW frame: version $v, $n bytes: $r"; exit 1; }
+done; done
+echo "PASS ESP-NOW packets, made and read"
+
 gcc -Wall -Wextra -Wno-unused-parameter -g -fsanitize=address,undefined -Itests/host/v1stub tests/host/v1_test.c sdk/v1compat/v1_low.c sdk/v1compat/v1_duke3d_pad.c -lpthread -o $B/v1_test && $B/v1_test > $B/log 2>&1 || { cat $B/log; exit 1; }
 echo "PASS P4 games that keep addresses in 32 bits: their memory, and Duke's pad"
 
@@ -69,8 +76,8 @@ if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
   STORE="store sysup"; PYS=python3; $PYS -c "import cryptography" 2>/dev/null || PYS=/usr/bin/python3       # it may be there but not in a virtual environment
   [ -x $B/pc/lx-store ] && $PYS -c "import cryptography" 2>/dev/null || { STORE=; echo "SKIP Store: needs libcurl and OpenSSL headers (libcurl4-openssl-dev) and python3-cryptography"; }
   # each part has a launcher of its own, so they can run side by side
-  for t in apps screen sound input life $GPU ui setup setup2 setup3 nopad clock wifi bt $STORE picker others ${SD:+doom devlink} $EMU; do o=; A=apps; Y=python3; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; case $t in ui) T=tests/ui.py; X=;; setup|setup2|setup3|nopad) T=tests/ui_setup.py; X="--part $t";; clock) T=tests/ui_clock.py; X=;; wifi) T=tests/ui_wifi.py; X=;; bt) T=tests/ui_bt.py; X=;; store) T=tests/ui_store.py; X=; Y=$PYS;; sysup) T=tests/ui_sysup.py; X=; Y=$PYS;; picker|others) T=tests/ui_ask.py; X="--part $t";; nes|gb|sms|test|testgl) T=tests/emulators.py; X="--part $t"; A=emu;; esac; [ $t != doom ] || o="--sd $SD"; ($Y $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/$A" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
-  for t in apps screen sound input life $GPU ui setup setup2 setup3 nopad clock wifi bt $STORE picker others ${SD:+doom devlink} $EMU; do cat $B/$t.log; done
+  for t in apps screen sound input life $GPU ui setup setup2 setup3 nopad clock wifi bt espnow $STORE picker others ${SD:+doom devlink} $EMU; do o=; A=apps; Y=python3; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; case $t in ui) T=tests/ui.py; X=;; setup|setup2|setup3|nopad) T=tests/ui_setup.py; X="--part $t";; clock) T=tests/ui_clock.py; X=;; wifi) T=tests/ui_wifi.py; X=;; bt) T=tests/ui_bt.py; X=;; espnow) T=tests/espnow.py; X=;; store) T=tests/ui_store.py; X=; Y=$PYS;; sysup) T=tests/ui_sysup.py; X=; Y=$PYS;; picker|others) T=tests/ui_ask.py; X="--part $t";; nes|gb|sms|test|testgl) T=tests/emulators.py; X="--part $t"; A=emu;; esac; [ $t != doom ] || o="--sd $SD"; ($Y $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/$A" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
+  for t in apps screen sound input life $GPU ui setup setup2 setup3 nopad clock wifi bt espnow $STORE picker others ${SD:+doom devlink} $EMU; do cat $B/$t.log; done
   if ls $B/*.failed >/dev/null 2>&1; then echo "FAIL launcher"; exit 1; fi
   echo "PASS launcher and DevLink: P4 apps under lx-core, headless"
 else echo "SKIP launcher: cmake or the P4 repository missing"; fi

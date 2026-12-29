@@ -7,8 +7,8 @@ unset PAPP_CC; case $1 in *gcc) export PAPP_CC="$*";; esac
 export PAPP_OUT="$O/out"
 app() { n=$1; shift; python3 "$R/sdk/tools/papp_build.py" "$@" > "$O/$n.log" 2>&1 && mv "$O/out/$n/$n.papp" "$O/out/$n/$n.elf" "$O/" || { cat "$O/$n.log"; touch "$O/failed"; }; }
 rm -f "$O/failed"
-for a in hello gfx_demo thread_test audio_test input_test libc_test browse_test; do app $a --name $a --src $P4/apps/$a/main.c & done
-for a in selftest padshow uitest crasher gpu_test gpu_bench; do app $a --name $a --src $R/tests/apps/$a.c & done; wait
+for a in hello gfx_demo thread_test audio_test input_test libc_test browse_test espnow_test; do app $a --name $a --src $P4/apps/$a/main.c & done
+for a in selftest padshow uitest crasher gpu_test gpu_bench espn_test; do app $a --name $a --src $R/tests/apps/$a.c & done; wait
 app fast --name fast --clock full --src $P4/apps/gfx_demo/main.c; app steady --name steady --clock steady --src $P4/apps/gfx_demo/main.c
 app doom "$P4/apps/doom/build.py"
 app spacekarting_hd "$R/games/spacekarting_hd/build.py"

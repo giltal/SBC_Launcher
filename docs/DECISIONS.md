@@ -91,6 +91,7 @@
 | 2026-12-28 | Arcade games' full names: the emulator app carries the list of its core and writes the `gamenames.txt` the picker already reads | No change to the launcher or the image, and the names are those of the sets the core knows. A file without the app's first line is the user's and stays |
 | 2026-12-28 | On a new system the setup pairs the nearest controller in pairing mode without a question, and gives it the PlayStation layout when nobody presses a button for 30 seconds | The owner's word: without a controller there is nothing to answer with. Only controllers, and only while the setup has none; everywhere else pairing is asked for. `docs/SETUP.md` |
 | 2026-12-28 | The launcher looks for a controller, and pairs one, whenever it is on the screen for 10 seconds with no controller and no keyboard | The owner's word: without a controller there was no way to the Bluetooth page. Widens the rule above: no longer only during the setup. A key or the mouse sends it away |
+| 2026-12-29 | ESP-NOW for apps, with the board's own Wi-Fi and two small patches of ours: kernel and Wi-Fi driver | Owner's word after spike S6. A program of its own, `lx-espnow`, has the radio while the app runs, so apps get no rights over the network and lx-core does not wait for it (`docs/ESPNOW.md`) |
 
 ## A second chip: Allwinner A733 (2026-12-28)
 
@@ -110,9 +111,6 @@
 
 ## Proposed, waiting for the owner
 
-- **ESP-NOW for apps** (`PAPP_IF_ESPN`, already in the P4's header): spike S6 works. It needs `cfg80211.patch` and `aic8800.patch` in `os/patches/`, and the
-  interface in `run/` over a Wi-Fi Direct device that lx-core opens, so that apps get no network rights. The chip's changed settings only while an app uses
-  it, then back. Open: a Wi-Fi network on another channel, where the radio would have to choose. Not built.
 - **How a game asks for gl4es** (Phase 2): bit 0 of `papp_gpu_cfg_t.flags`, `PAPP_GPU_TRANSLATED`, valid only with `PAPP_GL_21`: "this game sends many
   separate polygons and cannot be changed". Where there is no gl4es, `create` ignores the bit and Mesa draws. lx-run would load `libGL` of gl4es
   over an ES 2.0 context. Only our own `papp_abi_sbc.h` changes. Not built: there is no such game yet, and S5 shows Mesa ahead in all other cases.

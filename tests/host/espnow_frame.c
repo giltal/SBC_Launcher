@@ -1,5 +1,5 @@
-/* Prints a frame as hex: frame_test <ver> <seq> <rnd> <len>; with -p reads hex and prints what is in it. */
-#include "espnow_frame.h"
+/* Prints a frame as hex: espnow_frame <ver> <seq> <rnd> <len>; with -p reads hex and prints what is in it. */
+#include "../../core/espnow_frame.h"
 #include <stdio.h>
 #include <stdlib.h>
 int main(int c, char **v)

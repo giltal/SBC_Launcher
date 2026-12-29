@@ -4,6 +4,7 @@
  *           [--sd the card, /sd] [--data folder for the settings, /data] [--scan lx-scan]
  *           [--update lx-update]
  *           [--setup file that says how far the card is, "making", "ready" or "failed <why>": a new system then begins with the setup]
+ *           [--espnow lx-espnow]
  *           [--sys the kernel's /sys, for tests]
  *           [--store lx-store] [--store-conf its address and keys; store.conf in the data folder goes before it]
  *           [--log file, kept below 1 MB] [--ready file to make when the first picture is on the screen]
@@ -48,6 +49,7 @@ static int load_profile(const char *path)
 		if (!*sec && !strcmp(k, "tier")) g_profile.tier = atoi(v);
 		if (!strcmp(sec, "gpu") && !strcmp(k, "safe_size")) sscanf(l, " safe_size = [%d , %d", &g_profile.safe_w, &g_profile.safe_h);
 		if (!strcmp(sec, "gpu") && !strcmp(k, "env") && strchr(v, '=')) snprintf(g_profile.gpu_env, sizeof g_profile.gpu_env, "%.95s", v);
+		if (!strcmp(sec, "radio") && !strcmp(k, "espnow")) snprintf(g_profile.espnow, sizeof g_profile.espnow, "%.95s", v);
 		if (!strcmp(sec, "clocks") && !strcmp(k, "gpu") && !strchr(v, '/')) snprintf(g_profile.gpu_clock, sizeof g_profile.gpu_clock, "%.47s", v);
 		if (!strcmp(sec, "clocks") && !strcmp(k, "steady_mhz")) g_profile.steady_mhz = atoi(v);
 		if (!strcmp(sec, "memory") && !strcmp(k, "app_mb")) g_profile.app_mem_mb = atoi(v);
@@ -201,7 +203,7 @@ const char *g_sd = "/sd";
 int main(int argc, char **argv)
 {
 	ui_paths_t up = { "/sd", "/data", "/usr/libexec/lx-scan", NULL, NULL, "/usr/share/lx/icons", NULL };
-	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant", *bt = "/usr/libexec/lx-bt", *st = "/usr/libexec/lx-store", *stc = "/usr/share/lx/store.conf", *su = "/usr/sbin/lx-update", *sys = "/sys";
+	bool headless = false, cg = true; const char *run = "/usr/libexec/lx-run", *sock = "/run/lx-core.sock", *prof = NULL, *maps = "/usr/share/lx", *wifi = "/run/wpa_supplicant", *bt = "/usr/libexec/lx-bt", *st = "/usr/libexec/lx-store", *stc = "/usr/share/lx/store.conf", *su = "/usr/sbin/lx-update", *sys = "/sys", *espn = "/usr/libexec/lx-espnow";
 	for (int i = 1; i < argc; i++) {
 		const char *v = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(argv[i], "--headless")) headless = true;
@@ -220,6 +222,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--once") && v) { up.boot = v; i++; }        /* made when the app of "At boot" was seen to; without it none starts */
 		else if (!strcmp(argv[i], "--setup") && v) { up.setup = v; i++; }
 		else if (!strcmp(argv[i], "--bt") && v) { bt = v; i++; }
+		else if (!strcmp(argv[i], "--espnow") && v) { espn = v; i++; }
 		else if (!strcmp(argv[i], "--store") && v) { st = v; i++; }
 		else if (!strcmp(argv[i], "--store-conf") && v) { stc = v; i++; }
 		else if (!strcmp(argv[i], "--update") && v) { su = v; i++; }
@@ -252,7 +255,7 @@ int main(int argc, char **argv)
 	if (ui_init(&up)) return 1;
 	static char own[120]; snprintf(own, sizeof own, "%s/config", g_sd);
 	if (input_init(!headless, own, maps, &ui_input)) { logf_("no input: %s", strerror(errno)); return 1; }
-	if (app_init(run, cg ? "/sys/fs/cgroup/sbc-apps" : NULL, up.data)) return 1;
+	if (app_init(run, cg ? "/sys/fs/cgroup/sbc-apps" : NULL, up.data, espn, wifi)) return 1;
 	if ((s_listen = listen_on(sock)) < 0) { logf_("%s: %s", sock, strerror(errno)); return 1; }
 #ifdef LX_KMS
 	if (audio_init(headless || !*g_profile.sound ? NULL : &audio_alsa)) return 1;

@@ -11,7 +11,7 @@
  *
  * How: like RPINOW, over a Wi-Fi Direct device (nl80211). The radio is kept on the channel in short stays. */
 #define _GNU_SOURCE
-#include "espnow_frame.h"
+#include "../../core/espnow_frame.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <linux/genetlink.h>

@@ -12,7 +12,7 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
-#define LX_PROTO_VERSION 6
+#define LX_PROTO_VERSION 7
 #define LX_MAX_BUFFERS   16          /* per app, all surfaces together */
 #define LX_FD_SOCKET     3           /* descriptors lx-run starts with */
 #define LX_FD_DRM        4           /* not there on the headless backend */
@@ -34,6 +34,7 @@ enum {                               /* direction, descriptor */
 	LX_ANSWER,                   /* core: exactly one for each LX_ASK, unless the app is asked to end */
 	LX_ASK_DONE,                 /* run: the last answer was the last; picture and input go back to the app */
 	LX_WHEEL,                    /* run: a wheel's motor */
+	LX_RADIO,                    /* run: the app wants ESP-NOW. core, once: a socket to lx-espnow (lx_espn.h), or none */
 };
 enum { LX_WHEEL_RANGE, LX_WHEEL_FORCE, LX_WHEEL_SPRING };
 enum { LX_START_CANNOT_LOAD = 124, LX_START_MISSING_IFACE = 125, LX_START_NOT_MODULE = 126 };   /* exit status after FAIL */
