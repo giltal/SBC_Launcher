@@ -4,8 +4,18 @@
 P=/boot/aic8800d80/hciattach_opi_arm64
 [ -f $P ] || { echo "Bluetooth: no $P"; exit 0; }
 cp $P /run/hciattach_opi && chmod 700 /run/hciattach_opi || exit 1
-for r in /sys/class/rfkill/rfkill*; do [ "$(cat "$r/type" 2>/dev/null)" = bluetooth ] && echo 1 > "$r/state"; done
-sleep 0.5
-/run/hciattach_opi -n -s 1500000 /dev/ttyS1 aic > /run/bt-uart.log 2>&1 &
-i=0; while [ ! -e /sys/class/bluetooth/hci0 ] && [ $i -lt 40 ]; do sleep 0.25; i=$((i + 1)); done
-[ -e /sys/class/bluetooth/hci0 ] && echo "Bluetooth: ready" || echo "Bluetooth: the chip does not answer"
+# The chip is spoken to a second after it got its power, not before: else it stops in the middle of a longer command, and BlueZ never sees an adapter
+# (Zero 3W, 2026-12-30). So it is switched off first, and all of it is done again if no adapter comes.
+power() { for r in /sys/class/rfkill/rfkill*; do [ "$(cat "$r/type" 2>/dev/null)" != bluetooth ] || echo "$1" > "$r/state"; done; }
+adapter() { dbus-send --system --print-reply --dest=org.bluez / org.freedesktop.DBus.ObjectManager.GetManagedObjects 2>/dev/null | grep -q 'path "/org/bluez/hci'; }
+for try in 1 2 3 4 5; do
+	power 0; sleep 1; power 1; sleep 1
+	/run/hciattach_opi -n -s 1500000 /dev/ttyS1 aic > /run/bt-uart.log 2>&1 &
+	p=$!; i=0
+	while [ $i -lt 16 ] && kill -0 $p 2>/dev/null; do
+		sleep 0.5; adapter && { echo "Bluetooth: ready, try $try"; exit 0; }
+		i=$((i + 1))
+	done
+	kill $p 2>/dev/null; wait $p 2>/dev/null
+done
+echo "Bluetooth: the chip does not answer"

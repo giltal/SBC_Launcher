@@ -10,6 +10,6 @@ ip link set lo up
 	for r in /sys/class/drm/renderD*; do [ "$(basename "$(readlink "$r/device/driver")")" != "$GPU" ] || chmod 666 "/dev/dri/${r##*/}"; done
 	[ -z "$COLDPLUG" ] || find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | xargs modprobe -q -a 2>/dev/null
 	for m in $WIFI_MODULES; do modprobe "$m"; done
-	[ -z "$LATE" ] || "$LATE"
+	[ -z "$LATE" ] || "$LATE" &
 	/usr/bin/sbc-wifi
 ) > /run/drivers.log 2>&1 &
