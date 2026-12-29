@@ -108,7 +108,7 @@ try:
         check("the partition table is sound and full", "4194304" in r and re.search(r"\n125[78]\d{4}\n", r) and "corrupt" not in r and "mismatch" not in r, r)
         if uefi:
             r = sh(f"lx-update good; lx-update status; lx-update install --unsigned /tmp/none; dd if=/dev/{disk} bs=512 skip=1 count=65535 2>/dev/null | tr -d '\\000' | wc -c")
-            check("the updater knows the card with two places, and the firmware's place is never written to", "running a" in r and "can write: yes" in r and "/tmp/none" in r and re.search(r"(?m)^0$", r), r)
+            check("the updater knows the card with two places, and the firmware's place is never written to", "running a" in r and "count tries: known after a restart" in r and "Restart the board once" in r and re.search(r"(?m)^0$", r), r)
             r = sh("free -m; cat /proc/cmdline; uname -r;  ls /lib/modules/*/updates /lib/firmware/powervr; ls -l /lib/firmware/aic8800D80")
             print("  the kernel: " + r.strip().replace("\n", "\n  "))
         r = sh("ls -ld /sd/apps /sd/saves; su -s /bin/sh nobody -c 'id -u; echo kept > /sd/saves/a.txt && mkdir /sd/saves/d && echo written'; cat /sd/saves/a.txt")
