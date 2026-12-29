@@ -106,7 +106,7 @@ Decided: only apps that were played on a board, and no community apps at first. 
   or a card that is sold. Their licences are inside the apps.
 - **Descent II** was played with its free demo; same licence as Descent, so the same rule. In the Store since 2026-12-27 (list 1798386824).
 
-- **Space Karting HD**, **Dustline HD** and **Gorgewing HD**: in the Store since 2026-12-28 (list 1798415175, signed by the owner). List 1798396209 (`build/store-out-hd`) was signed but never published: its apps had
+- **Space Karting HD**, **Dustline HD** and **Gorgewing HD**: in the Store since 2026-12-28 (list 1798415175, signed by the owner); Space Karting HD 1.1.0 since 2026-12-29 (list 1798574094). List 1798396209 (`build/store-out-hd`) was signed but never published: its apps had
   no pictures and other folder names. `make` refuses such a list now.
 
 Open:
