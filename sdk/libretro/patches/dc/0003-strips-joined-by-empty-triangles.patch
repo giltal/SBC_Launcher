@@ -1,0 +1,13 @@
+Strips are joined by empty triangles, not by primitive restart. With the PowerVR driver of the Orange Pi boards (Mesa's pvr, under Zink)
+restart joins corners of different strips: cars smeared over the screen, 16 pictures a second where there are 58 without it.
+--- a/core/rend/gles/gles.cpp
++++ b/core/rend/gles/gles.cpp
+@@ -518,7 +518,7 @@
+ 			if (gl.gl_major > 3 || gl.gl_minor >= 2)
+ 		    	gl.border_clamp_supported = true;
+ 			gl.prim_restart_supported = false;
+-			gl.prim_restart_fixed_supported = true;
++			gl.prim_restart_fixed_supported = false;
+ 			gl.single_channel_format = GL_RED;
+ 		}
+ 		else
