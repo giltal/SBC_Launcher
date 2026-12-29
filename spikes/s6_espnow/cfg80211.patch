@@ -1,0 +1,23 @@
+ESP-NOW from a Wi-Fi Direct device. cfg80211 lets those send only public action frames;
+ESP-NOW's are vendor specific, with Espressif's number. Nothing else is allowed by this.
+(The same gate RPINOW opens, https://github.com/chrmlinux/RPINOW.)
+
+--- a/net/wireless/mlme.c
++++ b/net/wireless/mlme.c
+@@ -765,10 +765,16 @@
+ 			 */
+ 			break;
+ 		case NL80211_IFTYPE_P2P_DEVICE:
++			/* ESP-NOW: a vendor action frame with Espressif's OUI */
++			if (mgmt->u.action.category == WLAN_CATEGORY_VENDOR_SPECIFIC &&
++			    params->len >= 24 + 15 &&
++			    !memcmp(params->buf + 25, "\x18\xfe\x34", 3))
++				break;
+ 			/*
+ 			 * fall through, P2P device only supports
+ 			 * public action frames
+ 			 */
++			fallthrough;
+ 		case NL80211_IFTYPE_NAN:
+ 		default:
+ 			err = -EOPNOTSUPP;
