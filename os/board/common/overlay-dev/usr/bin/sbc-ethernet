@@ -6,12 +6,25 @@ for m in r8152 ax88179_178a asix cdc_ether cdc_ncm rndis_host smsc95xx smsc75xx 
 done
 # With the cable pulled out, its way to the internet must not stand before that of Wi-Fi
 echo 1 > /proc/sys/net/ipv4/conf/all/ignore_routes_with_linkdown
+# A USB adapter can stop sending ("Tx status -71" again and again) and stay so for an hour: seen on the Zero 3W under a long copy.
+# When its errors grow at three looks in a row, it is taken off the bus and connected anew, as if it had been pulled out.
+stuck() {
+	e=$(cat "$1/statistics/tx_errors" 2>/dev/null) || return 1
+	last=0; bad=0; [ -f "/run/net-$2.errors" ] && read -r last bad < "/run/net-$2.errors"
+	if [ "$e" -gt "$last" ]; then bad=$((bad + 1)); else bad=0; fi
+	echo "$e $bad" > "/run/net-$2.errors"
+	[ $bad -ge 3 ] || return 1
+	u=$(dirname "$(readlink -f "$1/device")"); [ -w "$u/authorized" ] || return 1
+	echo "sbc: $2 does not send any more ($e errors), connecting it anew" > /dev/kmsg
+	rm -f "/run/net-$2.errors"; echo 0 > "$u/authorized"; sleep 1; echo 1 > "$u/authorized"
+}
 while :; do
 	for n in /sys/class/net/*; do
 		i=${n##*/}
 		# On the USB bus as a host or part of the chip, and not Wi-Fi. The USB-C gadget is on a bus of its own.
 		case "$(basename "$(readlink -f "$n/device/subsystem")")" in usb|platform) ;; *) continue;; esac
 		[ ! -e "$n/phy80211" ] || continue
+		stuck "$n" "$i" && continue
 		pid=/run/udhcpc-$i.pid
 		[ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null && continue
 		ip link set "$i" up
