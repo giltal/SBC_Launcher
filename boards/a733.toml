@@ -1,5 +1,4 @@
-# Boards with the Allwinner A733: Orange Pi Zero 3W, 4 Pro, Zero 4. Read from the kernel sources and speed-dreams-console's notes,
-# NOT yet from a board: confirm every value there and record the output in docs/A733.md.
+# Boards with the Allwinner A733: Orange Pi Zero 3W, 4 Pro, Zero 4. Seen on a Zero 3W with 1 GB: docs/A733.md.
 name = "Orange Pi (A733)"
 id = "a733"                   # what papp_board_id() tells apps
 soc = "Allwinner A733"
@@ -16,7 +15,9 @@ driver = "powervr"            # OpenGL is Zink on Mesa's Vulkan driver
 apis = ["es2", "es3", "gl21"]
 gl21_provider = "mesa"
 safe_size = [1280, 720]
-env = "PVR_GEOM_AFTER_FRAG_BARRIERS=0"      # for our Mesa patch 0116: a picture's geometry does not wait for the last picture's pixels
+# PVR_...: for our Mesa patch 0116, a picture's geometry does not wait for the last picture's pixels.
+# MESA_...: 4 samples a point are 5 times slower with this driver (docs/A733.md); games that ask for the extension do without it then
+env = "PVR_GEOM_AFTER_FRAG_BARRIERS=0 MESA_EXTENSION_OVERRIDE=-GL_EXT_multisampled_render_to_texture"
 
 [clocks]
 steady_mhz = 1400             # the fast cores' least for apps that ask for a steady clock

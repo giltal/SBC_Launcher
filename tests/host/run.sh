@@ -73,6 +73,7 @@ if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
   else echo "SKIP console emulators: unshare is not allowed here"; fi
   GPU=gpu; ldconfig -p | grep -q libEGL_mesa || { GPU=; echo "SKIP GPU: no Mesa EGL here (Debian/Ubuntu: libegl-mesa0, libegl-dev, libgles-dev)"; }
   [ -z "$GPU" ] || [ -z "$EMU" ] || EMU="$EMU testgl"
+  python3 tests/app_env.py "$PWD/$B/pc" || touch $B/appenv.failed
   STORE="store sysup"; PYS=python3; $PYS -c "import cryptography" 2>/dev/null || PYS=/usr/bin/python3       # it may be there but not in a virtual environment
   [ -x $B/pc/lx-store ] && $PYS -c "import cryptography" 2>/dev/null || { STORE=; echo "SKIP Store: needs libcurl and OpenSSL headers (libcurl4-openssl-dev) and python3-cryptography"; }
   # each part has a launcher of its own, so they can run side by side

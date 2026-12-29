@@ -15,7 +15,7 @@ enum { APP_UID = 65534, APP_GID = 65534, KILL_AFTER_EXIT_MS = 1000 };
 #define EXIT_RELAUNCH 0x52454C41                 /* PAPP_EXIT_RELAUNCH */
 #define EXIT_OPEN 0x4F50454E                     /* PAPP_EXIT_OPEN_APP */
 
-static char s_cache[200];                        /* "MESA_SHADER_CACHE_DIR=..." */
+static const char *s_data = "/data"; static char s_cache[200];                        /* "MESA_SHADER_CACHE_DIR=..." */
 static const char *s_espn, *s_wifi; static bool s_radio;      /* lx-espnow; this app has asked for it */
 static const char *s_run, *s_cg_root;            /* s_cg_root: our control group for apps, or NULL */
 static char s_cg[160];                           /* the running app's */
@@ -57,13 +57,19 @@ static int kill_group(void)
 	return s_reaped ? 0 : kill(s_pid, SIGKILL);
 }
 
+/* Compiled shaders are kept between starts. The folder belongs to the apps' user, like nothing else in data.
+ * Not at the start of lx-core: data is mounted only after that. */
+static void shader_folder(void)
+{
+	char c[160]; snprintf(c, sizeof c, "%.140s/shaders", s_data); *s_cache = 0;
+	if ((mkdir(c, 0700) == 0 || errno == EEXIST) && (geteuid() || lchown(c, APP_UID, APP_GID) == 0)) snprintf(s_cache, sizeof s_cache, "MESA_SHADER_CACHE_DIR=%s", c);
+	else logf_("%s: %s", c, strerror(errno));
+}
+
 int app_init(const char *run, const char *root, const char *data, const char *espnow, const char *wifi)
 {
 	s_run = run; s_cg_root = root; s_espn = espnow; s_wifi = wifi;
-	/* Compiled shaders are kept between starts. The folder belongs to the apps' user, like nothing else in data */
-	char c[160]; snprintf(c, sizeof c, "%.140s/shaders", data);
-	if ((mkdir(c, 0700) == 0 || errno == EEXIST) && (geteuid() || lchown(c, APP_UID, APP_GID) == 0)) snprintf(s_cache, sizeof s_cache, "MESA_SHADER_CACHE_DIR=%s", c);
-	else logf_("%s: %s", c, strerror(errno));
+	s_data = data;
 	if (!root) return 0;
 	if (mkdir(root, 0755) && errno != EEXIST) { logf_("%s: %s", root, strerror(errno)); return -1; }
 	/* Limits work only if every level above hands the controllers down */
@@ -96,7 +102,7 @@ static int make_group(void)
 static void child(int sock, int logw, int drm, pid_t core, char **argv) __attribute__((noreturn));
 static void child(int sock, int logw, int drm, pid_t core, char **argv)
 {
-	static char *env[] = { "PATH=/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8", "MESA_SHADER_CACHE_MAX_SIZE=32M", NULL, NULL, NULL, NULL };
+	static char *env[] = { "PATH=/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8", "MESA_SHADER_CACHE_MAX_SIZE=32M", [12] = NULL };
 	const char *m; static char mem[200];
 	if (s_cg_root && wr(s_cg, "cgroup.procs", "0")) { m = "control group"; goto bad; }
 	/* Move the descriptors out of the way of 0..4 first */
@@ -116,7 +122,7 @@ static void child(int sock, int logw, int drm, pid_t core, char **argv)
 	signal(SIGPIPE, SIG_DFL);
 	int e = 4;
 	if (*s_cache) env[e++] = s_cache;
-	if (*g_profile.gpu_env) env[e++] = g_profile.gpu_env;
+	for (char *v = strtok(g_profile.gpu_env, " "); v && e < 11; v = strtok(NULL, " ")) env[e++] = v;      /* a copy: this is the child */
 	if (s_cg_root) { snprintf(mem, sizeof mem, "LX_CGROUP=%s", s_cg); env[e] = mem; }
 	if (chdir("/tmp")) { m = "/tmp"; goto bad; }
 	execve(s_run, argv, env);
@@ -132,7 +138,7 @@ int app_start(int argc, char **argv)
 	int sv[2] = { -1, -1 }, lp[2] = { -1, -1 }, drm = -1, err;
 	char *av[34] = { "lx-run" };
 	for (int i = 0; i < argc; i++) av[i + 1] = argv[i];
-	s_launches++;
+	s_launches++; shader_folder();
 	if (s_cg_root && make_group()) return -errno;
 	if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) || pipe2(lp, O_CLOEXEC)) goto fail;
 	drm = display_app_fd();

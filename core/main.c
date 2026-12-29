@@ -36,9 +36,9 @@ static int load_profile(const char *path)
 	FILE *f = fopen(path, "r"); char l[256], sec[32] = "";
 	if (!f) { logf_("%s: %s", path, strerror(errno)); return -1; }
 	while (fgets(l, sizeof l, f)) {
-		char k[32], v[96];
+		char k[32], v[160];
 		if (sscanf(l, " [%31[^]]", sec) == 1) continue;
-		if (sscanf(l, " %31[A-Za-z0-9_] = \"%95[^\"]\"", k, v) != 2 && sscanf(l, " %31[A-Za-z0-9_] = %95[^ #\r\n]", k, v) != 2) continue;
+		if (sscanf(l, " %31[A-Za-z0-9_] = \"%159[^\"]\"", k, v) != 2 && sscanf(l, " %31[A-Za-z0-9_] = %159[^ #\r\n]", k, v) != 2) continue;
 		if (!*sec && !strcmp(k, "name")) snprintf(g_profile.name, sizeof g_profile.name, "%.47s", v);
 		if (!*sec && !strcmp(k, "id")) snprintf(g_profile.board, sizeof g_profile.board, "%.31s", v);
 		if (!strcmp(sec, "display") && !strcmp(k, "app_plane")) snprintf(g_profile.app_plane, sizeof g_profile.app_plane, "%.31s", v);
@@ -48,7 +48,7 @@ static int load_profile(const char *path)
 		if (!strcmp(sec, "sound") && !strcmp(k, "device")) snprintf(g_profile.sound, sizeof g_profile.sound, "%.63s", v);
 		if (!*sec && !strcmp(k, "tier")) g_profile.tier = atoi(v);
 		if (!strcmp(sec, "gpu") && !strcmp(k, "safe_size")) sscanf(l, " safe_size = [%d , %d", &g_profile.safe_w, &g_profile.safe_h);
-		if (!strcmp(sec, "gpu") && !strcmp(k, "env") && strchr(v, '=')) snprintf(g_profile.gpu_env, sizeof g_profile.gpu_env, "%.95s", v);
+		if (!strcmp(sec, "gpu") && !strcmp(k, "env") && strchr(v, '=')) snprintf(g_profile.gpu_env, sizeof g_profile.gpu_env, "%.159s", v);
 		if (!strcmp(sec, "radio") && !strcmp(k, "espnow")) snprintf(g_profile.espnow, sizeof g_profile.espnow, "%.95s", v);
 		if (!strcmp(sec, "clocks") && !strcmp(k, "gpu") && !strchr(v, '/')) snprintf(g_profile.gpu_clock, sizeof g_profile.gpu_clock, "%.47s", v);
 		if (!strcmp(sec, "clocks") && !strcmp(k, "steady_mhz")) g_profile.steady_mhz = atoi(v);

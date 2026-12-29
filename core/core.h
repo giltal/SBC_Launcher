@@ -15,7 +15,7 @@ typedef struct {                             /* boards/<name>.toml */
 	int max_upscale, app_mem_mb, safe_w, safe_h, tier, steady_mhz;
 	char gpu_clock[48];                  /* its name in /sys/class/devfreq */
 	char espnow[96];                     /* the Wi-Fi driver's setting for ESP-NOW, a file in /sys; "none" = it needs none; empty = no ESP-NOW */
-	char gpu_env[96];                    /* one more variable for apps: a setting of the GPU driver, NAME=value */
+	char gpu_env[160];                   /* more variables for apps: settings of the GPU driver, NAME=value NAME=value */
 } profile_t;
 extern profile_t g_profile;
 
