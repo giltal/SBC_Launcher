@@ -108,7 +108,7 @@ Decided: only apps that were played on a board, and no community apps at first. 
 
 - **Space Karting HD**, **Dustline HD** and **Gorgewing HD**: in the Store since 2026-12-28 (list 1798415175, signed by the owner); Space Karting HD 1.1.0 since 2026-12-29 (list 1798574094). List 1798396209 (`build/store-out-hd`) was signed but never published: its apps had
   no pictures and other folder names. `make` refuses such a list now.
-- **Emulators**: twelve with a free licence (GPL) since 2026-12-29 (list 1798575949). Nine more are prepared, not published yet:
+- **Emulators**: twelve with a free licence (GPL) since 2026-12-29 (list 1798575949). Nine more the same day (list 1798577677):
   Atari 800, Lynx and Spectrum (free licences), and SNES, Genesis, Master System, Game Gear, MAME and FB Alpha, which may be given away but not sold:
   **if boards or the launcher are ever sold, these six have to leave the Store first.**
   The setup of a new board offers what the Store has, by category.
