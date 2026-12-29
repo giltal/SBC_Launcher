@@ -35,6 +35,7 @@ static uint32_t s_seq, s_wiphy; static uint64_t s_wdev, s_cookie; static uint8_t
 static bool s_have, s_open, s_started, s_only, s_paused, s_joined, s_look, s_no_off, s_said; static int s_chan, s_want; static uint32_t s_net;      /* s_net: MHz of the network it is on, 0 = none */
 static int64_t s_stay_end; static uint16_t s_fseq;
 static struct { uint64_t cookie; uint32_t id; uint8_t mac[6]; int64_t end; } s_p[PEND];     /* sent, and not heard of yet; id 0 = free */
+static struct { uint64_t cookie; bool ack; } s_early[8]; static int s_earlyn;      /* what became of a packet can be told before the kernel has said its number */
 static struct { uint8_t mac[6]; uint16_t seq; } s_from[SENDERS]; static unsigned s_fromn;
 static const uint8_t ALL[6] = { 255, 255, 255, 255, 255, 255 };
 
@@ -99,6 +100,11 @@ static void got_frame(const uint8_t *f, size_t len, int rssi)
 	m.len = n; m.channel = s_chan; m.rssi = rssi < -128 ? -128 : rssi > 0 ? 0 : rssi;
 	tell(&m, d);
 }
+static bool sent(uint64_t cookie, bool ack)
+{
+	for (int i = 0; i < PEND; i++) if (s_p[i].id && s_p[i].cookie == cookie) { tell_sent(s_p[i].id, s_p[i].mac, ack || !memcmp(s_p[i].mac, ALL, 6) ? SENT_OK : SENT_NO_ACK); s_p[i].id = 0; return true; }
+	return false;
+}
 /* what the kernel tells by itself: packets, what became of ours, the end of a stay, the network */
 static void event(const struct nlmsghdr *h)
 {
@@ -109,9 +115,8 @@ static void event(const struct nlmsghdr *h)
 	if (!s || LEN(s) != 8 || memcmp(DATA(s), &s_wdev, 8)) return;
 	if (g->cmd == NL80211_CMD_FRAME && f) { s = get(b, n, NL80211_ATTR_RX_SIGNAL_DBM); got_frame(DATA(f), LEN(f), s ? (int)*(const uint32_t *)DATA(s) : 0); }
 	else if (g->cmd == NL80211_CMD_FRAME_TX_STATUS && c) {
-		for (int i = 0; i < PEND; i++) if (s_p[i].id && !memcmp(DATA(c), &s_p[i].cookie, 8)) {
-			tell_sent(s_p[i].id, s_p[i].mac, get(b, n, NL80211_ATTR_ACK) || !memcmp(s_p[i].mac, ALL, 6) ? SENT_OK : SENT_NO_ACK); s_p[i].id = 0; break;
-		}
+		uint64_t k; memcpy(&k, DATA(c), 8); bool ack = get(b, n, NL80211_ATTR_ACK);
+		if (!sent(k, ack) && s_earlyn < 8) { s_early[s_earlyn].cookie = k; s_early[s_earlyn++].ack = ack; }
 	} else if (g->cmd == NL80211_CMD_CANCEL_REMAIN_ON_CHANNEL && c && !memcmp(DATA(c), &s_cookie, 8)) s_stay_end = 0;
 }
 /* Sends m and waits for its answer; cb gets every message that answers it. 0 or -errno */
@@ -273,7 +278,7 @@ static void send_packet(const espn_msg_t *q, const uint8_t *d)
 	size_t n = en_build(f, s_mac, q->mac, s_fseq++ & 0xfff, (uint32_t)random(), 2, d, q->len);
 	if (!s_started || !n || !q->len || i == PEND) { tell_sent(q->id, q->mac, SENT_FAILED); return; }
 	for (int k = 0; k < 6; k++) {
-		stay(STAY_MS);                                        /* inside a stay the driver sends at once */
+		s_earlyn = 0; stay(STAY_MS);                          /* inside a stay the driver sends at once */
 		begin(&m, s_fam, NL80211_CMD_FRAME, 0); put_dev(&m); put32(&m, NL80211_ATTR_WIPHY_FREQ, mhz(s_chan));
 		if (!s_no_off) put(&m, NL80211_ATTR_OFFCHANNEL_TX_OK, NULL, 0);
 		put(&m, NL80211_ATTR_FRAME, f, n); e = ask(&m, cb_cookie, &cookie);
@@ -284,6 +289,7 @@ static void send_packet(const espn_msg_t *q, const uint8_t *d)
 	}
 	if (e) { if (!s_said) fail("sending", e); s_said = true; tell_sent(q->id, q->mac, SENT_FAILED); return; }
 	s_p[i].cookie = cookie; s_p[i].id = q->id; memcpy(s_p[i].mac, q->mac, 6); s_p[i].end = ms() + SENT_MS;
+	for (int k = 0; k < s_earlyn; k++) if (s_early[k].cookie == cookie) { sent(cookie, s_early[k].ack); break; }
 }
 
 static void info(int ok)
