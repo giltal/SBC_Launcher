@@ -152,7 +152,7 @@ The test of the whole idea.
 
 **You:** bring the H618 board.
 
-**An image for Orange Pi boards with the A733 came first (2026-12-29, `docs/A733.md`): it starts in the emulator, no board has run it yet.**
+**An image for Orange Pi boards with the A733 came first (2026-12-29, `docs/A733.md`): a Zero 3W with 1 GB runs it: menu, Store, games on the GPU. Wi-Fi, Bluetooth and the speed of smooth edges are fixed for the next image.**
 The rest of this phase is not begun.
 
 ### Build

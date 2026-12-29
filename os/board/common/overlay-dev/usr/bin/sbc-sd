@@ -8,6 +8,7 @@ say() { echo "$*" > /run/card.new; mv /run/card.new /run/card.txt; }      # the 
 die() { echo "$*"; say "failed $*"; exit 1; }
 say looking
 part=$(readlink -f "/sys/dev/block/$(mountpoint -d /)")          # .../mmcblk0/mmcblk0p2
+case $part in */dm-*) part=$(readlink -f "$part"/slaves/*);; esac      # a second system inside partition 2 (a733)
 card=$(basename "$(dirname "$part")"); disk=/dev/$card; part=$(basename "$part"); sd=/dev/${part%[0-9]}4
 fs() { blkid -p -s TYPE -o value "$sd"; }
 make() { echo "making exFAT on $sd"; say making; mkfs.exfat -L SBC "$sd" && sync && : > $MARK && sync; }

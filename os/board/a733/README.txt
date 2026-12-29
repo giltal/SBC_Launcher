@@ -5,7 +5,8 @@ wifi.txt         ssid=<name>
                  password=<password>
                  country=<two letters, optional>
                  Read once; later in Settings -> Wi-Fi.
-sbc.env          extraargs=mem=1G       makes a bigger board behave like a 1 GB one.
+sbc.env          dtb=zero4.dtb           for an Orange Pi Zero 4 (its own first loader is needed too).
+                 extraargs=mem=1G       makes a bigger board behave like a 1 GB one.
                  extraargs=sbc.shell    a login on HDMI in place of the launcher.
                  extraargs="mem=1G sbc.shell"    more than one: in quotes.
 

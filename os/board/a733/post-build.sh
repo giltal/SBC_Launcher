@@ -7,4 +7,4 @@ sh "$(dirname "$0")/../common/post-build.sh" "$T"
 [ -s "$S/$F" ] || { echo "no $S/$F: run os/board/a733/sources.sh" >&2; exit 1; }
 install -D -m 644 "$S/$F" "$T/lib/firmware/powervr/$F"; install -D -m 644 "$S/LICENSE.powervr" "$T/lib/firmware/powervr/LICENSE.powervr"
 # The Wi-Fi chip's comes with the card, from Orange Pi's image (card.sh)
-ln -sfn /boot/aic8800d80 "$T/lib/firmware/aic8800d80"
+rm -f "$T/lib/firmware/aic8800d80"; ln -sfn /boot/aic8800d80 "$T/lib/firmware/aic8800D80"        # a capital D: the driver's own spelling

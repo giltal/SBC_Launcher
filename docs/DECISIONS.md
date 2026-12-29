@@ -98,6 +98,8 @@
 - **One system for the chip, one card image for each board.** The boards differ in the device tree and in where the firmware lies, not in the system.
 - **MBR and no second place for a system.** The firmware lies in sectors 16 to 65039, where a GPT and our slot record would be. `lx-update` therefore writes only to
   cards with a GPT, and says so on others. Two places need GRUB to choose between them; that comes after the board has started once.
+  **Done 2026-12-29:** both systems inside partition 2, the second one as a piece cut out by the kernel (`dm-mod.create`). Not an extended partition: that would give `/sd` another
+  number, and a card that is flashed again has to find its games in the old place. Not files on partition 1: a FAT that is written to when the plug is pulled can lose everything on it.
 - **Start-up scripts are shared** (`os/board/common/`). What differs is in `/etc/sbc-board.conf` of each board.
 - **Kernel and Mesa from patched trees** (`os/board/a733/sources.sh`) and not Buildroot's own: the chip is in neither yet. Mesa's patches are those of
   speed-dreams-console, measured there on this GPU.

@@ -10,8 +10,8 @@ AIC8800_SDIO_SOURCE = aic8800-usb-$(AIC8800_SDIO_VERSION).tar.gz
 AIC8800_SDIO_DL_SUBDIR = aic8800-usb
 AIC8800_SDIO_LICENSE = GPL-2.0
 AIC8800_SDIO_MODULE_SUBDIRS = src/SDIO/driver_fw/driver/aic8800
-# Where the driver looks for the chip's firmware is compiled in
-AIC8800_SDIO_MODULE_MAKE_OPTS = CONFIG_AIC_FW_PATH=/lib/firmware/aic8800d80
+# Where the driver looks for the chip's firmware is compiled in; it adds the chip's name to it: /lib/firmware/aic8800D80
+AIC8800_SDIO_MODULE_MAKE_OPTS = CONFIG_AIC_FW_PATH=/lib/firmware
 # The kernel has Allwinner's drivers, but this slot is run by the normal one, which switches the chip on itself
 AIC8800_SDIO_MODULE_MAKE_OPTS += CONFIG_AW_BSP=n
 

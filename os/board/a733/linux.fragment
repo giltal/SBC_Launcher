@@ -6,6 +6,10 @@ CONFIG_SQUASHFS_LZ4=y
 CONFIG_EXFAT_FS=y
 CONFIG_VFAT_FS=y
 CONFIG_EXT4_FS=y
+# The second system has no partition of its own: grub.cfg says where it is
+CONFIG_MD=y
+CONFIG_BLK_DEV_DM=y
+CONFIG_DM_INIT=y
 CONFIG_DEBUG_INFO_NONE=y
 # CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT is not set
 
