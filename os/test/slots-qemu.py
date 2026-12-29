@@ -66,7 +66,7 @@ class Board:
         return bool(ok)
     def sh(self, cmd, secs=60):
         self.n += 1; at = len(self.out); self.q.stdin.write(f"echo S''T{self.n}; {cmd}; echo E''N{self.n}\n".encode()); self.q.stdin.flush()
-        m = self.wait(rf"(?s)ST{self.n}\n(.*)EN{self.n}\n", secs, at); return m[1] if m else "(no answer)"
+        m = self.wait(rf"(?s)ST{self.n}(?:\[[^\n]*)?\n(.*)EN{self.n}(?:\[[^\n]*)?\n", secs, at); return m[1] if m else "(no answer)"      # a message of the kernel may end up on the same line
     def until(self, cmd, pattern, secs):
         end = time.time() + secs
         while True:
