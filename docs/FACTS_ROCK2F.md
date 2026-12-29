@@ -692,7 +692,7 @@ only. Round trips measured on the side that asks:
 - With the driver as it is: no packet to all arrives, and we hear nothing for 32 of every 85 ms (47 gaps in 4 s), so the P4 lost 37 of 100. Not
   the cause: length of the stays, power saving, Bluetooth driver unloaded, `bt_on` = 0. The cause is `enable_nullcts` = 1.
 - Joined, 10 pings to the router: none lost, 18 ms on average, 120 ms at most.
-- Not tried: a Wi-Fi network on another channel or on 5 GHz, how the controller feels meanwhile, long runs, encrypted peers, two ROCK 2F,
+- Not tried: a Wi-Fi network on another 2.4 GHz channel (5 GHz: see below), how the controller feels meanwhile, long runs, encrypted peers, two ROCK 2F,
   speed at which we send. The driver measured also had a try at the monitor mode fault, taken out afterwards.
 - Monitor mode crashes the driver.
 
@@ -710,6 +710,8 @@ only. Round trips measured on the side that asks:
 - Off the network for the app (`set_only`) and back: joined again after 1.9 s. An app that is stopped by force: `lx-espnow` ends, the driver's setting is back at N.
 - Starting while the Wi-Fi looks for its network took 0.2 to 1.6 s; `lx-espnow` waits up to 8 s for the radio.
 - Afterwards 10 pings to the router: none lost.
+- System 2026.12.29-2058 installed the same evening, 5 GHz network (channel 36), ESP-NOW on channel 1: 3 % lost (7 of 200, 9 of 300 at 32 bytes; 5 of 100 at 1470 bytes),
+  11 / 20 ms. Wi-Fi goes on beside it but slowly: 20 pings to the router, none lost, 181 ms on average instead of 3; normal again right after.
 
 ## Wheels with force
 

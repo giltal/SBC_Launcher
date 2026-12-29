@@ -22,7 +22,7 @@ What it needs in the system, both open for ESP-NOW only:
 |---|---|
 | Encrypted peers | `add_peer` says `PAPP_E_UNSUPPORTED`: nothing goes out readable that should be secret |
 | `set_rate` | Accepted, without effect: the driver chooses |
-| Joined to a Wi-Fi network at 5 GHz | `joined` = 0 and `start()`'s channel counts; the radio goes to and fro. Not tried |
+| Joined to a Wi-Fi network at 5 GHz | `joined` = 0 and `start()`'s channel counts; the radio goes to and fro: about 3 % lost, and the network slow meanwhile. A game must send again what matters, or use `set_only` |
 | Not on a network | The search for known networks stops between `start()` and `stop()` |
 | A packet that comes twice (our acknowledgement was lost) | Given to the app once |
 
