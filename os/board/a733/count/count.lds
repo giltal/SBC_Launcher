@@ -1,0 +1,1 @@
+SECTIONS { . = 0; .text : { *(.head) *(.text*) *(.rodata*) . = ALIGN(0x1000); } _size = .; /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } .bad : { *(.data*) *(.bss*) *(.got*) } ASSERT(SIZEOF(.bad) == 0, "no place for data") }

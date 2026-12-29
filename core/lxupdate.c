@@ -23,6 +23,7 @@
 #include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/wait.h>
@@ -35,9 +36,9 @@ static const struct { int n; long start, size; const char *name; } k_part[3] = {
 /* Where the firmware lies in a GPT's place (a733) there is an MBR with four partitions, and 2 holds both systems. Sectors from its start, as in os/board/a733/genimage.cfg. */
 enum { ENV = 2359296, ENV_COPY = ENV + 8, AREA = 2361344 }; static const long k_in[2][2] = { { 0, 1048576 }, { 1179648, 2228224 } };      /* [b][kernel] */
 typedef struct { char name[200]; long long size; unsigned char sha[32]; } file_t;
-typedef struct { char slot, next; int left; } rec_t;                /* next: being tried, 0 = none */
+typedef struct { char slot, next; int left; unsigned id; } rec_t;   /* next: being tried, 0 = none; id: of the try, where the firmware counts */
 static char s_disk[64], s_card[32], s_run, s_url[300], s_board[32], s_ca[200], *s_text; static unsigned char s_key[KEYS][32]; static int s_keys;
-static bool s_mbr, s_grub_writes; static long s_area;             /* the second kind of card; its loader has shown that it can write */
+static bool s_mbr; static long s_area;                            /* the second kind of card */
 static const char *s_dir;                                         /* --unsigned: the files are here */
 static char s_version[40] = "unknown"; static long long s_serial;
 static struct { char board[32], version[40], text[300]; long long serial; file_t root, kernel; } s_new;
@@ -70,14 +71,14 @@ static void find_card(void)                                      /* the one that
 static void rec_word(const char *p, rec_t *r, bool *ok)
 {
 	if (!strncmp(p, "lx_slot=", 8)) { r->slot = p[8]; *ok = p[8] == 'a' || p[8] == 'b'; } else if (!strncmp(p, "lx_try=", 7)) r->next = strcmp(p + 7, "none") ? p[7] : 0;
-	else if (!strncmp(p, "lx_left=", 8)) r->left = atoi(p + 8); else if (!strcmp(p, "lx_write=yes")) s_grub_writes = true;
+	else if (!strncmp(p, "lx_left=", 8)) r->left = atoi(p + 8); else if (!strncmp(p, "lx_id=", 6)) r->id = (unsigned)strtoul(p + 6, NULL, 10);
 }
 #define GRUB "# GRUB Environment Block\n"
 static uint32_t crc(const unsigned char *d, size_t n) { uint32_t c = ~0u; while (n--) { c ^= *d++; for (int k = 0; k < 8; k++) c = c >> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c; }
-static void rec_make(unsigned char b[SEC], char slot, char next, int left)      /* as U-Boot's "env import -c" reads it */
+static void rec_make(unsigned char b[SEC], char slot, char next, int left, unsigned id)      /* as U-Boot's "env import -c" reads it */
 {
 	char t[8] = "none"; if (next) { t[0] = next; t[1] = 0; }
-	if (s_mbr) { char x[200]; int n = snprintf(x, sizeof x, GRUB "lx_slot=%c\nlx_try=%s\nlx_left=%d\nlx_write=%s\n", slot, t, left, s_grub_writes ? "yes" : "no"); memset(b, '#', SEC); memcpy(b, x, n); return; }
+	if (s_mbr) { char x[200]; int n = snprintf(x, sizeof x, GRUB "lx_slot=%c\nlx_try=%s\nlx_left=%d\nlx_id=%u\n", slot, t, left, id); memset(b, '#', SEC); memcpy(b, x, n); return; }
 	memset(b, 0, SEC); char *p = (char *)b + 4; p += sprintf(p, "lx_slot=%c", slot) + 1; p += sprintf(p, "lx_try=%s", t) + 1; sprintf(p, "lx_left=%d", left);
 	uint32_t c = crc(b + 4, SEC - 4); for (int i = 0; i < 4; i++) b[i] = c >> 8 * i;
 }
@@ -86,11 +87,11 @@ static bool rec_from(const unsigned char b[SEC], rec_t *r)
 	bool ok = false;
 	if (s_mbr) {
 		char x[SEC + 1], *at = x; memcpy(x, b, SEC); x[SEC] = 0; if (strncmp(x, GRUB, sizeof GRUB - 1)) return false;
-		*r = (rec_t){ 'a', 0, 0 }; for (char *p; (p = strsep(&at, "\n"));) rec_word(p, r, &ok);
+		*r = (rec_t){ .slot = 'a' }; for (char *p; (p = strsep(&at, "\n"));) rec_word(p, r, &ok);
 		return ok;
 	}
 	uint32_t c = crc(b + 4, SEC - 4); for (int i = 0; i < 4; i++) if (b[i] != (c >> 8 * i & 255)) return false;
-	*r = (rec_t){ 'a', 0, 0 };
+	*r = (rec_t){ .slot = 'a' };
 	for (const char *p = (const char *)b + 4; p < (const char *)b + SEC && *p; p += strlen(p) + 1) {
 		rec_word(p, r, &ok);
 	}
@@ -100,18 +101,30 @@ static int disk_open(int how) { int fd = open(s_disk, how | O_CLOEXEC); if (fd <
 static bool gpt(void) { unsigned char b[SEC]; int fd = disk_open(O_RDONLY); bool y = pread(fd, b, SEC, SEC) == SEC && !memcmp(b, "EFI PART", 8); close(fd); return y; }      /* the slot record's sectors belong to the firmware on other cards */
 static bool two_places(void) { return s_mbr || gpt(); }
 static void kind(void) { s_area = sysnum(2, "start"); s_mbr = !gpt() && sysnum(2, "size") == AREA && s_area > 0; }
+/* Their UEFI does not write to the card. So os/board/a733/count, which GRUB starts, counts in two UEFI variables; here they are only read. */
+static bool uefi(const char *name, void *v, size_t n)
+{
+	static const char dir[] = "/sys/firmware/efi/efivars"; char p[160]; unsigned char b[64]; snprintf(p, sizeof p, "%s/%s-5bc1a733-1c0e-4a7b-9d21-6c782d747279", dir, name);
+	int fd = open(p, O_RDONLY | O_CLOEXEC); if (fd < 0 && !mount("efivarfs", dir, "efivarfs", MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL)) fd = open(p, O_RDONLY | O_CLOEXEC);
+	if (fd < 0) return false;
+	ssize_t r = read(fd, b, sizeof b); close(fd); if (r != (ssize_t)n + 4) return false;      /* four bytes of attributes first */
+	memcpy(v, b + 4, n); return true;
+}
+static int tried(unsigned id) { uint32_t t[2]; return uefi("LxTry", t, sizeof t) && t[0] == id ? t[1] > 3 ? 3 : (int)t[1] : 0; }
+static int keeps(void) { unsigned char k; return uefi("LxKeeps", &k, 1) ? k : 0; }      /* 2: what is written there outlives a restart; 1: found out at the next start */
 static rec_t rec_read(void)
 {
-	unsigned char b[SEC]; rec_t r = { 'a', 0, 0 }; if (!two_places()) return r; long at = s_mbr ? s_area + ENV : REC, copy = s_mbr ? s_area + ENV_COPY : REC_COPY; int fd = disk_open(O_RDONLY); ioctl(fd, FLUSH, 0);
-	if (pread(fd, b, SEC, (off_t)at * SEC) != SEC || !rec_from(b, &r)) { if (pread(fd, b, SEC, (off_t)copy * SEC) != SEC || !rec_from(b, &r)) r = (rec_t){ 'a', 0, 0 }; }
-	close(fd); return r;
+	unsigned char b[SEC]; rec_t r = { .slot = 'a' }; if (!two_places()) return r; long at = s_mbr ? s_area + ENV : REC, copy = s_mbr ? s_area + ENV_COPY : REC_COPY; int fd = disk_open(O_RDONLY); ioctl(fd, FLUSH, 0);
+	if (pread(fd, b, SEC, (off_t)at * SEC) != SEC || !rec_from(b, &r)) { if (pread(fd, b, SEC, (off_t)copy * SEC) != SEC || !rec_from(b, &r)) r = (rec_t){ .slot = 'a' }; }
+	close(fd); if (s_mbr && r.next) r.left = 3 - tried(r.id);
+	return r;
 }
 static void rec_write(char slot, char next)          /* the copy and what comes after a try first; the record itself last, one sector */
 {
 	if (!two_places()) fail("This card has one place for a system.");
 	unsigned char b[SEC], c[SEC]; int fd = disk_open(O_RDWR | O_DSYNC); long at[5] = { REC_COPY, REC + 3, REC + 2, REC + 1, REC }; static const int left[5] = { 3, 0, 1, 2, 3 };
-	if (s_mbr) { at[0] = s_area + ENV_COPY; at[4] = s_area + ENV; }                                 /* GRUB counts by itself */
-	for (int i = 0; i < 5; i += s_mbr ? 4 : 1) { rec_make(b, slot, next, next ? left[i] : 0); if (pwrite(fd, b, SEC, (off_t)at[i] * SEC) != SEC || fsync(fd)) fail("The card cannot be written to: %s", strerror(errno)); }
+	unsigned id = 0; if (s_mbr) { at[0] = s_area + ENV_COPY; at[4] = s_area + ENV; if (next) { while (getrandom(&id, sizeof id, 0) != sizeof id || !id) ; } }      /* counted elsewhere */
+	for (int i = 0; i < 5; i += s_mbr ? 4 : 1) { rec_make(b, slot, next, next ? left[i] : 0, id); if (pwrite(fd, b, SEC, (off_t)at[i] * SEC) != SEC || fsync(fd)) fail("The card cannot be written to: %s", strerror(errno)); }
 	ioctl(fd, FLUSH, 0); if (pread(fd, c, SEC, (off_t)at[4] * SEC) != SEC || memcmp(b, c, SEC)) fail("The card does not keep what is written to it.");
 	close(fd);
 }
@@ -270,12 +283,13 @@ int main(int argc, char **argv)
 	find_card(); kind(); rec_t r = rec_read(); char other = s_run == 'a' ? 'b' : 'a'; bool proving = r.next && r.next == s_run && r.slot != s_run, fell = r.next && r.next != s_run && !r.left;
 	if (!strcmp(what, "trying")) return !proving;
 	if (!strcmp(what, "good")) { alone(); if (proving || r.slot != s_run) rec_write(s_run, 0); say("system %c is the one to start from now on", s_run); return 0; }
-	if (!strcmp(what, "status")) { say("running %c version %s\nstarts %c trying %s tries left %d%s", s_run, s_version, r.slot, r.next == 'a' ? "a" : r.next == 'b' ? "b" : "none", r.left, fell ? "\nthe last update did not start" : ""); if (s_mbr) say("the loader can write: %s", s_grub_writes ? "yes" : "no"); return 0; }
+	if (!strcmp(what, "status")) { say("running %c version %s\nstarts %c trying %s tries left %d%s", s_run, s_version, r.slot, r.next == 'a' ? "a" : r.next == 'b' ? "b" : "none", r.left, fell ? "\nthe last update did not start" : ""); if (s_mbr) say("the firmware can count tries: %s", keeps() > 1 ? "yes" : keeps() ? "known after a restart" : "no"); return 0; }
 	say("V %s\t%s", s_version, fell ? "The last update did not start, so the old system is running again." : "");
 	if (!strcmp(what, "check")) { offer(); if (s_new.serial > s_serial) say("O %s\t%s", s_new.version, s_new.text); else say("N"); return 0; }
 	alone();
 	if (!two_places()) fail("This board cannot install a system by itself yet: put the new one on the card with a PC. Apps and games stay.");
-	if (s_mbr && !s_grub_writes) fail("This board's loader cannot write to the card, so it could not go back if a new system does not start. Put the new one on the card with a PC. Apps and games stay.");
+	if (s_mbr && keeps() == 1) fail("Restart the board once, then try again. It finds out whether it could go back to this system.");
+	if (s_mbr && keeps() < 2) fail("This board's firmware does not count how often a system was started, so it could not go back if a new system does not start. Put the new one on the card with a PC. Apps and games stay.");
 	if (access(s_mbr ? "/boot/grub.cfg" : "/boot/boot.scr", R_OK)) fail("The board is still starting. Try again in a moment.");
 	if (proving) fail("This system was installed just now and is still being checked. Try again in a minute.");
 	if (!strcmp(what, "back")) {

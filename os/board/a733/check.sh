@@ -13,11 +13,11 @@ for c in zero3w 4pro; do
 	t "$c: MBR with the disk's signature that GRUB names" sh -c "grep -q '^label: dos' '$W/$c' && grep -qi '^label-id: 0x5bc1a733' '$W/$c' && grep -q 'PARTUUID=5bc1a733-02' '$OS/board/a733/grub.cfg'"
 	t "$c: the first partition is behind the firmware" test "$(sec "$S" img1)" = 65536
 	t "$c: the card's fourth partition has its place" test "$(($(stat -c %s "$S") / 512))" -lt 4194304
-	for f in board.cfg grub.cfg sbc.env README.txt EFI/BOOT/bootaa64.efi; do t "$c: boot partition has $f" mcopy -n -i "$S@@32M" "::$f" "$W/$c-${f##*/}"; done
+	for f in board.cfg grub.cfg lxcount.efi sbc.env README.txt EFI/BOOT/bootaa64.efi; do t "$c: boot partition has $f" mcopy -n -i "$S@@32M" "::$f" "$W/$c-${f##*/}"; done
 	A=$(($(sec "$S" img2) * 512)); K=$(stat -c %s "$I/kernel.vfat")
 	t "$c: partition 2 is as large as lx-update expects" grep -q "img2 : start= *262144, size= *2361344," "$W/$c"
 	t "$c: its kernel and device tree" sh -c "cmp -n $K -i 0:$((A + 1048576 * 512)) '$I/kernel.vfat' '$S' && grep -qx 'set dtb=$c.dtb' '$W/$c-board.cfg' && mcopy -n -i '$I/kernel.vfat' ::Image '$W/$c-Image' && mcopy -n -i '$I/kernel.vfat' ::$c.dtb '$W/$c-board.dtb'"
-	for r in 2359296 2359304; do t "$c: slot record at $r" sh -c "dd if='$S' bs=512 skip=\$((262144 + $r)) count=1 2>/dev/null | tr -d '#' | tr '\\n' ' ' | grep -qx ' GRUB Environment Block lx_slot=a lx_try=none lx_left=0 lx_write=no '"; done
+	for r in 2359296 2359304; do t "$c: slot record at $r" sh -c "dd if='$S' bs=512 skip=\$((262144 + $r)) count=1 2>/dev/null | tr -d '#' | tr '\\n' ' ' | grep -qx ' GRUB Environment Block lx_slot=a lx_try=none lx_left=0 lx_id=0 '"; done
 	t "$c: the system is on partition 2" cmp -n "$(stat -c %s "$I/rootfs.squashfs")" -i "0:$(($(sec "$S" img2) * 512))" "$I/rootfs.squashfs" "$S"
 done
 t "zero3w: device tree" grep -aqi 'zero *3w' "$W/zero3w-board.dtb"

@@ -22,10 +22,17 @@ Their firmware lies where a GPT and the slot record would be, and an MBR has fou
 |---|---|---|---|---|
 | system a | its kernel and device trees | system b | its kernel and device trees | slot record, copy |
 
-The same numbers are in `os/board/a733/genimage.cfg`, `grub.cfg` and `core/lxupdate.c`. The card has this from the first flashing on; one flashed before 2026-12-29 22:00 has not,
+The same numbers are in `os/board/a733/genimage.cfg`, `grub.cfg` and `core/lxupdate.c`. The card has this from the first flashing on; one flashed before 2026-12-29 22:00 has not (and one before 2026-12-30 has no `lxcount.efi`),
 and says so. System b has no partition: the kernel cuts it out of partition 2 (`dm-mod.create=` in `grub.cfg`) and `/` is `/dev/dm-0`.
-The slot record is a GRUB environment block of one sector. GRUB counts the tries itself, so the firmware has to be able to write to the card. It tries that at the first start
-and leaves `lx_write=yes`; without it `lx-update` installs nothing, for there would be no way back.
+The slot record is a GRUB environment block of one sector: which system starts, which one is on trial, and the number of that trial.
+
+**Who counts the tries.** This firmware (edk2-a733) refuses every write to the card, on purpose; found on the Zero 3W on 2026-12-29, where GRUB's `save_env` had left the
+record as it was. It does keep settings of its own. So GRUB starts `lxcount.efi` (`os/board/a733/count/`, 8 KB), which counts in the UEFI variable `LxTry` and ends; GRUB goes on.
+If that fails or was the third try, the old system starts. Linux only reads the variables. `LxKeeps` becomes 1 at the first start and 2 at the second, if it was still there:
+only then does `lx-update` install something, for without it there would be no way back.
+
+A card flashed between 2026-12-29 22:00 and 2026-12-30 gets this over the network: `os/board/a733/loader.sh`, run on the board with the three files of the new image, then two
+restarts, then the `lx-update` of the new image from `/tmp`. Tried in the emulator (`SLOTS_OLD=` in `os/test/slots-qemu.py`), not yet on a board.
 
 ## What happens
 
@@ -64,7 +71,8 @@ What anybody may download must not tell about the PC it was built on: `build.sh`
 `os/test/slots-qemu.py`, started by `os/test/run.sh`: real U-Boot, our boot script, whole image. A card whose boot script knows one system only, two updates in a row, back, a system that cannot start, one whose
 launcher is missing, the plug pulled while installing, a damaged record, wrong key, wrong board, older version, damaged download. `tests/ui_sysup.py`: the screen and the tool.
 
-For the A733 the same parts, without the old card, with the real GRUB, UEFI and the board's own kernel: `os/test/a733.sh`.
+For the A733 the same parts, without the old card, with the real GRUB and the board's own kernel, and QEMU's UEFI, once with settings that it forgets: `os/test/a733.sh`.
+That UEFI writes to the card, the board's does not: what is only tried here is not yet true there.
 
 ## Why not RAUC
 

@@ -5,7 +5,8 @@
 
 <u-boot.bin> may be a UEFI (.fd) and <Image for QEMU> then "-": the card of the A733 boards, with its own GRUB and kernel.
 
-Each part has a card and a board of its own; they run side by side. Not a test of the board's own, older U-Boot."""
+Each part has a card and a board of its own; they run side by side. Not a test of the board's own, older U-Boot.
+SLOTS_OLD=<card image> adds a card of the A733 from before 2026-12-30, whose loader could not count."""
 import base64, functools, http.server, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sdk", "tools"))
 import firmware, store
@@ -41,13 +42,13 @@ web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet,
 
 class Board:
     def __init__(self, name):
-        self.name = name; self.img = f"{tmp}/{name}.img"; self.n = 0; run("cp", "--sparse=always", card, self.img); os.truncate(self.img, 8 << 30)
+        self.name = name; self.vars = f"{tmp}/{name}.vars"; uefi and shutil.copy(os.path.dirname(uboot) + "/edk2-arm-vars.fd", self.vars); self.img = f"{tmp}/{name}.img"; self.n = 0; run("cp", "--sparse=always", os.environ["SLOTS_OLD"] if name == "older" else card, self.img); os.truncate(self.img, 8 << 30)
         e = f"{tmp}/{name}.env"; open(e, "w").write('extraargs="console=ttyAMA0 loglevel=6"\ndtb=\n' if uefi else "extraargs=console=ttyAMA0 loglevel=6\n"); v = self.img + ("@@32M" if uefi else "@@16M")
         if uefi: run("mcopy", "-o", "-i", v, e, "::sbc.env")
         else: run("mdel", "-i", v, "::Image"); run("mcopy", "-o", "-i", v, kernel, "::Image"); run("mcopy", "-o", "-i", v, f"{tmp}/{DTB}", "::" + DTB); run("mcopy", "-o", "-i", v, e, "::sbc.env")
         self.out = bytearray(); self.log = open(f"slots-{name}.log", "wb", 0); self.on()
     def on(self):
-        self.q = subprocess.Popen([*MACHINE, "-monitor", "none", "-serial", "stdio", "-bios", uboot, *(["-device", "nvme,drive=sd,serial=1,bootindex=0"] if uefi else ["-device", "sdhci-pci", "-device", "sd-card,drive=sd"]), "-drive", f"if=none,id=sd,format=raw,cache=unsafe,file={self.img}",
+        self.q = subprocess.Popen([*MACHINE, "-monitor", "none", "-serial", "stdio", *(["-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={uboot}", "-drive", f"if=pflash,unit=1,format=raw,file={self.vars}"] if uefi and self.name != "forgets" else ["-bios", uboot]), *(["-device", "nvme,drive=sd,serial=1,bootindex=0"] if uefi else ["-device", "sdhci-pci", "-device", "sd-card,drive=sd"]), "-drive", f"if=none,id=sd,format=raw,cache=unsafe,file={self.img}",
             "-device", "qemu-xhci", "-netdev", "user,id=net", "-device", "usb-net,netdev=net"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         def pump(q):
             while (b := q.stdout.read1(4096)): self.out.extend(b); self.log.write(b)
@@ -74,6 +75,8 @@ class Board:
             if re.search(pattern, r) or time.time() > end: return r
             time.sleep(1)
     def reboot(self): at = len(self.out); self.q.stdin.write(b"reboot\n"); self.q.stdin.flush(); return at
+    def known(self):                                                  # a UEFI: that its settings outlive a restart shows at the second start
+        if uefi: at = self.reboot(); return self.login(at)
     def ready(self): self.until("ip addr; cat /run/sd.log", r"(?s)10\.0\.2\.15.*is ready|is ready.*10\.0\.2\.15", 90); self.sh("ps | grep -c x")
     def source(self, name, k=None): self.sh(f"printf 'board {board}\\nurl http://10.0.2.2:{web.server_port}/{name}/system.lxu\\nkey {k or key}\\n' > /data/update.conf")
     def install(self, name, secs=240): self.source(name); return self.sh("lx-update install 2>&1 | grep -v ^P", secs)
@@ -86,7 +89,7 @@ def twice(b):                                                     # the whole li
     b.check("as it was flashed: system a starts", b.login() and sys_("a") in b.text(), b.text()); b.ready()
     r = b.sh("lx-update status; lx-update trying || echo settled"); b.check("nothing is pending", "running a" in r and "trying none" in r and "settled" in r, r)
     b.sh("echo kept > /sd/saves/a.txt; echo kept > /data/b.txt; sync")
-    if uefi: r = b.sh("lx-update status"); b.check("GRUB could write its sector at the first start", "can write: yes" in r, r)
+    if uefi: r = b.sh("lx-update status"); b.check("whether it could go back is not known at the first start", "known after a restart" in r, r); b.source("good"); r = b.sh("lx-update install"); b.check("so nothing is installed yet", "Restart the board once" in r, r); b.known(); b.ready(); r = b.sh("lx-update status"); b.check("at the second start it is", "count tries: yes" in r, r)
     b.source("good"); r = b.sh("lx-update check"); b.check("a newer system is offered", "O v-good\tFor the test." in r, r)
     for n, t in (("old", "\nN\n"), ("other", "not signed"), ("wrongboard", "another board"), ("nothing", "Try again later")): b.source(n); r = b.sh("lx-update check"); b.check(f"{n}: not offered", t in r and "\nO " not in r, r)
     r = b.install("old"); b.check("an older one is not installed", "not newer" in r, r)
@@ -102,14 +105,22 @@ def twice(b):                                                     # the whole li
     b.cut(); at = len(b.out); b.on(); b.check("after the plug was pulled it is still a", b.login(at) and "running a" in b.sh("lx-update status"), b.text(at))
     b.ready(); r = b.sh("lx-update back; lx-update status"); b.check("back: the system before is to be tried", "trying b" in r, r); at = b.reboot(); b.check("and starts", b.login(at) and "running b" in b.sh("lx-update status"), b.text(at))
 def broken(b, name, secs):                                        # it does not start, or not well: three tries, then the old one
-    b.login(); b.ready(); r = b.install(name); b.check("is installed", "\nD\n" in r, r); at = b.reboot()
+    b.login(); b.known(); b.ready(); r = b.install(name); b.check("is installed", "\nD\n" in r, r); at = b.reboot()
     b.check("three tries, then the old system is back", bool(b.wait(rf"(?s)({sys_('b')}.*){{3}}{sys_('a')}", secs, at)) and b.login(b.text(at).rfind(sys_("a")) + at), b.text(at)); r = b.sh("lx-update status"); b.check("it says so", "running a" in r and "did not start" in r, r)
     b.ready(); b.source("good"); r = b.sh("lx-update check"); b.check("a repaired one can be had", "O v-good" in r and "did not start" in r, r)
     at = b.reboot(); b.check("no more tries later", b.login(at) and sys_("b") not in b.text(at), b.text(at))
 def garbage_(b): broken(b, "garbage", 300)
 def nolauncher(b): broken(b, "nolauncher", 500); b.ready(); r = b.sh("cat /data/log/update-failed.txt"); b.check("why is written down", "ends by itself" in r and "restarting" in r, r)
+def forgets(b):                                                   # a UEFI whose settings end with the power: no update, and it starts all the same
+    b.login(); b.cut(); at = len(b.out); b.on(); b.check("starts again", b.login(at), b.text(at)); b.ready(); r = b.install("good"); b.check("nothing is installed without a way back", "\nD\n" not in r and "Restart the board once" in r, r)
+def older(b):                                                     # a card from before the firmware counted: gets the new loader over the network, then the new system
+    os.mkdir(tmp + "/www/loader"); [shutil.copy(f, f"{tmp}/www/loader/{os.path.basename(f).lower()}") for f in (images + "/grub.cfg", images + "/lxcount.efi", images + "/efi-part/EFI/BOOT/bootaa64.efi", os.path.dirname(os.path.abspath(__file__)) + "/../board/a733/loader.sh", os.path.dirname(images) + "/target/usr/sbin/lx-update")]
+    b.login(); b.ready(); b.sh("echo kept > /sd/saves/a.txt; mkdir /tmp/l; cd /tmp/l; for f in grub.cfg lxcount.efi bootaa64.efi loader.sh lx-update; do wget -q http://10.0.2.2:%d/loader/$f; done; chmod +x lx-update" % web.server_port)
+    r = b.sh("sh loader.sh /tmp/l; ls /boot; mount | grep /boot; ./lx-update status"); b.check("gets the new loader", "is the new one" in r and "(ro" in r and "tries: no" in r, r); b.known(); b.known(); b.ready()
+    b.sh("mkdir /tmp/l; cd /tmp/l; wget -q http://10.0.2.2:%d/loader/lx-update; chmod +x lx-update" % web.server_port); b.source("good"); r = b.sh("/tmp/l/lx-update status; /tmp/l/lx-update install | grep -v ^P", 240); b.check("then the new system", "tries: yes" in r and "\nD\n" in r, r)
+    at = b.reboot(); b.check("which starts", b.login(at) and sys_("b") in b.text(at), b.text(at)); b.ready(); r = b.until("lx-update status", "starts b trying none", 120); b.check("and proves itself, with all files", "starts b trying none" in r and "kept" in b.sh("cat /sd/saves/a.txt"), r)
 def cut(b):                                                       # the power goes at bad moments
-    b.login(); b.ready(); b.source("good"); b.q.stdin.write(b"lx-update install\n"); b.q.stdin.flush(); b.wait(r"\nP 3\d", 120); b.cut(); at = len(b.out); b.on()
+    b.login(); b.known(); b.ready(); b.source("good"); b.q.stdin.write(b"lx-update install\n"); b.q.stdin.flush(); b.wait(r"\nP 3\d", 120); b.cut(); at = len(b.out); b.on()
     b.check("the plug was pulled while installing: the old system starts", b.login(at) and sys_("b") not in b.text(at) and "trying none" in b.sh("lx-update status"), b.text(at)); b.ready()
     r = b.install("good"); b.check("the next attempt works", "\nD\n" in r, r); b.sh("sync"); b.cut()
     with open(b.img, "r+b") as f: f.seek(REC * 512); f.write(os.urandom(512))          # half a write to the record
@@ -131,8 +142,10 @@ load ${devtype} ${devnum}:1 ${kernel_addr_r} Image; load ${devtype} ${devnum}:1 
     r = b.sh("ls /boot; mount | grep boot; cmp /boot/boot.scr /usr/share/lx/boot.scr && echo same"); b.check("the boot script is the new one, the old one is kept, partition 1 is read-only again", "boot.old" in r and "boot.new" not in r and "vfat (ro" in r and "same" in r, r)
     at = b.reboot(); b.check("the new system starts", b.login(at) and "starting system b" in b.text(at), b.text(at)); b.ready(); r = b.sh("cat /sd/saves/a.txt; lx-update status"); b.check("with everything that was on /sd", "kept" in r and "running b" in r, r)
 
-parts = {"first": first, "life": twice, "garbage": garbage_, "nolauncher": nolauncher, "cut": cut}
-if uefi: del parts["first"]                                        # there are no such cards
+parts = {"first": first, "life": twice, "garbage": garbage_, "nolauncher": nolauncher, "cut": cut, "forgets": forgets, "older": older}
+if "SLOTS_OLD" not in os.environ: del parts["older"]
+if uefi: del parts["first"]
+else: del parts["forgets"]                                        # there are no such cards
 def one(n):
     b = None
     try: b = Board(n); parts[n](b)
