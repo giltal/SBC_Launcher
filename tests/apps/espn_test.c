@@ -2,6 +2,7 @@
  *   espn_test          checks
  *   espn_test none     where there is no ESP-NOW
  *   espn_test wait     waits for a packet until it is asked to end, then returns 7
+ *   espn_test only     on a board: off its Wi-Fi network and back
  *   espn_test gone     the radio's program ends meanwhile */
 #include "papp/papp.h"
 #include <string.h>
@@ -23,6 +24,13 @@ int main(int argc, char **argv)
 	if (argc > 1 && !strcmp(argv[1], "gone")) {
 		CHECK(E->start(1) == PAPP_E_OK && E->send(NULL, "gone", 4) > 0); while ((r = E->recv(&rx, in, sizeof in, 3000)) >= 0) {}
 		CHECK(r == PAPP_E_UNSUPPORTED); CHECK(E->start(1) == PAPP_E_UNSUPPORTED); CHECK(E->info(&i) == PAPP_E_OK && !i.present); return bad;
+	}
+	if (argc > 1 && !strcmp(argv[1], "only")) {                          /* on a board that is on a Wi-Fi network */
+		CHECK(E->info(&i) == PAPP_E_OK && i.present && i.joined); CHECK(E->set_only(true) == PAPP_E_OK && E->get_only() == 1); CHECK(E->start(6) == PAPP_E_OK);
+		papp_delay_ms(3000); CHECK(E->info(&i) == PAPP_E_OK && !i.joined && i.channel == 6); CHECK(E->send(NULL, "x", 1) > 0); CHECK(E->sent(&s, 2000) == 1 && s.status == PAPP_ESPN_SENT_OK);
+		E->stop(); CHECK(E->set_only(false) == PAPP_E_OK && E->get_only() == 0);
+		for (r = 0; r < 150 && !(E->info(&i) == PAPP_E_OK && i.joined); r++) papp_delay_ms(100);
+		papp_log("back on the network after %d ms\n", r * 100); CHECK(i.joined); return bad;
 	}
 	for (int k = 0; k < (int)sizeof out; k++) out[k] = k * 7;
 	CHECK(E->send(NULL, out, 1) == PAPP_E_UNSUPPORTED); CHECK(E->recv(&rx, in, 9, 0) == PAPP_E_UNSUPPORTED); CHECK(E->set_rate(NULL, 0) == PAPP_E_UNSUPPORTED); CHECK(E->start(14) == PAPP_E_ARG);

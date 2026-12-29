@@ -696,6 +696,21 @@ only. Round trips measured on the side that asks:
   speed at which we send. The driver measured also had a try at the monitor mode fault, taken out afterwards.
 - Monitor mode crashes the driver.
 
+**As built for apps** (2026-12-29, `docs/ESPNOW.md`): the image's modules, launcher and `lx-espnow` in memory, the P4's own test app on both sides, the P4 joined to a Wi-Fi network too.
+
+| | |
+|---|---|
+| ROCK 2F asks, joined, 200 x 32 / 1470 bytes | none lost, 12 / 19 ms. The trial program took 9.3 ms (32 bytes) in the same minute: the radio was busier than in the table above |
+| ROCK 2F asks, not joined, 200 x 32 bytes | none lost, 11 ms |
+| 1500 x 250 bytes, joined | 4 lost, 12 ms, most 72 ms |
+| P4 asks, 200 x 32 bytes | all 200 answered |
+| We send as fast as we can, 32 / 1470 bytes | 1542 / 177 packets a second, all acknowledged |
+| P4 sends as fast as it can, 32 bytes | 1934 packets in 4 s |
+
+- Off the network for the app (`set_only`) and back: joined again after 1.9 s. An app that is stopped by force: `lx-espnow` ends, the driver's setting is back at N.
+- Starting while the Wi-Fi looks for its network took 0.2 to 1.6 s; `lx-espnow` waits up to 8 s for the radio.
+- Afterwards 10 pings to the router: none lost.
+
 ## Wheels with force
 
 2026-12-28, system 2030, a Logitech G25 made through uinput (`vpad wheel`), as the kernel's `hid-lg4ff` would show it: steering, pedals and paddle arrive, the spring of the user holds outside

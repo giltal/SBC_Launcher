@@ -193,7 +193,7 @@ static void wpa(const char *cmd)
 static void pause_wifi(void)
 {
 	if (s_paused || !(s_only || (s_started && !s_net))) return;
-	wpa("DISCONNECT"); s_paused = true;
+	wpa("ABORT_SCAN"); wpa("DISCONNECT"); s_paused = true;
 	for (int k = 0; k < 50 && !look() && s_net; k++) usleep(20000);
 }
 static void resume_wifi(void) { if (s_paused) wpa("RECONNECT"); s_paused = false; }      /* networks the user has switched off stay off */
@@ -242,7 +242,7 @@ static int stay(int len)
 	if (ms() < s_stay_end) return 0;
 	msg_t m; begin(&m, s_fam, NL80211_CMD_REMAIN_ON_CHANNEL, 0); put_dev(&m); put32(&m, NL80211_ATTR_WIPHY_FREQ, mhz(s_chan)); put32(&m, NL80211_ATTR_DURATION, len);
 	s_stay_end = ms() + len + 100;                                /* in case its end is never told; set first: the end may come at once */
-	int e = ask(&m, cb_cookie, &s_cookie); if (e) s_stay_end = ms() + 20;
+	int e = ask(&m, cb_cookie, &s_cookie); if (e) s_stay_end = ms() + 45;
 	return e;
 }
 static void end_stay(void)                                            /* and wait for it */
@@ -259,7 +259,7 @@ static int start(int chan)
 	if (open_radio()) return 0;
 	int e = knob("1"); if (e) { fail("the driver's setting", e); return 0; }
 	s_want = chan; s_started = true; look(); pause_wifi(); set_channel();
-	for (int k = 0; k < 50 && (e = stay(STAY_MS)); k++) usleep(20000);      /* something else may be at the radio: a search for networks */
+	for (int k = 0; k < 160 && (e = stay(STAY_MS)); k++) usleep(50000);     /* a search for networks that has begun has the radio for seconds */
 	if (e) { fail("staying on the channel", e); stop(); return 2; }
 	return 1;
 }
