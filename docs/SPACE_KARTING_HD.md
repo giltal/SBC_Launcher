@@ -10,7 +10,7 @@ Its id is `giltal.spacekarting_hd` and its data is in `/sd/data/spacekarting_hd`
 
 - Same: the race itself. `sim.c`, `ai.c`, `kart.c`, `items.c`, `track.c` are the original's, without their drawing: speeds, tracks, rivals, items and times are its own.
 - New: everything seen and heard. No picture or sound file: models, textures, sky and music are made by the program at its start, in about 5 s on the board.
-- Left out: racing between two consoles (the P4's own radio, ESP-NOW, is not here).
+- Racing other consoles over ESP-NOW, since 1.1.0: see below. Also against a P4 with the original game.
 
 | File | |
 |---|---|
@@ -20,6 +20,26 @@ Its id is `giltal.spacekarting_hd` and its data is in `/sd/data/spacekarting_hd`
 | `world.c` | the canyon in 128 pieces, tunnels, river; shadows of the sun, worked out once |
 | `fx.c`, `render.c` | light, flames, sparks; camera, karts |
 | `ui.c`, `audio.c`, `main.c` | display and menus; sound, music; the game's states |
+| `net.c` | races with other consoles, the original's file |
+
+## Races between consoles
+
+Two to four players, each with a console and a screen of their own. In the menu, one picks HOST A RACE, the others JOIN A RACE; the host's track, laps and level count, LEFT and RIGHT choose how many
+computer drivers fill the grid. The two rows are there only where the board has ESP-NOW (`docs/ESPNOW.md`). No router is needed.
+
+How it works is told at the top of `net.h`: the host works out the race and sends the whole world 15 times a second; the others fly their own kart at once and are put right by what comes. The packets
+are the original's (version 3), so `kart_t`, `obj_t`, `ai_t`, the tracks and the drivers must stay as they are there; whoever changes one of them raises `NET_VERSION`.
+
+Different from the original:
+
+- Who looks for a race tries all channels, half a second each, unless the console is on a 2.4 GHz network. A P4 looks only on its own: channel 1, or its Wi-Fi network's.
+- What comes over the air is checked before it is used (`world_ok()`): the packets are not signed, anybody near can send them.
+- A player's number is drawn, not taken from the Wi-Fi address.
+- START opens the menu, but the race goes on; the computer flies the kart meanwhile. Only the host can restart.
+
+A host that quits in the game's menus says so. One that is ended from the HOME menu cannot (`send()` then returns `PAPP_E_EXIT`): the others see WAITING FOR THE HOST and look for another race after 20 s.
+
+`tests/karts.py` races two launchers on the PC over `tests/air.py`, which loses 8 % of the packets and delays the rest. On the ROCK 2F: `docs/FACTS_ROCK2F.md`.
 
 ## What the GPU taught us
 
@@ -36,5 +56,5 @@ Measured on the ROCK 2F, 2026-12-27 (`docs/FACTS_ROCK2F.md`). Good for any game 
 
 ## For tests
 
-`auto` the computer drives, `track N`, `driver N`, `laps N`, `rivals N`, `level N`, `skip N` starts N seconds into the race, `still` stops time, `secs N` ends after N s, `nosound`, `fps`, `log`,
+`auto` the computer drives, `host N` offers a race and starts it with N players, `join` joins the first one found, `track N`, `driver N`, `laps N`, `rivals N`, `level N`, `skip N` starts N seconds into the race, `still` stops time, `secs N` ends after N s, `nosound`, `fps`, `log`,
 `samples 0` without smooth edges, `show N` the driver's choice, `parts` leaves one part of the picture out after the other and says what each costs.

@@ -107,6 +107,7 @@ One of each kind, before breadth.
 
 - [x] e3d GL backend, then the demo show and Space Karting (`docs/E3D.md`; the engine's nine other games run with it too)
 - [x] Space Karting HD, a fork of Space Karting made for this GPU (`docs/SPACE_KARTING_HD.md`, 2026-12-27; in the Store since 2026-12-28)
+- [x] Space Karting HD: races between consoles over ESP-NOW, also against a P4 (2026-12-29; 1.1.0, not in the Store yet)
 - [x] Dustline HD, the same for Dustline (`docs/DUSTLINE_HD.md`, 2026-12-27; in the Store since 2026-12-28)
 - [ ] Quake with a GL renderer, then Descent (both play with their own drawing by the processor since 2026-12-27)
 - [x] NES, SNES and Genesis (libretro cores instead of the P4's since 2026-12-28, with Master System, Game Gear and PC Engine: `docs/EMULATOR_COMPARISON.md`)

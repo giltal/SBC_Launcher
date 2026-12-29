@@ -150,6 +150,7 @@ uint32_t item_rgb(int type);
 void ui_font_atlas(uint8_t *la, int w, int h);         /* for tex.c: luminance and alpha */
 void ui_logo(uint8_t *rgba, int w, int h);
 int  ui_menu(const char *title, const char *const *rows, const char *const *vals, int n, int sel, float t);
+void ui_lobby(int *sel, float t, const hud_t *hu);       /* as host, looking for a race, or waiting for its start: net.h */
 void ui_results(int human, bool lap_rec, bool race_rec, float t);
 extern bool g_music_on;
 void audio_scene(bool tunnel, bool race);

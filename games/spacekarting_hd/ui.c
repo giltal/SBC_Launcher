@@ -1,5 +1,6 @@
 /* Space Karting HD: texts, the display during a race, menus. Pixels of 640 x 480, y down. */
 #include "hd.h"
+#include "net.h"
 #include "papp/fonts/font_types.h"
 #include "papp/fonts/ui_fonts.h"
 #include <stdio.h>
@@ -100,7 +101,7 @@ void ui_title(float t, const char *r1, const char *r2)
 }
 int ui_menu(const char *title, const char *const *rows, const char *const *vals, int n, int sel, float t)
 {
-    float in = stepf(0, 0.25f, t), x = -260 + 292 * in, rh = n > 9 ? 31 : 35, y = 92; ui_grad(0, 0, 400, H, 0x03060E, 0.82f, 0); ui_text(x, 34, 40, title, 0xFFFFFF, 1, -1, true); ui_skew(x - 2, 80, 250, 3, 1, 0x30D0FF, 1);
+    float in = stepf(0, 0.25f, t), x = -260 + 292 * in, rh = n > 10 ? 29 : n > 9 ? 31 : 35, y = 92; ui_grad(0, 0, 400, H, 0x03060E, 0.82f, 0); ui_text(x, 34, 40, title, 0xFFFFFF, 1, -1, true); ui_skew(x - 2, 80, 250, 3, 1, 0x30D0FF, 1);
     for (int i = 0; i < n; i++) { bool on = i == sel; float yy = y + rh * (float)i, xx = x + (on ? 8 : 0); ui_skew(xx - 6, yy, 268, rh - 5, 7, on ? 0x1C8CD8 : 0x101828, on ? 0.85f : 0.60f); if (on) ui_skew(xx - 12, yy, 4, rh - 5, 7, 0xFFE040, 1); ui_text(xx + 10, yy + (rh - 5) * 0.5f - 11, 20, rows[i], on ? 0xFFFFFF : 0xC4D0E0, 1, -1, true); if (vals[i]) { ui_text(xx + 252, yy + (rh - 5) * 0.5f - 10, 18, vals[i], on ? 0xFFF0A0 : 0x90B8D8, 1, 1, true); } }
     ui_text(x, 452, 15, "A  choose     LEFT RIGHT  change     B  back", 0x98A8BC, 1, -1, false); return 0;
 }
@@ -109,4 +110,28 @@ void ui_results(int human, bool lr, bool rr, float t)
     float in = stepf(0, 0.4f, t), x = 130 + 500 * (1 - in), y = 128; char b[48]; ui_rect(0, 0, W, H, 0x02040A, 0.35f * in); ui_text(320 + 500 * (1 - in), 74, 44, "RESULTS", 0xFFFFFF, 1, 0, true); int o[MAX_KARTS]; for (int i = 0; i < g_w.nk; i++) o[g_w.k[i].place - 1] = i;
     for (int r = 0; r < g_w.nk; r++) { const kart_t *k = &g_w.k[o[r]]; bool me = o[r] == human; float yy = y + 46 * (float)r; ui_skew(x, yy, 372, 40, 9, me ? 0x1C6CB0 : 0x0C1220, me ? 0.88f : 0.72f); ui_skew(x - 1, yy, 6, 40, 9, k_drivers[k->kind].body, 1); ui_text(x + 40, yy + 5, 28, place_name(r + 1), place_rgb(r + 1), 1, 0, true); ui_text(x + 84, yy + 7, 24, k_drivers[k->kind].name, me ? 0xFFF0A0 : 0xE0E8F2, 1, -1, true); if (k->done) fmt_time(b, sizeof b, k->finish_t); else snprintf(b, sizeof b, "--"); ui_text(x + 360, yy + 7, 24, b, 0xFFFFFF, 1, 1, true); }
     if ((rr || lr) && fmodf(t, 0.6f) < 0.42f) ui_text(320, 330, 26, rr ? "NEW RACE RECORD" : "NEW LAP RECORD", 0x60FF90, 1, 0, true); if (t > 2) ui_text(320, 372, 22, "PRESS A", 0xFFFFFF, 1, 0, true);
+}
+
+static void player(float x, float y, const net_player_t *p, bool me, bool host)
+{
+    const driver_def_t *D = &k_drivers[p->kind & 3]; ui_skew(x, y, 372, 36, 8, me ? 0x1C6CB0 : 0x0C1220, me ? 0.88f : 0.72f); ui_skew(x - 1, y, 6, 36, 8, D->body, 1);
+    ui_text(x + 26, y + 6, 22, D->name, me ? 0xFFF0A0 : 0xE0E8F2, 1, -1, true); ui_text(x + 360, y + 8, 18, me ? host ? "YOU, HOST" : "YOU" : host ? "HOST" : "PLAYER", 0x90B8D8, 1, 1, true);
+}
+void ui_lobby(int *sel, float t, const hud_t *hu)
+{
+    static const char *const lev[3] = { "EASY", "NORMAL", "HARD" }; int role = net_role(); bool blink = fmodf(hu->t, 1.f) < 0.6f; char b[80]; const float x = 130; const char *foot = "B  back"; float in = stepf(0, 0.25f, t);
+    ui_rect(0, 0, W, H, 0x02040A, 0.55f * in); ui_text(320, 34, 40, role == NR_HOST ? "YOUR RACE" : role == NR_SEARCH ? "JOIN A RACE" : "JOINED", 0xFFFFFF, 1, 0, true); ui_skew(195, 82, 250, 3, 1, 0x30D0FF, 1);
+    if (role == NR_HOST) {
+        const net_lobby_t *l = net_offered(); net_player_t pl[4]; int n = net_host_players(pl), ai = l->ai < MAX_KARTS - n ? l->ai : MAX_KARTS - n; snprintf(b, sizeof b, "%s     %d LAP%s     %s", k_tracks[l->track].name, l->laps, l->laps == 1 ? "" : "S", lev[l->level % 3]); ui_text(320, 96, 20, b, 0x90FFC0, 1, 0, true);
+        for (int i = 0; i < n; i++) player(x, 134 + 42 * (float)i, &pl[i], i == 0, i == 0);
+        snprintf(b, sizeof b, "+ %d COMPUTER DRIVER%s", ai, ai == 1 ? "" : "S"); ui_text(320, 310, 20, b, 0xC4D0E0, 1, 0, true); if (n > 1) ui_text(320, 352, 26, "A  START THE RACE", 0x60FF90, blink ? 1 : 0.6f, 0, true); else if (blink) ui_text(320, 352, 24, "WAITING FOR PLAYERS", 0xFFFFFF, 1, 0, true); foot = n > 1 ? "A  start     LEFT RIGHT  computer drivers     B  back" : "A  race alone     LEFT RIGHT  computer drivers     B  back";
+    } else if (role == NR_SEARCH) {
+        net_lobby_t l[NET_MAX_HOSTS]; int n = net_found(l, NET_MAX_HOSTS); if (*sel >= n) *sel = n ? n - 1 : 0; if (!n && blink) ui_text(320, 200, 24, "LOOKING FOR RACES", 0xFFFFFF, 1, 0, true);
+        for (int i = 0; i < n; i++) { bool on = i == *sel; float y = 116 + 58 * (float)i; ui_skew(100, y, 432, 52, 9, on ? 0x1C8CD8 : 0x101828, on ? 0.85f : 0.65f); if (on) ui_skew(94, y, 4, 52, 9, 0xFFE040, 1); ui_text(122, y + 4, 22, k_drivers[l[i].pl[0].kind & 3].name, 0xFFFFFF, 1, -1, true); snprintf(b, sizeof b, "%s, %d LAP%s", k_tracks[l[i].track % k_ntracks].name, l[i].laps, l[i].laps == 1 ? "" : "S"); ui_text(122, y + 29, 16, b, 0xB8D0E8, 1, -1, true); snprintf(b, sizeof b, "%s%d / 4", l[i].racing ? "RACING  " : "", l[i].np); ui_text(518, y + 14, 20, b, l[i].racing ? 0xFFA040 : 0x90FFC0, 1, 1, true); }
+        if (n) foot = "A  join     B  back";
+    } else {
+        const net_lobby_t *l = net_joined(); if (!l) { if (blink) ui_text(320, 200, 24, "ASKING THE HOST", 0xFFFFFF, 1, 0, true); }
+        else { snprintf(b, sizeof b, "%s     %d LAP%s", k_tracks[l->track % k_ntracks].name, l->laps, l->laps == 1 ? "" : "S"); ui_text(320, 96, 20, b, 0x90FFC0, 1, 0, true); for (int i = 0; i < l->np; i++) player(x, 134 + 42 * (float)i, &l->pl[i], l->pl[i].id == net_my_id(), i == 0); if (blink) ui_text(320, 352, 22, l->racing ? "THEY ARE RACING: YOU ARE IN THE NEXT ONE" : "WAITING FOR THE HOST TO START", 0xFFFFFF, 1, 0, true); }
+    }
+    if (hu->msg_t > 0) ui_text(320, 396, 24, hu->msg, hu->msg_col, clampf(hu->msg_t * 4, 0, 1), 0, true); ui_text(320, 432, 15, foot, 0xB8C4D4, 1, 0, false); snprintf(b, sizeof b, "ESP-NOW     %s", net_status()); ui_text(320, 454, 14, b, 0x8090A4, 1, 0, false);
 }

@@ -713,6 +713,20 @@ only. Round trips measured on the side that asks:
 - System 2026.12.29-2058 installed the same evening, 5 GHz network (channel 36), ESP-NOW on channel 1: 3 % lost (7 of 200, 9 of 300 at 32 bytes; 5 of 100 at 1470 bytes),
   11 / 20 ms. Wi-Fi goes on beside it but slowly: 20 pings to the router, none lost, 181 ms on average instead of 3; normal again right after.
 
+### Space Karting HD against a P4
+
+2026-12-29, system 2058, game 1.1.0 run from memory; the P4 (launcher 0.54.0) with Space Karting 1.0.2 as released. One lap, the computer flying both players' karts, channel 1.
+
+| Host | The guest's own kart moved by corrections | Others' karts | The host's worlds used |
+|---|---|---|---|
+| P4 | at most 0.04 m | 0.00 to 0.02 m on average, at most 1.3 m | all of 755 |
+| ROCK 2F, two races | at most 0.43 m | 0.00 to 0.05 m on average, at most 4.7 m, once | 839 of 859, 726 of 753 |
+
+- 60 pictures/s for most of the race on the ROCK 2F, 50 to 56 in single stretches of 2 s; as host 59.4 on average.
+- Looking for a race on all channels, a new one every half second, costs no pictures.
+- Open: the Wi-Fi chip's own address looks like one that was never set. If another ROCK 2F has the same, the two do not hear each other: `lx-espnow` drops what comes from its own address. Compare
+  `/sys/class/net/wlan0/address` as soon as there is a second board.
+
 ## Wheels with force
 
 2026-12-28, system 2030, a Logitech G25 made through uinput (`vpad wheel`), as the kernel's `hid-lg4ff` would show it: steering, pedals and paddle arrive, the spring of the user holds outside

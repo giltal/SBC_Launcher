@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "sdk", "tools"))
 import papp_build  # noqa: E402
 
-SOURCES = ["main.c", "sim.c", "kart.c", "items.c", "ai.c", "track.c", "gl.c", "geo.c", "tex.c", "models.c", "world.c", "fx.c", "render.c", "ui.c", "audio.c"]
+SOURCES = ["main.c", "sim.c", "kart.c", "items.c", "ai.c", "track.c", "gl.c", "geo.c", "tex.c", "models.c", "world.c", "fx.c", "render.c", "ui.c", "audio.c", "net.c"]
 
 # the letters are Montserrat: its licence must go along with the program
 LEGAL = os.path.join(papp_build.SDK, "v1compat", "legal.c")

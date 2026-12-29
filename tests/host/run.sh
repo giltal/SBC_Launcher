@@ -78,6 +78,11 @@ if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
   # each part has a launcher of its own, so they can run side by side
   for t in apps screen sound input life $GPU ui setup setup2 setup3 nopad clock wifi bt espnow $STORE picker others ${SD:+doom devlink} $EMU; do o=; A=apps; Y=python3; T=tests/launcher.py; X="--headless --only $t"; [ $t != devlink ] || { T=tests/devlink.py; X="--sd $PWD/$B/sd2"; }; case $t in ui) T=tests/ui.py; X=;; setup|setup2|setup3|nopad) T=tests/ui_setup.py; X="--part $t";; clock) T=tests/ui_clock.py; X=;; wifi) T=tests/ui_wifi.py; X=;; bt) T=tests/ui_bt.py; X=;; espnow) T=tests/espnow.py; X=;; store) T=tests/ui_store.py; X=; Y=$PYS;; sysup) T=tests/ui_sysup.py; X=; Y=$PYS;; picker|others) T=tests/ui_ask.py; X="--part $t";; nes|gb|sms|test|testgl) T=tests/emulators.py; X="--part $t"; A=emu;; esac; [ $t != doom ] || o="--sd $SD"; ($Y $T $X $o --bin "$PWD/$B/pc" --apps "$PWD/$B/$A" > $B/$t.log 2>&1 || touch $B/$t.failed) & done; wait
   for t in apps screen sound input life $GPU ui setup setup2 setup3 nopad clock wifi bt espnow $STORE picker others ${SD:+doom devlink} $EMU; do cat $B/$t.log; done
+  # two consoles in one race, after the others: it needs the computer's time
+  if [ -n "$GPU" ]; then
+    for t in race menu gone junk; do (timeout 280 python3 tests/karts.py --part $t --bin "$PWD/$B/pc" --apps "$PWD/$B/apps" > $B/karts-$t.log 2>&1 || touch $B/karts-$t.failed) & done; wait
+    for t in race menu gone junk; do cat $B/karts-$t.log; done
+  fi
   if ls $B/*.failed >/dev/null 2>&1; then echo "FAIL launcher"; exit 1; fi
   echo "PASS launcher and DevLink: P4 apps under lx-core, headless"
 else echo "SKIP launcher: cmake or the P4 repository missing"; fi
