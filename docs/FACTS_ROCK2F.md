@@ -676,6 +676,26 @@ bluetoothd "connected" with every packet, and it stores "last used" each time. `
 2026-12-28, system 2026.12.28-0146, installed with `lx-update install --unsigned` into b: made the good one within 25 s of the start, first picture of lx-core at 5.60 s on the kernel clock.
 The same pad connected by itself. 4111 reports in 30 s: 0.14 ms in the middle, at most 0.4 ms, no card writes in that time. `/var/lib/bluetooth` is on the card as before.
 
+## ESP-NOW with the board's own Wi-Fi
+2026-12-29, spike S6 (`spikes/s6_espnow/`), the P4 with launcher 0.54.0 beside it, channel 1, 8BitDo connected over Bluetooth. Changed modules in memory
+only. Round trips measured on the side that asks:
+
+| | 32 bytes | 250 bytes | 1470 bytes |
+|---|---|---|---|
+| ROCK 2F asks, not joined | 200 of 200, 5.2 ms | 200 of 200, 4.5 ms | 200 of 200, 10.1 ms |
+| ROCK 2F asks, joined to Wi-Fi on channel 1 | 200 of 200, 5.4 ms | | 200 of 200, 10.4 ms |
+| P4 asks, not joined | 200 of 200, 6.0 ms | | |
+| P4 asks, joined | 200 of 200, 8.3 ms, most 133 ms | | |
+
+- P4 sending as fast as it can, 32 bytes: 618 packets/s, no gap over 15 ms. Packets to all, one a second, joined: 14 heard in 15 s.
+  The P4 hears ours to all.
+- With the driver as it is: no packet to all arrives, and we hear nothing for 32 of every 85 ms (47 gaps in 4 s), so the P4 lost 37 of 100. Not
+  the cause: length of the stays, power saving, Bluetooth driver unloaded, `bt_on` = 0. The cause is `enable_nullcts` = 1.
+- Joined, 10 pings to the router: none lost, 18 ms on average, 120 ms at most.
+- Not tried: a Wi-Fi network on another channel or on 5 GHz, how the controller feels meanwhile, long runs, encrypted peers, two ROCK 2F,
+  speed at which we send. The driver measured also had a try at the monitor mode fault, taken out afterwards.
+- Monitor mode crashes the driver.
+
 ## Wheels with force
 
 2026-12-28, system 2030, a Logitech G25 made through uinput (`vpad wheel`), as the kernel's `hid-lg4ff` would show it: steering, pedals and paddle arrive, the spring of the user holds outside

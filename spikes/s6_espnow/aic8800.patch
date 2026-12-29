@@ -1,0 +1,27 @@
+ESP-NOW with the AIC8800, switched on with the module's parameter espnow=1. At every stay on a channel:
+- the chip's receive filter also takes packets of "other networks": ESP-NOW marks what it sends to all that way;
+- the chip no longer keeps the air free for Bluetooth ("enable_nullcts"): that made us deaf for 32 of every 85 ms.
+Both stay so until the driver is loaded again.
+
+--- a/rwnx_main.c
++++ b/rwnx_main.c
+@@ -548,6 +548,8 @@
+ struct semaphore aicwf_deinit_sem;
+ atomic_t aicwf_deinit_atomic;
+ 
++static bool espnow;
++module_param(espnow, bool, 0644);
+ int aicwf_dbg_level = LOGERROR;
+ module_param(aicwf_dbg_level, int, 0660);
+ #ifdef CONFIG_DYNAMIC_PWR
+@@ -4871,6 +4873,10 @@
+             rwnx_txq_offchan_deinit(rwnx_vif);
+             return -EBUSY;
+         }
++        if (espnow) {
++            rwnx_send_coex_req(rwnx_hw, 0, 0);
++            rwnx_send_set_filter(rwnx_hw, FIF_OTHER_BSS | FIF_PROBE_REQ);
++        }
+     } else {
+         /* Free the allocated element */
+         rwnx_hw->roc_elem = NULL;

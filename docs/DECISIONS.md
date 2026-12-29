@@ -110,6 +110,9 @@
 
 ## Proposed, waiting for the owner
 
+- **ESP-NOW for apps** (`PAPP_IF_ESPN`, already in the P4's header): spike S6 works. It needs `cfg80211.patch` and `aic8800.patch` in `os/patches/`, and the
+  interface in `run/` over a Wi-Fi Direct device that lx-core opens, so that apps get no network rights. The chip's changed settings only while an app uses
+  it, then back. Open: a Wi-Fi network on another channel, where the radio would have to choose. Not built.
 - **How a game asks for gl4es** (Phase 2): bit 0 of `papp_gpu_cfg_t.flags`, `PAPP_GPU_TRANSLATED`, valid only with `PAPP_GL_21`: "this game sends many
   separate polygons and cannot be changed". Where there is no gl4es, `create` ignores the bit and Mesa draws. lx-run would load `libGL` of gl4es
   over an ES 2.0 context. Only our own `papp_abi_sbc.h` changes. Not built: there is no such game yet, and S5 shows Mesa ahead in all other cases.

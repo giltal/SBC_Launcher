@@ -6,6 +6,7 @@
  *   ... say <text> [count] [mac]      sends text, once a second
  *   ... pong [secs]                   answers like the P4's espnow_test: "P" -> "R" to the sender, "H" -> "R" to all
  *   ... ping [count] [size] [mac]     finds a pong board (or uses mac), then measures the way there and back
+ * -s ms = length of a stay on the channel (400)
  * -1 = packets of ESP-NOW version 1 (at most 250 bytes). Exit 0 = something came in / less than 5 % lost.
  *
  * How: like RPINOW, over a Wi-Fi Direct device (nl80211). The radio is kept on the channel in short stays. */
@@ -26,14 +27,14 @@
 #include <time.h>
 #include <unistd.h>
 
-#define STAY_MS 400                              /* the AIC8800 driver allows 500 at most, and makes < 100 to 200 */
 
 static int nl, fam, ifi;
 static uint32_t seq, wiphy;
 static uint64_t wdev;
 static uint8_t mac[6];
-static bool have, made;
+static bool have, made, no_off;
 static int ver = 2, chan = 1;
+static int stay_ms = 400;                        /* the AIC8800 driver allows 500 at most, unless loaded with roc_dur_max */
 static int64_t stay_end;
 static uint64_t stay_cookie;
 static unsigned stays, stay_err, tx_ok, tx_noack, tx_err;
@@ -241,12 +242,16 @@ static int open_p2p(const char *ifname)
     printf("espnow: %s, our address %s, channel %d, %s\n", ifname, ms6(mac), chan, made ? "own Wi-Fi Direct device" : "the Wi-Fi Direct device that was there");
     return 0;
 }
+/* The device we made stays, for the next run. The AIC8800 driver does not end a stay when its device is removed:
+ * it uses the freed memory when the time is up, and its receiving thread dies (seen on the ROCK 2F). */
 static void close_p2p(void)
 {
     msg_t m;
-    if (!made) return;
-    begin(&m, fam, NL80211_CMD_STOP_P2P_DEVICE, 0); put_dev(&m); ask(&m, NULL, NULL);
-    begin(&m, fam, NL80211_CMD_DEL_INTERFACE, 0); put_dev(&m); ask(&m, NULL, NULL);
+    if (!have || !stay_cookie) return;
+    begin(&m, fam, NL80211_CMD_CANCEL_REMAIN_ON_CHANNEL, 0);
+    put_dev(&m);
+    put(&m, NL80211_ATTR_COOKIE, &stay_cookie, 8);
+    ask(&m, NULL, NULL);
 }
 
 static void stay(void)
@@ -256,8 +261,8 @@ static void stay(void)
     begin(&m, fam, NL80211_CMD_REMAIN_ON_CHANNEL, 0);
     put_dev(&m);
     put32(&m, NL80211_ATTR_WIPHY_FREQ, freq());
-    put32(&m, NL80211_ATTR_DURATION, STAY_MS);
-    stay_end = ms() + STAY_MS + 100;             /* in case its end is never told; set first: the end may come at once */
+    put32(&m, NL80211_ATTR_DURATION, stay_ms);
+    stay_end = ms() + stay_ms + 100;             /* in case its end is never told; set first: the end may come at once */
     int e = ask(&m, cb_cookie, &stay_cookie);
     if (!e) { stays++; return; }
     if (!stay_err++) fail("staying on the channel (goes on trying)", e);
@@ -289,14 +294,19 @@ static int tx(const uint8_t *to, const void *d, size_t len)
     msg_t m;
     uint8_t f[EN_MAX_FRAME];
     uint64_t cookie;
+    int e;
     size_t n = en_build(f, mac, to, fseq++ & 0xfff, (uint32_t)us() * 2654435761u, ver, d, len);
     if (!n) return -EMSGSIZE;
+    stay();                                      /* inside a stay the driver sends at once */
+again:
     begin(&m, fam, NL80211_CMD_FRAME, 0);
     put_dev(&m);
     put32(&m, NL80211_ATTR_WIPHY_FREQ, freq());
-    put(&m, NL80211_ATTR_OFFCHANNEL_TX_OK, NULL, 0);
+    if (!no_off) put(&m, NL80211_ATTR_OFFCHANNEL_TX_OK, NULL, 0);
     put(&m, NL80211_ATTR_FRAME, f, n);
-    int e = ask(&m, cb_cookie, &cookie);
+    e = ask(&m, cb_cookie, &cookie);
+    /* mac80211 wants that flag; a driver that has not announced it, like the AIC8800's, is refused with it */
+    if (e == -EINVAL && !no_off) { no_off = true; goto again; }
     if (e && !tx_err++) {
         fail("sending", e);
         if (e == -EOPNOTSUPP) fprintf(stderr, "espnow: the kernel refuses it: cfg80211 without cfg80211.patch\n");
@@ -334,7 +344,15 @@ static int do_monitor(const char *ifname, int secs)
     msg_t m;
     static uint8_t b[4096];
     int e, r = 3;
-    unsigned frames = 0, all = 0, one = 0;
+    unsigned frames = 0, all = 0, one = 0, pass = 1;
+    /* the AIC8800 driver refuses it while a Wi-Fi Direct device is there; that one may go only when no stay is running */
+    begin(&m, fam, NL80211_CMD_GET_INTERFACE, NLM_F_DUMP);
+    if (!ask(&m, cb_iface, &pass) && have) {
+        usleep(700000);
+        begin(&m, fam, NL80211_CMD_STOP_P2P_DEVICE, 0); put_dev(&m); ask(&m, NULL, NULL);
+        begin(&m, fam, NL80211_CMD_DEL_INTERFACE, 0); put_dev(&m);
+        if ((e = ask(&m, NULL, NULL))) fail("removing the Wi-Fi Direct device", e);
+    }
     updown(ifname, false);
     begin(&m, fam, NL80211_CMD_SET_INTERFACE, 0);
     put32(&m, NL80211_ATTR_IFINDEX, (uint32_t)ifi);
@@ -376,15 +394,27 @@ back:
 
 static int do_pong(int secs)
 {
-    unsigned n = 0;
+    unsigned n = 0, floods = 0, gaps = 0;
+    int64_t last = 0, first = 0, deaf = 0;
     for (int64_t end = ms() + secs * 1000LL; ms() < end;) {
         pkt_t *p = next(200);
+        if (p && p->len && p->d[0] == 'F') {             /* the P4's flood: when do we hear nothing? */
+            int64_t t = us();
+            if (!floods++) first = t;
+            else if (t - last > 15000) {
+                deaf += t - last;
+                if (gaps++ < 40) printf("%lld+%lld ", (long long)(last - first) / 1000, (long long)(t - last) / 1000);
+            }
+            last = t;
+            continue;
+        }
         if (!p || p->len < 1 || (p->d[0] != 'P' && p->d[0] != 'H')) continue;
         bool hello = p->d[0] == 'H';
         if (hello) show(p);
         p->d[0] = 'R';
         if (!tx(hello ? ALL : p->src, p->d, (size_t)p->len)) n++;
     }
+    if (floods) printf("\nespnow: flood: %u packets in %lld ms, %u gaps of more than 15 ms, %lld ms in all (start+length above)\n", floods, (long long)(last - first) / 1000, gaps, (long long)deaf / 1000);
     printf("espnow: answered %u\n", n);
     return n ? 0 : 3;
 }
@@ -433,15 +463,16 @@ int main(int argc, char **argv)
     const char *ifname = "wlan0";
     int o, r = 2;
     setvbuf(stdout, NULL, _IOLBF, 0);
-    while ((o = getopt(argc, argv, "+i:c:1")) != -1) {
+    while ((o = getopt(argc, argv, "+i:c:s:1")) != -1) {
         if (o == 'i') ifname = optarg;
         else if (o == 'c') chan = atoi(optarg);
+        else if (o == 's') stay_ms = atoi(optarg);
         else if (o == '1') ver = 1;
         else return 2;
     }
     char **a = argv + optind, *none[4] = { 0 };
     int n = argc - optind;
-    if (n < 1 || chan < 1 || chan > 14) { fprintf(stderr, "espnow_try [-i wlan0] [-c 1..14] [-1] info|listen|monitor|say|pong|ping ...\n"); return 2; }
+    if (n < 1 || chan < 1 || chan > 14) { fprintf(stderr, "espnow_try [-i wlan0] [-c 1..14] [-s ms] [-1] info|listen|monitor|say|pong|ping ...\n"); return 2; }
     for (int i = 0; i < n && i < 4; i++) none[i] = a[i];
     a = none;
     uint8_t m[6];

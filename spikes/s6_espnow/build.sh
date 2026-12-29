@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds cfg80211.ko with cfg80211.patch and espnow_try for the ROCK 2F, from an image build that is there already
+# Builds cfg80211.ko with cfg80211.patch, the Wi-Fi driver with aic8800.patch, and espnow_try for the ROCK 2F, from an image build that is there already
 # (os/output/dev; nothing in it is changed). With "test" also runs them in an emulator between two simulated radios.
 # build.sh [test]        output: $OUT (default ~/espnow-trial)
 set -e
@@ -19,7 +19,11 @@ patch -s -d "$W/wireless" -p3 < "$S/cfg80211.patch"
 mk M="$W/wireless"
 # the Wi-Fi driver on the board takes it only if everything it exports is as before
 diff <(awk '$3 == "net/wireless/cfg80211" {print $1, $2}' "$K/Module.symvers" | sort) <(awk '{print $1, $2}' "$W/wireless/Module.symvers" | sort) > /dev/null || { echo "cfg80211 no longer fits the driver"; exit 1; }
-echo "built: $W/wireless/cfg80211.ko $W/espnow_try"
+fresh aic "$(ls -d "$O"/build/aic8800-usb-*/)src/USB/driver_fw/drivers/aic8800"
+patch -s -d "$W/aic/aic8800_fdrv" -p1 < "$S/aic8800.patch"
+mk M="$W/aic"
+"${X}strip" -g "$W/aic/aic8800_fdrv/aic8800_fdrv.ko"
+echo "built: $W/wireless/cfg80211.ko $W/aic/aic8800_fdrv/aic8800_fdrv.ko $W/espnow_try"
 [ "$1" = test ] || exit 0
 
 Q=${QEMU:-$HOME/SBC_Launcher/os/output/qemu/host/bin/qemu-system-aarch64}
