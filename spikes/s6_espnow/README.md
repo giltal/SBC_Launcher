@@ -14,7 +14,10 @@ What the sources say (AIC8800 driver d13d079, kernel 6.1.118):
 Network cable in, an ESP32 or P4 near it on channel 1. All of it is in memory: a restart puts everything back.
 
 1. `build.sh` in WSL; copy `cfg80211.ko`, `espnow_try` and `board.sh` to `/tmp/espnow/` on the board.
-2. The other side: `esp32_node/` on an ESP32 (ESP-IDF 5.5), or `espnow_test pong` on the P4.
+2. The other side: `esp32_node/` on an ESP32 (ESP-IDF 5.5), or the P4 with `apps/espnow_test` of its own repo, over USB:
+   `papp_dev.py run-ram espnow_test.papp info` (needs `present 1`), then `... pong 600 1`. If it says `joined 1`, the P4 is on
+   a Wi-Fi network and uses that network's channel: give the same one to `board.sh` with `-c`. The P4 says nothing by itself,
+   it only answers, so start with `ping`; `listen` needs `... say hello 20` on the P4.
 3. `board.sh start`, then
    - `listen 20`: does it hear "node to all"? "node to you" comes only after we have sent something (`say hello 3`);
    - `ping 100 32`, `ping 50 1470`; with the node's address at the end if it does not find it;
