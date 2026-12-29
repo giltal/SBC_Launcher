@@ -101,4 +101,4 @@ Doom, Quake, Duke Nukem 3D, OpenTyrian, Descent and Descent II (its demo) are pl
 | Descent, Descent II | a pilot's name, PLAYER, which a pad cannot type (`pilot.h`) |
 | Whack-a-Mole 3D | a cross for the pad and the mouse, as there is no touch screen (`sdk/e3d/pad_touch.h`) |
 
-Where a licence asks for its text to go along (Duke's BUILD engine, Descent), the text is inside the app (`legal.c`).
+Where a licence asks for its text to go along (Duke's BUILD engine, Descent, the emulators that may not be sold), the text is inside the app (`legal.c`).

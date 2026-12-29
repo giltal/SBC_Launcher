@@ -80,6 +80,11 @@ def host(name, e, work):
         o = os.path.join(work, os.path.basename(s)[:-2] + ".o")
         run(papp_build.compiler() + papp_build.CFLAGS + ["-I" + work, f"-ffile-prefix-map={ROOT}/=", *(["-DEMU_PROFILE"] if os.environ.get("EMU_DEBUG") else []), f'-DPAPP_APP_VERSION="{open(ver).read().strip()}"', f"-DPAPP_CLOCK={papp_build.CLOCKS.index(e.get('clock', 'auto'))}", f"-DPAPP_MENU={papp_build.MENU}u", "-Wno-misleading-indentation", "-Wno-deprecated-non-prototype"] + (["-include", os.path.join(work, "gl_weak.h")] if s.endswith("gl_calls.c") else []) + ["-c", s, "-o", o])
         out.append(o)
+    if "legal" in e:                                     # the licence, in the program
+        o = os.path.join(work, "legal.o")
+        run(papp_build.compiler() + papp_build.CFLAGS + [f'-DNOTICE="{e["name"]}: {e["src"]}, {e["git"][0]} at {e["git"][1]}, built by github.com/giltal/SBC_Launcher (sdk/libretro)"', f'-DLEGAL="{os.path.join(SRC, e["src"], e["legal"])}"',
+            "-c", os.path.join(SDK, "v1compat", "legal.c"), "-o", o])
+        out.append(o)
     return out
 
 

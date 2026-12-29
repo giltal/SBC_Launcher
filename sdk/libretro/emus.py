@@ -3,15 +3,16 @@ giltal/RetroArch-PI pins (32688c5); so are the options, where they were measured
 LR = "https://github.com/libretro/"
 # Where the P4's own emulator was until 2026-12-28 (docs/EMULATOR_COMPARISON.md). Versions of that day, not RetroArch-PI's, which are from 2018. ".state": the
 # P4's saves are called .sav and are in another format; they stay as they are. No .zip: the picker looks inside, these cores go by the file type.
+# legal: the licence wants its text to go along with the program; the file in the core's source. None of these may be sold or be part of something that is.
 GPX = dict(src="genesisplusgx", git=(LR + "Genesis-Plus-GX", "5d0164bc3f6795c84bc1f0035554743d14604acc"), make=["-f", "Makefile.libretro", "platform=unix"], out="genesis_plus_gx_libretro.so",
-           license="Genesis Plus GX (non-commercial)", stick=1, state_ext=".state")
+           license="Genesis Plus GX (non-commercial)", legal="LICENSE.txt", stick=1, state_ext=".state")
 GAMBATTE = dict(src="gambatte", git=(LR + "gambatte-libretro", "5ab5012179b54dd2f8c142f324d3e714c98cecac"), make=["platform=unix"], out="gambatte_libretro.so", license="GPL-2.0", stick=1, xy_menu=1,
                 by_label=1, state_ext=".state")
 EMUS = {
     "nes": dict(name="NES", src="fceumm", git=(LR + "libretro-fceumm", "61d40c753596cea0895701c3a8d27c50714b21b3"), make=["-f", "Makefile.libretro", "platform=unix"], out="fceumm_libretro.so", ext=".nes",
                 roots=["nes"], license="GPL-2.0", stick=1, xy_menu=1, by_label=1, state_ext=".state"),
     "snes": dict(name="SNES", src="snes9x", git=(LR + "snes9x", "af870e0e46e02c64818d02db221040cc06d4aafc"), make=["-C", "libretro", "platform=unix"], out="libretro/snes9x_libretro.so", ext=".smc,.sfc",
-                 roots=["snes"], license="Snes9x (non-commercial)", stick=1, state_ext=".state"),
+                 roots=["snes"], license="Snes9x (non-commercial)", legal="LICENSE", stick=1, state_ext=".state"),
     "genesis": dict(GPX, name="Genesis", ext=".md,.gen,.bin,.smd", roots=["gen", "genesis"]),
     "sms": dict(GPX, name="Master System", ext=".sms", roots=["sms", "mastersystem"], xy_menu=1, by_label=1),
     "gg": dict(GPX, name="Game Gear", ext=".gg", roots=["gg", "gamegear"], xy_menu=1, by_label=1),
@@ -32,10 +33,9 @@ EMUS = {
     "a78": dict(name="Atari 7800", src="prosystem", git=(LR + "prosystem-libretro", "8a88014287c7a01cd568067e5a557d0a2b2a051f"), make=["platform=unix"], out="prosystem_libretro.so", ext=".a78",
                 roots=["a78", "atari7800"], license="GPL-2.0", stick=1, xy_menu=1, by_label=1, state_ext=".state"),
     "arcade": dict(name="Arcade", src="mame2003plus", git=(LR + "mame2003-plus-libretro", "7c1aba12a23fcb8dcd3ca23b6593a84399133e59"), make=["platform=unix"], cflags=["-fcommon"], out="mame2003_plus_libretro.so", ext=".zip",
-                   roots=["arcade", "mame"], license="MAME (non-commercial)", stick=1, names="mame", help="The game file must be one for MAME 2003-Plus, with its usual name.",
-                   opts={"mame2003-plus_skip_disclaimer": "enabled", "mame2003-plus_skip_warnings": "enabled"}),
+                   roots=["arcade", "mame"], license="MAME (non-commercial)", legal="LICENSE.md", stick=1, names="mame", help="The game file must be one for MAME 2003-Plus, with its usual name."),      # its notice at the start of a game stays: the licence forbids to remove it
     "fba": dict(name="Arcade FBA", src="fbalpha2012", git=(LR + "fbalpha2012", "c1de0e8c43d6560d9232e57ada6bbb8460168b5a"), make=["-C", "svn-current/trunk", "-f", "makefile.libretro", "platform=unix"], patches="libretro-fbalpha2012",
-                out="svn-current/trunk/fbalpha2012_libretro.so", ext=".zip", roots=["fba", "neogeo"], license="FB Alpha (non-commercial)", stick=1, names="fba", help="The game file must be one for FB Alpha 2012, with its usual name; Neo Geo games need neogeo.zip beside them."),
+                out="svn-current/trunk/fbalpha2012_libretro.so", ext=".zip", roots=["fba", "neogeo"], license="FB Alpha (non-commercial)", legal="svn-current/trunk/src/license.txt", stick=1, names="fba", help="The game file must be one for FB Alpha 2012, with its usual name; Neo Geo games need neogeo.zip beside them."),
     "n64": dict(name="Nintendo 64", src="paralleln64", git=(LR + "parallel-n64", "334998e6129debe50f7ef9c5cd1e995460ae2da8"), make=["platform=unix", "ARCH=aarch64", "HAVE_NEON=1", "FORCE_GLES=1"], patches="libretro-paralleln64",
                 cflags=["-DARM_FIX", "-DUSE_SSE2NEON"], first="linkage_aarch64.o", out="parallel_n64_libretro.so", ext=".z64,.n64,.v64", roots=["n64"], license="GPL-2.0", gl=1, keep=1, clock="full",
                 opts={"parallel-n64-cpucore": "dynamic_recompiler", "parallel-n64-gfxplugin": "rice", "parallel-n64-gfxplugin-accuracy": "low", "parallel-n64-rspplugin": "hle", "parallel-n64-screensize": "640x480",

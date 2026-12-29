@@ -1,0 +1,3 @@
+The ROM of the ZX Spectrum in this program is (c) 1982 Sinclair Research Ltd; the copyright is Amstrad's today. It is unchanged.
+Amstrad have kindly given their permission for the redistribution of their copyrighted material but retain that copyright.
+That permission is for emulators that are free of charge.

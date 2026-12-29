@@ -140,7 +140,7 @@ def build(name, sources, includes=(), libc=False, out_dir=None, link_base=0, ext
     if menu is None:
         menu = MENU if any(os.path.basename(s) == "odroid_papp.c" for s in sources) else MENUS.get(name, 0)
     sources, quirks, v1_link = v1_game(name, sources)
-    version = app_version(sources, version_dir)
+    version = runpy.run_path(os.path.join(SDK, "v1compat", "games.py"))["VERSIONS"].get(name) or app_version(sources, version_dir)
     sources, e3d_flags = e3d_game(sources)
     own = [f'-DPAPP_APP_VERSION="{version}"'] if version else []
     per_file_cflags = per_file_cflags or {}
