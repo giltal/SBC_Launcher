@@ -765,3 +765,7 @@ A joystick or wheel without a driver's name (uinput) lost its counted buttons: i
   pad connected: 3 of 3, 11 to 21 s after it had joined on 2.4 GHz. Where there is only 2.4 GHz nothing is better than before.
 - After a failed try `udhcpc` waited 20 s before it asked for an address again: now 3 s (`-A 3`).
 - For whoever measures: `lx-bt` switches Bluetooth on again when it starts, so "off" needs a stopped `bluetoothd`; `reassociate` returns before the link is gone.
+- The owner's SpeedTest over 5 GHz alone (-84 dBm), pad in use, three runs, all finished: 4.0, 2.2, 3.0 Mbit/s down, 8.8, 8.4, 9.1 up.
+- System 2026.12.30-1957 with this installed: back after 16 s, confirmed as good, on 5180 MHz, names, TLS and HTTP work in the app, pad and games there.
+- Open: at that start Wi-Fi had joined after 13.4 s, but its address came after 49.6 s: about ten requests without an answer, on 5 GHz. Seen once on this system.
+  Between two joins of the same day it mostly took 0 to 2 s.
