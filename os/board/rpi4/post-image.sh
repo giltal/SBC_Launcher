@@ -6,7 +6,7 @@ cp "$TARGET_DIR/usr/share/lx/system.txt" "$BINARIES_DIR/"
 # Copied here and not by the package rpi-firmware: that one copies them once, and an edited file would not reach the card
 cp "$D/config.txt" "$D/cmdline.txt" "$D/shell.txt" "$D/README.txt" "$BINARIES_DIR/"; cp "$D/config.txt" "$BINARIES_DIR/tryboot.txt"
 cp "$BUILD_DIR"/rpi-firmware-*/boot/LICENCE.broadcom "$BINARIES_DIR/"
-[ "$(wc -l < "$D/cmdline.txt")" = 1 ] && [ "$(head -c 33 "$D/cmdline.txt")" = "root=/dev/mmcblk0p2 lx.slot=a root" ] || { echo "cmdline.txt: one line, and lx-update changes its first words" >&2; exit 1; }
+[ "$(wc -l < "$D/cmdline.txt")" = 1 ] && [ "$(head -c 34 "$D/cmdline.txt")" = "root=/dev/mmcblk0p2 lx.slot=a root" ] || { echo "cmdline.txt: one line, and lx-update changes its first words" >&2; exit 1; }
 # Files that lx-update writes to later, in place: padded, each within one sector of the card
 pad() { { cat "$1"; head -c 480 /dev/zero | tr '\0' '\n'; } | head -c 480 > "$2"; [ "$(wc -c < "$1")" -le 480 ] || { echo "$1 is too long" >&2; exit 1; }; }
 pad "$D/user.txt" "$BINARIES_DIR/user.txt"
