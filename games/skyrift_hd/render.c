@@ -2,7 +2,7 @@
 #include "sr.h"
 
 float g_far = 1; int g_icon, g_garage = -1; float g_angle = 150, g_dist = 7.2f;
-static float s_f[3] = { 1, 0, 0 }, s_p[3], s_focal = 335, s_roll, s_tvu = -1e9f, s_tvx, s_glare; static float s_cp[3], s_cf[3], s_cr[3], s_cu[3], s_tan = 0.6f; static m4 s_vp;
+static float s_f[3] = { 1, 0, 0 }, s_p[3], s_focal = 335, s_roll, s_tvu, s_tvx, s_glare; static bool s_tv; static float s_cp[3], s_cf[3], s_cr[3], s_cu[3], s_tan = 0.6f; static m4 s_vp;
 static float dot3(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void cross(const float *a, const float *b, float *o) { float x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0]; o[0] = x; o[1] = y; o[2] = z; }
 static void norm3(float *a) { float l = 1.f / (sqrtf(dot3(a, a)) + 1e-9f); for (int k = 0; k < 3; k++) a[k] *= l; }
@@ -14,7 +14,7 @@ static tr_t s_tr[NSHIPS][TRN]; static int s_trn[NSHIPS]; static float s_trt; sta
 static void on_ship(const ship_t *s, float x, float y, float z, float o[3]) { for (int e = 0; e < 3; e++) o[e] = s->pos[e] + s->fwd[e] * x + s->up[e] * y + s->right[e] * z; }
 
 void look_cam(const float t[3]) { memcpy(s_f, t, 12); }
-void look_tv(void) { s_tvu = -1e9f; }
+void look_tv(void) { s_tv = false; }
 void render_reset(void) { part_reset(); memset(s_trn, 0, sizeof s_trn); s_focal = 335; s_roll = 0; }
 void look_burst(const float p[3], int n, uint32_t rgb, float speed)
 {
@@ -39,8 +39,8 @@ void render_step(float dt)
     /* the camera of the original: behind the ship, turning after it; on the title screen beside the track */
     float cy = cosf(s->yaw * 0.4f), sy = sinf(s->yaw * 0.4f), tf[3], k = fminf(1, dt * 6); for (int q = 0; q < 3; q++) tf[q] = f.t[q] * cy + f.r[q] * sy; norm3(tf); for (int q = 0; q < 3; q++) s_f[q] += (tf[q] - s_f[q]) * k; norm3(s_f);
     if (g_state == ST_TITLE) {
-        float du = wrapd(s->u - s_tvu); if (du > 12 || du < -120) { s_tvu = wrapu(s->u + 60 + frnd() * 35); s_tvx = (frnd() < 0.5f ? -1.f : 1.f) * (g_tr[(int)(s_tvu / STEP) % g_ns].hw * (frnd() < 0.4f ? 0.35f : 1) + (frnd() < 0.5f ? 1.5f : 4.5f)); if (tunnel_k(s_tvu) > 0) s_tvx = 4; }
-        track_point(s_tvu, s_tvx, 1.7f + fabsf(s_tvx) * 0.16f, s_p); float d[3] = { s->pos[0] - s_p[0], s->pos[1] - s_p[1], s->pos[2] - s_p[2] }, l = sqrtf(dot3(d, d)), kk = fminf(1, dt * 9); for (int q = 0; q < 3; q++) s_cf[q] += (d[q] / l - s_cf[q]) * (fabsf(du) > 50 && dot3(d, s_cf) < l * 0.9f ? 1 : kk); norm3(s_cf); s_focal = clampf(270 + l * 3.0f, 280, 480); s_roll = 0;
+        float du = wrapd(s->u - s_tvu); if (!s_tv || du > 12 || du < -120) { s_tv = true; float best = -2; for (int i = 0; i < 6; i++) { float u = wrapu(s->u + 95 - 11 * (float)i - frnd() * 6), c; frame_t a; track_frame(u, &a); c = dot3(a.t, f.t) - 0.03f * (float)i; if (c > best) { best = c; s_tvu = u; } } /* where the course bends least: no house stands between */  s_tvx = (frnd() < 0.5f ? -1.f : 1.f) * (g_tr[(int)(s_tvu / STEP) % g_ns].hw * (frnd() < 0.4f ? 0.35f : 1) + (frnd() < 0.5f ? 1.5f : 4.5f)); if (tunnel_k(s_tvu) > 0) s_tvx = 4; }
+        track_point(s_tvu, s_tvx, 1.7f + fabsf(s_tvx) * 0.16f, s_p); float d[3] = { s->pos[0] - s_p[0], s->pos[1] - s_p[1], s->pos[2] - s_p[2] }, l = sqrtf(dot3(d, d)), kk = fminf(1, dt * 9); for (int q = 0; q < 3; q++) s_cf[q] += (d[q] / l - s_cf[q]) * (dot3(d, s_cf) < l * 0.8f ? 1 : kk); norm3(s_cf); s_focal = clampf(270 + l * 3.0f, 280, 480); s_roll = 0;
     } else {
         float upv[3] = { f.u[0] * 0.5f, 0.5f + f.u[1] * 0.5f, f.u[2] * 0.5f }; norm3(upv); for (int q = 0; q < 3; q++) s_p[q] = s->pos[q] - s_f[q] * 7.2f + upv[q] * 2.5f; if (g_shake > 0) for (int q = 0; q < 3; q++) s_p[q] += (frnd() - 0.5f) * g_shake * 0.35f;
         float h = atan2f(s_f[2], s_f[0]), p = asinf(clampf(s_f[1], -1, 1)) - 7.5f * RAD; s_cf[0] = cosf(p) * cosf(h); s_cf[1] = sinf(p); s_cf[2] = cosf(p) * sinf(h); float sp = clampf(s->va / 120, 0, 1.3f), want = 335 - 70 * sp - (s->boost_t > 0 ? 35 : 0); s_focal += (want - s_focal) * fminf(1, dt * 3); s_roll += (-f.r[1] * 0.55f + s->yawrate * 0.030f - s_roll) * fminf(1, dt * 5);
@@ -126,6 +126,6 @@ void render_scene(float t)
     if (!alone) for (int i = 0; i < MAX_PROJ; i++) { const proj_t *q = &g_proj[i]; if (q->life <= 0) continue; float p[3]; track_point(q->u - (q->type == WPN_ROCKET ? 0.8f : 0), q->x, q->type == WPN_ROCKET ? 0.9f : 0.7f, p); if (!ahead(p, 2)) continue; if (q->type == WPN_ROCKET) { fx_bill(p, 1.5f, FX_GLOW, 0xFF9030, 0.9f, 1); fx_bill(p, 2.4f, FX_STREAK, 0xFFC080, 0.5f, 1); } else { float b = 0.45f + 0.55f * stepf(0, 1, sinf(t * 9 + (float)i)); fx_bill(p, 1.0f, FX_GLOW, 0xFF2810, 0.8f * b, 1); } }
     for (int i = 0; i < n; i++) ship_light(on[i], t, ds[i]); if (!alone) part_draw();
     const ship_t *w = &g_ship[g_watch]; if (!alone && g_state != ST_TITLE && (w->boost_t > 0 || w->va > 80)) { float k = clampf((w->va - 80) / 60, 0, 0.35f) + (w->boost_t > 0 ? 0.40f : 0); static uint32_t r; for (int i = 0; i < 26; i++) { r = (uint32_t)i * 7919u + (uint32_t)(t * 24 + (float)i * 0.37f) * 104729u; r ^= r >> 13; r *= 2654435761u; r ^= r >> 15; float an = (float)(r & 1023) / 1023 * PI2, ra = 3.6f + 3.5f * (float)(r >> 10 & 255) / 255, z = 17 - 15 * fmodf(t * 24 + (float)i * 0.37f, 1), a[3], b[3]; if (sinf(an) < -0.2f || sinf(an) > 0.62f || ra < 4.2f) continue; for (int e = 0; e < 3; e++) { a[e] = s_cp[e] + s_cf[e] * z + (s_cr[e] * cosf(an) + s_cu[e] * sinf(an)) * ra; b[e] = a[e] + s_cf[e] * 2.6f; } fx_line(a, b, 0.045f, FX_TRAIL, 0xD8ECFF, k * 0.55f); } }      /* air rushing by */
-    if (s_glare > 0.02f) { float p[3]; for (int e = 0; e < 3; e++) p[e] = s_cp[e] + g_look.sun[e] * 300; fx_bill(p, 120, FX_GLOW, 0xFFC080, 0.42f * s_glare, 1); fx_bill(p, 190, FX_STREAK, 0xFFD8A0, 0.30f * s_glare, 1); fx_bill(p, 26, FX_GLOW, 0xFFFFFF, 0.7f * s_glare, 1); }
+    if (s_glare > 0.02f) { float p[3]; for (int e = 0; e < 3; e++) p[e] = s_cp[e] + g_look.sun[e] * 300; fx_bill(p, 78, FX_GLOW, 0xFFC080, 0.50f * s_glare, 1); fx_bill(p, 26, FX_GLOW, 0xFFFFFF, 0.7f * s_glare, 1); float q[4][3]; static const float Q[4][2] = { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } }; for (int i = 0; i < 4; i++) for (int e = 0; e < 3; e++) q[i][e] = p[e] + s_cr[e] * 190 * Q[i][0] + s_cu[e] * 34 * Q[i][1]; fx_quad((const float (*)[3])q, FX_STREAK, 0xFFD8A0, 0.36f * s_glare, 1);      /* low and wide: the GPU pays for every point of it */ }
     fx_flush(&s_vp); glDepthMask(GL_TRUE); gl_scene(false);
 }

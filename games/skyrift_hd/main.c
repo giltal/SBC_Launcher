@@ -92,12 +92,13 @@ int main(int argc, char **argv)
     if (skip) { for (int i = 0; i < skip * 60; i++) { input_t a = { 0 }; update(&a, 1 / 60.f); render_step(1 / 60.f); } } if (menu1) menu_open(1); if (menu2) menu_open(2); s_sel = row; papp_log("skyrift_hd: running%s, %s, %s class, %d laps\n", g_auto ? " (auto)" : "", g_td->name, g_cl->name, g_laps);
     int64_t t_start = papp_time_us(), last = t_start, st = t_start; int fr = 0, slow = 0, worst = 0, ms = 0; double sum = 0, wait = 0; float tt = 0, fps = 0;
     while (s_run && !papp_exit_requested()) {
-        gl_size(); int64_t t = papp_time_us(); float dt = fminf((float)(t - last) * 1e-6f, 0.05f); last = t; if (secs > 0 && t - t_start > (int64_t)secs * 1000000) break; if (fabsf(dt - 1 / 60.f) < 0.003f) dt = 1 / 60.f; tt += dt; const int was = s_built;
+        gl_size(); int64_t t = papp_time_us(); float dt = fminf((float)(t - last) * 1e-6f, 0.05f); last = t; if (secs > 0 && t - t_start > (int64_t)secs * 1000000) break; if (fabsf(dt - 1 / 60.f) < 0.003f) dt = 1 / 60.f; tt += dt; const int was = s_built, stw = g_state;
         input_t in = { 0 }; if (!s_menu) {
             in = read_input(dt); if (g_state == ST_TITLE) { if (in.start || in.pause) { sfx(660, 1320, 200, WAVE_TRI, 0.18f); menu_open(1); } } else if (in.pause) { menu_open(2); sfx(520, 390, 120, WAVE_TRI, 0.12f); } else if (g_state == ST_RESULTS && ((in.start && g_state_t > 1) || (g_auto && g_state_t > 6))) { if (g_auto) start(); else to_title(); in = (input_t){ 0 }; }
         }
         const bool paused = s_menu == 2; audio_scene(paused ? 2 : g_state == ST_TITLE ? 0 : 1); if (savetest && g_state == ST_RACE && g_race_t > 10) { papp_log("skyrift_hd: savetest: %s\n", save_race() ? "saved" : "could not save"); break; }
         if (!paused && !still) { if (dt > 0) update(&in, dt); render_step(dt); } else if (still && fr < 2) render_step(1 / 60.f);
+        if (g_state == ST_RESULTS && stw != ST_RESULTS) { char b[16]; fmt_time(b, sizeof b, PLAYER->finish_t); papp_log("skyrift_hd: race over: %s, place %d of %d\n", PLAYER->finished ? b : "out", PLAYER->place, NSHIPS); }
         render_scene(still ? 1.3f : tt); ui_begin(); if (!g_icon) { if (g_state == ST_TITLE) { if (!s_menu) ui_title(g_state_t); } else if (s_menu != 2) ui_hud(fps, ms, dt); } if (s_menu) menu(dt); ui_end(); if (s_built != was) last = papp_time_us();
         int us = (int)(papp_time_us() - t); sum += us; if (us > worst) worst = us; ms = us / 1000; int64_t w0 = papp_time_us(); if (!gl_show()) break; wait += (double)(papp_time_us() - w0);
         fr++; int64_t e = papp_time_us(); if (e - t > 20000) { slow++; if (!parts && !g_icon && fr > 1 && s_built == was) g_far = fmaxf(0.5f, g_far - 0.03f); } else g_far = fminf(1, g_far + 0.0012f);

@@ -19,7 +19,7 @@ void fx_quad2(const float p[4][3], int cell, uint32_t rgb, const float k[4], flo
 void fx_quad(const float p[4][3], int cell, uint32_t rgb, float k, float add) { const float q[4] = { k, k, k, k }; fx_quad2(p, cell, rgb, q, add); }
 static void bill(const float o[3], float r, float rot, int cell, uint32_t rgb, float k, float add)
 {
-    float d = (o[0] - s_c[0]) * s_f[0] + (o[1] - s_c[1]) * s_f[1] + (o[2] - s_c[2]) * s_f[2]; if (d < 0.4f) return; k *= stepf(0.4f, 2.5f, d);
+    float d = (o[0] - s_c[0]) * s_f[0] + (o[1] - s_c[1]) * s_f[1] + (o[2] - s_c[2]) * s_f[2]; if (d < 0.4f) return; k *= stepf(0.4f, 2.5f, d); if (cell == FX_SMOKE || cell == FX_SMOKE2 || cell == FX_FIRE || cell == FX_RING) { k *= stepf(0.95f, 0.45f, r / d); if (k < 0.03f) return; }      /* a cloud that fills the picture hides the race and costs the GPU most */
     float c = cosf(rot) * r, s = sinf(rot) * r, p[4][3]; static const float q[4][2] = { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } };
     for (int i = 0; i < 4; i++) for (int e = 0; e < 3; e++) p[i][e] = o[e] + s_r[e] * (q[i][0] * c - q[i][1] * s) + s_u[e] * (q[i][0] * s + q[i][1] * c);
     fx_quad((const float (*)[3])p, cell, rgb, k, add);
