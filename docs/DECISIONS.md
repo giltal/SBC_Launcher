@@ -96,6 +96,7 @@
 | 2026-12-30 | When the first player's pad goes, the only one left becomes player 1; one that has played in the running app waits 5 s | Games listen to player 1. The wait is for a first player whose pad only dropped out for a moment |
 | 2026-12-30 | On the A733 boards a USB network adapter runs at USB 2 speed | At USB 3 speed its noise drowns Bluetooth and Wi-Fi: measured (`docs/A733.md`) |
 | 2026-12-30 | An imager of our own for Windows, in C# for the compiler Windows has | Owner's wish: other imagers write over the partition table, and the games' partition is gone from it until the board starts. One small file, nothing to install (`docs/IMAGER.md`) |
+| 2026-12-30 | Wi-Fi: good 5 GHz (-70 dBm) always; weak 5 GHz (to -86) only on boards with `bluetooth_stops_24ghz`; there a note for 2.4 GHz with a Bluetooth pad | The owner's rule, adjusted: the ROCK 2F's Wi-Fi stops on 2.4 GHz beside a pad and runs on weak 5 GHz; the Zero 3W's runs on 2.4 GHz. Not tied to the pad: each move costs seconds. -70 is a first value, not measured |
 
 ## A second chip: Allwinner A733 (2026-12-28)
 

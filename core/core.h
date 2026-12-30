@@ -13,6 +13,7 @@ int64_t now_us(void);
 typedef struct {                             /* boards/<name>.toml */
 	char board[32], name[48], app_plane[32], menu_plane[32], mode[32], sound[64];
 	int max_upscale, app_mem_mb, safe_w, safe_h, tier, steady_mhz;
+	bool bt_stops_24ghz;                 /* beside a connected Bluetooth pad Wi-Fi on 2.4 GHz is slow or stops; sbc-wifi-band reads it too */
 	char gpu_clock[48];                  /* its name in /sys/class/devfreq */
 	char espnow[96];                     /* the Wi-Fi driver's setting for ESP-NOW, a file in /sys; "none" = it needs none; empty = no ESP-NOW */
 	char gpu_env[160];                   /* more variables for apps: settings of the GPU driver, NAME=value NAME=value */
@@ -148,7 +149,7 @@ typedef struct {                             /* what happens while no app has th
 int  input_init(bool devices, const char *own_maps, const char *shipped_maps, const input_ui_t *ui);
 bool input_keyboard(void);
 int  input_pads(void);
-typedef struct { char name[80]; uint16_t vid, pid; int kind; bool own, wheel; uint32_t raw; int range, spring; } input_pad_t;     /* own: the user mapped it; raw: buttons before the mapping */
+typedef struct { char name[80]; uint16_t vid, pid; int kind; bool own, wheel, bt; uint32_t raw; int range, spring; } input_pad_t;     /* own: the user mapped it; raw: buttons before the mapping */
 bool input_pad(int player, input_pad_t *o);
 pid_t input_pad_wheel(int player, int range, int spring);     /* likewise: a wheel's degrees and strength in percent */
 pid_t input_pad_map(int player, const uint8_t *btn);     /* a mapping of 20 buttons, NULL = the user's goes. input_reload() when the child is done */
@@ -167,7 +168,7 @@ void input_status(char *b, size_t n);
 /* -- wifi.c: networks, through wpa_supplicant -- */
 enum { WIFI_NETS = 32 };
 typedef struct { char ssid[33]; int signal; bool lock, other, known, on; } wifi_net_t;       /* signal: dBm; other: a kind that a password alone does not open */
-typedef struct { bool there, scanned, off, on; int n, nknown; unsigned gen; char ssid[33], ip[46], note[80]; wifi_net_t net[WIFI_NETS]; } wifi_t;      /* gen: goes up with every change */
+typedef struct { bool there, scanned, off, on; int n, nknown, mhz; unsigned gen; char ssid[33], ip[46], note[80]; wifi_net_t net[WIFI_NETS]; } wifi_t;      /* gen: goes up with every change */
 void wifi_init(const char *dir);             /* the folder of wpa_supplicant's sockets */
 void wifi_use(bool on, bool scan);           /* somebody looks at it; at the list of networks */
 const wifi_t *wifi_state(void);

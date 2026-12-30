@@ -1,25 +1,35 @@
 #!/bin/sh
-# From sbc-wifi-event, after a network was joined: if that was on 2.4 GHz and the same network is there on 5 GHz too, goes there.
-# Bluetooth shares the radio's 2.4 GHz: beside a connected pad Wi-Fi stopped after seconds there, and ran well on 5 GHz with a signal
-# of -84 dBm (docs/FACTS_ROCK2F.md). wpa_supplicant looks at the signal only and mostly takes 2.4 GHz.
+# From sbc-wifi-event, after a network was joined: goes to the better band of the same network. wpa_supplicant looks at the signal
+# only and mostly takes 2.4 GHz, which the radio shares with Bluetooth.
+#   5 GHz with a good signal: always there.
+#   5 GHz with a weak one: only on boards where Wi-Fi stops on 2.4 GHz beside a Bluetooth pad (bluetooth_stops_24ghz in boards/*.toml;
+#   docs/FACTS_ROCK2F.md). The others go back to 2.4 GHz if it is good.
+# It does not ask for a pad: every move costs seconds without a network, and looking for a pad disturbs too.
 # One move in ten minutes at most, and none while something is being loaded or an app has ESP-NOW.
-IF=$1; W="wpa_cli -i $IF"; pid=/run/wifi-band.pid; last=/run/wifi-band.last; WEAKEST=-86
+IF=$1; W="wpa_cli -i $IF"; pid=/run/wifi-band.pid; last=/run/wifi-band.last; GOOD=-70; LEAVE=-76; WEAKEST=$GOOD; stops=
+grep -q '^bluetooth_stops_24ghz *= *true' /usr/share/lx/board.toml 2> /dev/null && { stops=1; WEAKEST=-86; }
 [ -f $pid ] && kill -0 "$(cat $pid)" 2>/dev/null && exit 0     # the move itself makes such events
 echo $$ > $pid; trap 'rm -f $pid' EXIT
 now() { cut -d. -f1 /proc/uptime; }
 st() { $W status | sed -n "s/^$1=//p"; }
-on5() { [ "$(st wpa_state)" = COMPLETED ] && [ "$(st freq)" -ge 5000 ] 2>/dev/null; }
+at() { [ "$(st wpa_state)" = COMPLETED ] && f=$(st freq) && [ -n "$f" ] && if [ "$1" = 5 ]; then [ "$f" -ge 5000 ]; else [ "$f" -lt 3000 ]; fi; }
 got() { cat "/sys/class/net/$IF/statistics/rx_bytes"; }
 busy() { a=$(got); sleep 2; [ $(($(got) - a)) -gt 40000 ] || pidof lx-espnow > /dev/null; }
+best() { $W scan_results | awk -F'\t' -v s="$name" -v lo="$1" -v hi="$2" -v w="$3" '$5 == s && $2 >= lo && $2 < hi && $3 >= w { print $3, $2 }' | sort -rn | head -n 1 | cut -d' ' -f2; }
 sleep 3
 if [ -f $last ]; then while [ $(($(now) - $(cat $last))) -lt 600 ]; do sleep 20; done; fi
 while busy; do sleep 10; done
-f=$(st freq); [ -n "$f" ] && [ "$f" -lt 3000 ] || exit 0
+f=$(st freq); [ -n "$f" ] || exit 0
+if [ "$f" -ge 3000 ]; then
+	[ -z "$stops" ] || exit 0
+	s=$($W signal_poll | sed -n 's/^RSSI=//p'); [ -n "$s" ] && [ "$s" -lt $LEAVE ] || exit 0
+fi
 name=$(st ssid); id=$(st id); $W scan > /dev/null; sleep 6
-to=$($W scan_results | awk -F'\t' -v s="$name" -v w=$WEAKEST '$5 == s && $2 >= 5000 && $2 < 5925 && $3 >= w { print $3, $2 }' | sort -rn | head -n 1 | cut -d' ' -f2)
+if [ "$f" -lt 3000 ]; then band=5; to=$(best 5000 5925 $WEAKEST); else band=2.4; to=$(best 2400 2500 $GOOD); fi
 [ -n "$to" ] && [ -n "$id" ] || exit 0
 now > $last
-$W set_network "$id" freq_list "$to" > /dev/null; $W reassociate > /dev/null
-i=0; while [ $i -lt 15 ] && ! on5; do sleep 1; i=$((i + 1)); done
-$W set_network "$id" freq_list "" > /dev/null          # never for good: at another place there may be 2.4 GHz only
-if on5; then echo "sbc: $IF went to 5 GHz, beside Bluetooth it is better" > /dev/kmsg; else $W reassociate > /dev/null; fi
+$W set_network "$id" freq_list "$to" > /dev/null
+if [ $band = 5 ]; then $W reassociate > /dev/null; else $W disconnect > /dev/null; sleep 1; $W reconnect > /dev/null; fi      # from 5 GHz it did not move without
+i=0; while [ $i -lt 15 ] && ! at $band; do sleep 1; i=$((i + 1)); done
+$W set_network "$id" freq_list "" > /dev/null          # never for good: at another place there may be the other band only
+if at $band; then echo "sbc: $IF went to $band GHz, it is better here" > /dev/kmsg; else $W reassociate > /dev/null; fi

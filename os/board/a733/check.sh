@@ -43,7 +43,7 @@ t "the GPU is opened to apps" sh -c "grep -q '^GPU=powervr ' '$R/etc/sbc-board.c
 t "Vulkan driver of the GPU" sh -c "ls '$R'/usr/lib/libvulkan_powervr_mesa.so '$R'/usr/share/vulkan/icd.d/powervr*.json"
 for d in zink kmsro; do t "Mesa driver $d" sh -c "strings -a '$R'/usr/lib/libgallium*.so | grep -qx $d"; done
 for f in usr/sbin/lx-core usr/sbin/lx-ctl usr/sbin/lx-devlink usr/sbin/lx-update usr/libexec/lx-run usr/libexec/lx-scan usr/libexec/lx-bt usr/libexec/lx-store usr/share/lx/board.toml \
-	usr/share/lx/gamepads.txt usr/share/lx/store.conf usr/share/lx/system.txt usr/bin/sbc-bt-uart usr/sbin/mkfs.exfat usr/sbin/fsck.exfat usr/sbin/dropbear usr/sbin/wpa_supplicant \
+	usr/share/lx/gamepads.txt usr/share/lx/store.conf usr/share/lx/system.txt usr/bin/sbc-bt-uart usr/bin/sbc-wifi-band usr/sbin/mkfs.exfat usr/sbin/fsck.exfat usr/sbin/dropbear usr/sbin/wpa_supplicant \
 	usr/libexec/bluetooth/bluetoothd etc/ssl/certs/ca-certificates.crt usr/bin/glmark2-es2-drm usr/bin/modetest; do t "program $f" test -e "$R/$f" -o -L "$R/$f"; done
 t "the profile is this chip's" grep -q 'id = "a733"' "$R/usr/share/lx/board.toml"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-*; do t "script ${f##*/}" sh -n "$f"; done

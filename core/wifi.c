@@ -66,9 +66,10 @@ static void got_list(char *r)
 }
 static void got_status(char *r)
 {
-	char *s = r, *l; s_w.on = false; *s_w.ssid = *s_w.ip = 0;
+	char *s = r, *l; s_w.on = false; s_w.mhz = 0; *s_w.ssid = *s_w.ip = 0;
 	while (r && (l = strsep(&s, "\n"))) {
 		if (!strcmp(l, "wpa_state=COMPLETED")) s_w.on = true;
+		else if (!strncmp(l, "freq=", 5)) s_w.mhz = atoi(l + 5);
 		else if (!strncmp(l, "ssid=", 5)) name_of(l + 5, s_w.ssid);
 		else if (!strncmp(l, "ip_address=", 11)) snprintf(s_w.ip, sizeof s_w.ip, "%s", l + 11);
 	}

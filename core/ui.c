@@ -34,6 +34,7 @@
 #define C_GREEN C(0x3DDC84)
 #define C_FOCUS C(0x1B3A70)
 #define C_RED C(0xD9453B)
+#define C_WARN C(0xFFC15C)
 #define GOAL LV_OBJ_FLAG_USER_1
 #define F(n) (&lv_font_montserrat_##n)
 enum { AUTO_US = 2500000 };
@@ -756,6 +757,31 @@ static lv_obj_t *list_row(lv_obj_t *list, int i, const char *name, const char *r
 	else for (int k = 0; k < 4; k++) fill(box(r, 24 + k * 10, 32 - k * 7, 7, 10 + k * 7), k < bars ? C_ACCENT : C_FIELD, 2, 0);
 	return r;
 }
+/* Where Bluetooth and Wi-Fi share a radio that cannot do both at once: said on the Wi-Fi screen, and once for some seconds on the home screen */
+#define RADIO_TEXT "Bluetooth gamepad: Wi-Fi on 2.4 GHz may be slow or stop. Use 5 GHz, a cable or a USB gamepad."
+enum { RADIO_WAIT_US = 40000000, RADIO_GIVE_UP_US = 120000000, RADIO_SHOW_US = 12000000 };      /* after joining, sbc-wifi-band needs up to 30 s to go to 5 GHz */
+static lv_obj_t *s_radio_box, *s_wifi_warn; static bool s_radio_ask, s_radio_told, s_radio_done; static int64_t s_radio_from, s_radio_since, s_radio_until;
+static bool radio_bt_pad(void) { input_pad_t d; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (input_pad(i, &d) && d.bt) return true; return false; }
+static bool radio_shared(void) { const wifi_t *w = wifi_state(); return g_profile.bt_stops_24ghz && w->on && w->mhz && w->mhz < 3000 && radio_bt_pad(); }
+static bool radio_cable(void) { char l[100]; const char *ip = wifi_state()->ip; return *ip && file_line(s_path.text, 1, l, sizeof l) && *l && strncmp(l, "no network", 10) && strcmp(l, ip); }      /* it has another address than Wi-Fi's */
+static void radio_look(int64_t now, int64_t *next)
+{
+	if (!g_profile.bt_stops_24ghz) return;
+	const wifi_t *w = wifi_state(); bool home = !app_running() && lv_display_get_screen_active(s_disp[0]) == s_home && !s_modal && !over();
+	if (s_radio_until && (now >= s_radio_until || !home)) { s_radio_until = 0; hide(s_radio_box, true); }
+	if (s_radio_until && s_radio_until < *next) *next = s_radio_until;
+	if (!radio_bt_pad()) { s_radio_done = s_radio_ask = false; s_radio_from = 0; return; }
+	s_radio_ask = home && !s_radio_told && !s_radio_done;
+	if (!s_radio_ask) { s_radio_from = 0; return; }
+	if (!s_radio_from) { s_radio_from = now; s_radio_since = 0; }
+	if (w->there && w->on && w->mhz) {
+		if (w->mhz >= 3000 || radio_cable()) { s_radio_done = true; s_radio_ask = false; return; }
+		if (!s_radio_since) s_radio_since = now;
+		if (now - s_radio_since >= RADIO_WAIT_US) { s_radio_told = true; s_radio_ask = false; s_radio_until = now + RADIO_SHOW_US; hide(s_radio_box, false); lv_obj_move_foreground(s_radio_box); if (s_radio_until < *next) *next = s_radio_until; return; }
+		if (s_radio_since + RADIO_WAIT_US < *next) *next = s_radio_since + RADIO_WAIT_US;
+	} else s_radio_since = 0;
+	if (!s_radio_since && now - s_radio_from >= RADIO_GIVE_UP_US) s_radio_done = true;      /* no Wi-Fi here */
+}
 static void wifi_draw(void)
 {
 	const wifi_t *w = wifi_state(); char t[200], at[33] = ""; int y = lv_obj_get_scroll_y(s_wifi_list); bool in = s_focus && lv_obj_get_parent(s_focus) == s_wifi_list;
@@ -766,6 +792,7 @@ static void wifi_draw(void)
 	else if (w->on) snprintf(t, sizeof t, "Connected to %s%s%s", w->ssid, *w->ip ? ", address " : ", waiting for an address", w->ip);
 	else snprintf(t, sizeof t, w->off ? "Wi-Fi is off" : !w->scanned ? "Looking for networks" : w->n ? "Choose a network" : "No network found");
 	put(s_wifi_note, t);
+	bool warn = radio_shared() && !w->off; hide(s_wifi_warn, !warn); lv_obj_set_pos(s_wifi_list, EDGE - 8, warn ? 132 : 104); lv_obj_set_height(s_wifi_list, UI_H - (warn ? 140 : 112));
 	if (in) focus(NULL);
 	lv_obj_clean(s_wifi_list); s_nnets = w->there && !w->off ? w->n : 0; memcpy(s_nets, w->net, sizeof s_nets);
 	for (int i = 0; i < s_nnets; i++) {
@@ -780,7 +807,7 @@ static void wifi_show(void) { focus(NULL); s_pw = false; lv_textarea_set_text(s_
 static void wifi_look(void)                            /* asks only while its screen or the settings are shown */
 {
 	lv_obj_t *s = lv_display_get_screen_active(s_disp[0]); bool idle = !app_running(), l = idle && s == s_wifi_scr;
-	wifi_use(l || (idle && (s == s_set || su_on(SU_NET) || (s == s_name && s_pw))), l);
+	wifi_use(l || s_radio_ask || (idle && (s == s_set || su_on(SU_NET) || (s == s_name && s_pw))), l);
 	if (wifi_state()->gen != s_wifi_gen) { if (l) wifi_draw(); else if (s == s_set) { s_wifi_gen = wifi_state()->gen; wifi_told(); } }
 }
 
@@ -1774,7 +1801,7 @@ int ui_tick(void)
 	if (s_step >= 0) { map_feed(); int64_t e = s_step_at + STEP_US; if (s_down_at && s_down_at + STOP_US < e) e = s_down_at + STOP_US; if (s_step >= 0 && e < next) next = e; }
 	if (s_mouse_at && now >= s_mouse_at) { s_mouse_at = 0; for (int k = 0; k < 2; k++) lv_obj_add_flag(s_cursor[k], LV_OBJ_FLAG_HIDDEN); }
 	if (s_mb & 1 && mine()) lv_indev_read(s_mouse);             /* a held button may become a long press */
-	wifi_look(); bt_look(); store_look(); sys_look(); su_tick(now, &next);
+	radio_look(now, &next); wifi_look(); bt_look(); store_look(); sys_look(); su_tick(now, &next);
 	meter_tick(now, &next);
 	if (idle || over() || s_meter_up) {
 		kb_now();
@@ -1851,6 +1878,7 @@ static void build_home(void)
 	o = box(s_home, EDGE, 652, UI_W - 2 * EDGE, 44); fill(o, C_PANEL, 14, 1); lv_obj_set_flex_flow(o, LV_FLEX_FLOW_ROW); lv_obj_set_flex_align(o, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 	for (int i = 0; i < 5; i++) s_sys[i] = label(o, F(16), C_TEXT, "");
 	s_state = label(o, F(16), C_GREEN, LV_SYMBOL_OK " System ready");
+	o = s_radio_box = box(s_home, 100, 584, UI_W - 200, 56); fill(o, C_PANEL, 14, 1); lv_obj_center(label(o, F(20), C_WARN, RADIO_TEXT)); hide(o, true);
 }
 static lv_obj_t *row(int y, const char *sym, const char *t)
 {
@@ -1880,6 +1908,7 @@ static void build_wifi(void)
 {
 	s_wifi_scr = screen(); button(s_wifi_scr, EDGE, 24, 64, 64, C_FIELD, LV_SYMBOL_LEFT, A_BACK); lv_obj_set_pos(label(s_wifi_scr, F(28), C_TEXT, "Wi-Fi"), EDGE + 88, 26);
 	s_wifi_note = label(s_wifi_scr, F(20), C_DIM, ""); lv_obj_set_pos(s_wifi_note, EDGE + 88, 62); lv_obj_set_width(s_wifi_note, 900); lv_label_set_long_mode(s_wifi_note, LV_LABEL_LONG_DOT);
+	s_wifi_warn = label(s_wifi_scr, F(20), C_WARN, RADIO_TEXT); lv_obj_set_pos(s_wifi_warn, EDGE + 88, 94); hide(s_wifi_warn, true);
 	s_wifi_sw = lv_switch_create(s_wifi_scr); lv_obj_set_size(s_wifi_sw, 72, 38); lv_obj_set_pos(s_wifi_sw, UI_W - EDGE - 94, 37); goal(s_wifi_sw, 19); lv_obj_add_event_cb(s_wifi_sw, on_wifi_sw, LV_EVENT_VALUE_CHANGED, NULL);
 	s_wifi_list = box(s_wifi_scr, EDGE - 8, 104, UI_W - 2 * EDGE + 16, UI_H - 112); lv_obj_add_flag(s_wifi_list, LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_scroll_dir(s_wifi_list, LV_DIR_VER);
 	lv_obj_set_flex_flow(s_wifi_list, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_all(s_wifi_list, 8, 0); lv_obj_set_style_pad_row(s_wifi_list, 10, 0);

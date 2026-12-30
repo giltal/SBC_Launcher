@@ -26,7 +26,7 @@ while True:
     elif w[0] == 'SCAN': tell(0, 'CTRL-EVENT-SCAN-RESULTS ', 0.05)
     elif w[0] == 'SCAN_RESULTS': r = 'bssid / frequency / signal level / flags / ssid\n' + ''.join(f'02:00:00:00:00:{i:02x}\t2412\t{g}\t{f}\t{n}\n' for i, (n, f, g) in enumerate(AIR))
     elif w[0] == 'LIST_NETWORKS': r = 'network id / ssid / bssid / flags\n' + ''.join(f"{k}\t{esc(bytes.fromhex(v['ssid']))}\tany\t{'[DISABLED]' if v.get('off') else '[CURRENT]' if k == cur else ''}\n" for k, v in nets.items())
-    elif w[0] == 'STATUS': r = 'bssid=02:00:00:00:00:01\n' + (f"ssid={esc(bytes.fromhex(nets[cur]['ssid']))}\nid={cur}\nwpa_state=COMPLETED\nip_address=192.0.2.44\n" if cur is not None else 'wpa_state=SCANNING\n')
+    elif w[0] == 'STATUS': r = 'bssid=02:00:00:00:00:01\n' + (f"ssid={esc(bytes.fromhex(nets[cur]['ssid']))}\nid={cur}\nfreq={open(d + '/../wpa.freq').read().strip() if os.path.exists(d + '/../wpa.freq') else 2412}\nwpa_state=COMPLETED\nip_address=192.0.2.44\n" if cur is not None else 'wpa_state=SCANNING\n')
     elif w[0] == 'ADD_NETWORK': r = f'{nxt}\n'; nets[nxt] = {'off': 1}; nxt += 1
     elif w[0] == 'SET_NETWORK': nets[int(w[1])][w[2]] = w[3]
     elif w[0] == 'REMOVE_NETWORK':
@@ -39,4 +39,5 @@ while True:
         for v in nets.values(): v['off'] = w[0][0] == 'D'
         if w[0][0] == 'D' or cur is None: attempt()
     elif w[0] not in ('SAVE_CONFIG', 'REASSOCIATE'): r = 'UNKNOWN COMMAND\n'
-    s.sendto(r.encode(), a)
+    try: s.sendto(r.encode(), a)
+    except OSError: pass                              # it has gone meanwhile

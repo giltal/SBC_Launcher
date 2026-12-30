@@ -12,7 +12,7 @@
 
 enum { MAX_DEVS = INPUT_MAX_FDS - 1, KEYBOARD = 1, MOUSE = 2, PAD = 4, MOTION = 8, HOLD_US = 1000000, SETTLE_US = 300000, PRESS_US = 200000, SHAKE_US = 30000 };
 typedef struct {
-	int fd, num, kinds, player, effect; bool used, side, lost, own;     /* side: half of a pad or a TV remote, counts once used; own: the user has mapped it */
+	int fd, num, kinds, player, effect; bool used, side, lost, own, bt;     /* side: half of a pad or a TV remote, counts once used; own: the user has mapped it */
 	uint16_t vid, pid; char name[80], phys[64], uniq[64];
 	uint8_t keys[KEY_CNT / 8 + 1]; uint8_t mbtn;
 	pad_t *pad; struct input_absinfo mabs[6]; papp_motion_t m;
@@ -289,7 +289,7 @@ static void open_dev(int num)
 	ioctl(fd, EVIOCGID, &id); ioctl(fd, EVIOCGNAME(sizeof d->name - 1), d->name); ioctl(fd, EVIOCGPHYS(sizeof d->phys - 1), d->phys); ioctl(fd, EVIOCGUNIQ(sizeof d->uniq - 1), d->uniq);
 	ioctl(fd, EVIOCGBIT(EV_KEY, sizeof p->key), p->key); ioctl(fd, EVIOCGBIT(EV_ABS, sizeof p->abs), p->abs);
 	ioctl(fd, EVIOCGBIT(EV_REL, sizeof rel), rel); ioctl(fd, EVIOCGPROP(sizeof prop), prop); ioctl(fd, EVIOCGBIT(EV_FF, sizeof ff), ff);
-	d->vid = id.vendor; d->pid = id.product; d->side = id.bustype == BUS_CEC || id.bustype == BUS_HOST;
+	d->vid = id.vendor; d->pid = id.product; d->side = id.bustype == BUS_CEC || id.bustype == BUS_HOST; d->bt = id.bustype == BUS_BLUETOOTH;
 	for (int c = 0; c < ABS_CNT; c++) if (bit_get(p->abs, c)) ioctl(fd, EVIOCGABS(c), &p->info[c]);
 
 	if (bit_get(prop, INPUT_PROP_ACCELEROMETER)) {                  /* the motion half of a pad: its other half is a device of its own */
@@ -438,14 +438,14 @@ static dev_t_ *pad_of(int i)
 	if (i < 0 || i >= PAPP_MAX_PLAYERS) return NULL;
 	if (s_pl[i].d) return s_pl[i].d;
 	if (!s_pl[i].inj_on) return NULL;
-	if (!s_remote.pad) { s_remote.pad = &p; strcpy(s_remote.name, "DevLink"); load_map(&s_remote); }
+	if (!s_remote.pad) { s_remote.pad = &p; strcpy(s_remote.name, "DevLink"); s_remote.bt = getenv("LX_REMOTE_BT") != NULL; load_map(&s_remote); }
 	return &s_remote;
 }
 bool input_pad(int i, input_pad_t *o)
 {
 	dev_t_ *d = pad_of(i);
 	if (!d) return false;
-	*o = (input_pad_t){ .vid = d->vid, .pid = d->pid, .own = d->own, .kind = d->pad->kind, .raw = s_pl[i].d ? s_pl[i].g.buttons : s_pl[i].inj.buttons };
+	*o = (input_pad_t){ .vid = d->vid, .pid = d->pid, .own = d->own, .bt = d->bt, .kind = d->pad->kind, .raw = s_pl[i].d ? s_pl[i].g.buttons : s_pl[i].inj.buttons };
 	wheel_t w = pad_wheel(&d->pad->map, (wheel_t){ 0, -1, 0 }, 0); o->wheel = d->wheel; o->range = w.range; o->spring = d->pad->map.spring < 0 ? 25 : d->pad->map.spring;
 	snprintf(o->name, sizeof o->name, "%s", d->name);
 	return true;

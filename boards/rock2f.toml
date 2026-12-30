@@ -23,6 +23,7 @@ steady_mhz = 1200            # the processor's least for apps that ask for a ste
 
 [radio]
 espnow = "/sys/module/aic8800_fdrv/parameters/espnow"      # our patch of the Wi-Fi driver; docs/ESPNOW.md
+bluetooth_stops_24ghz = true  # beside a connected pad Wi-Fi stops on 2.4 GHz: weak 5 GHz is better, and the user is told. Measured, docs/FACTS_ROCK2F.md
 
 [sound]
 device = "hw:rockchiphdmi0"  # HDMI; the board's own codec is hw:rk3528acodec
