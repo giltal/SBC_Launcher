@@ -248,6 +248,12 @@ try:
             o, e = run(A + '/gorgewing_hd.papp', 'auto', *how, 'log', 'secs', 5, 'nosound', timeout=60); n = [int(x) for x in re.findall(r'(\d+) triangles, \d+ calls', o)]; km = [float(x) for x in re.findall(r'([0-9.]+) km, state', o)]
             check(f"Gorgewing HD, {how[0]}: {n[-1] if n else 0} triangles a picture, no more than the board can draw; {km[-1] if km else 0} km flown", e.get('code') == 0 and n and 10000 < max(n) < 60000 and km and max(km) > 0.1 and 'shader:' not in o, o)
 
+    if part('gpu'):                                              # Skyrift HD: both courses, one of them to the end of the race, and more points
+        for how in ('track', 0, 'class', 2, 'skip', 12, 'secs', 5), ('track', 1, 'class', 3, 'laps', 1, 'skip', 24, 'secs', 12), ('track', 1, 'size', 768, 'skip', 5, 'secs', 2):
+            o, e = run(A + '/skyrift_hd.papp', 'auto', *how, 'seed', 5, 'nosound', timeout=60); n = [int(x) for x in re.findall(r'(\d+) triangles, \d+ calls', o)]
+            check(f"Skyrift HD, {' '.join(map(str, how[:4]))}: {n[-1] if n else 0} triangles a picture, no more than the board can draw", e.get('code') == 0 and n and 10000 < max(n) < 60000 and 'shader:' not in o and ('size' not in how or '1024x768' in o), o)
+            if 'laps' in how: check('Skyrift HD: the race is flown to its end', 'race over: ' in o, o)
+
     if part('doom') and (a.remote or a.sd):
         # -- Doom from the P4 source, played with the pad: menu, new game, save, walk, load --
         files = lambda c: subprocess.run(shlex.split(a.remote) + [c.replace('SD', '/tmp/lx/sd')] if a.remote else ['sh', '-c', c.replace('SD', shlex.quote(a.sd))], stdout=subprocess.PIPE, text=True).stdout
