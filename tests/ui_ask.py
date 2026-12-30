@@ -22,8 +22,10 @@ def covers():                                            # pictures beside the l
     open(CV + '/metroid.jpg', 'wb').write(open(CV + '/Zelda.jpg', 'rb').read()[:700]); open(CV + '/Stored.jpg', 'w').write('no picture at all')
     def on(name): return wait(lambda: f'(cover {name})' in screen())
     r = pick(); check('no cover on a folder', '(cover' not in screen(), screen())
-    to('zelda'); check('the cover of the game, made to fit', on('Zelda 380x296'), screen()); s = shot('cover'); k = s[0] / 1280
-    check('right of the list, in its colours', all(abs(a - b) < 6 for a, b in zip(s[2](int(1050 * k), int(366 * k)), (200, 40, 40))), s[2](int(1050 * k), int(366 * k)))
+    to('zelda'); check('the cover of the game, made to fit', on('Zelda 380x296'), screen()); seen = []
+    def red():                                           # the list tells of it a moment before it is drawn
+        s = shot('cover'); k = s[0] / 1280; seen[:] = [s[2](int(1050 * k), int(366 * k))]; return all(abs(a - b) < 6 for a, b in zip(seen[0], (200, 40, 40)))
+    check('right of the list, in its colours', wait(red), seen)
     key(0x4C); to('castlevania'); check('a tall PNG', on('Castle 188x564'), screen()); key(0x4C); to('packed'); check('a large photo', on('Packed Game 380x253'), screen())
     key(0x4C); to('bomber'); check('a small one is not blown up', on('Bomber 64x64'), screen()); key(0x4C); to('super mario'); check('a grey JPEG', on('Super_Mario Bros (U) 80x50'), screen())
     for n in ('stored', 'papers', 'x' * 20): key(0x4C); to(n); check(f'none, or a bad one: nothing is shown ({n})', wait(lambda: '(cover' not in screen()), screen())
