@@ -113,6 +113,8 @@ Decided: only apps that were played on a board, and no community apps at first. 
   **if boards or the launcher are ever sold, these six have to leave the Store first.**
   The setup of a new board offers what the Store has, by category.
 
+**Prepared, not published:** Dreamcast, PSP (1.3.0), Atari 800 (0.2.2), Lynx and Spectrum (0.2.1), in `build/store-out-five`.
+
 Open:
 
 - **Neo Geo** (the P4's gngeo): GPL with a Z80 part that forbids commercial use; the two do not go together, whoever publishes it. FB Alpha plays Neo Geo.
