@@ -1,0 +1,30 @@
+# Raspberry Pi 4 Model B. Written from the kernel's and Mesa's source and from what RetroArch-PI measured on the owner's board (1 GB).
+# This launcher was not started on a Pi 4 yet: docs/RPI4.md says what to confirm.
+name = "Raspberry Pi 4"
+id = "rpi4"                   # what papp_board_id() tells apps
+soc = "BCM2711"
+tier = 2
+
+[display]
+app_plane = ""                # the planes have no NAME: the primary one, and an overlay for the menu
+menu_plane = ""
+max_upscale = 8
+mode = "1920x1080@60"
+
+[gpu]
+driver = "v3d"                # draws; the display is another device, vc4. Mesa's kmsro joins the two
+apis = ["es2", "es3", "gl21"]
+gl21_provider = "mesa"
+safe_size = [1024, 768]       # NOT measured
+
+[clocks]
+steady_mhz = 1500             # the processor's least for apps that ask for a steady clock
+
+[sound]
+device = "hdmi:CARD=vc4hdmi0,DEV=0"      # HDMI 0, beside the USB-C socket. It takes IEC958 frames only: alsa-lib's own file for this card makes them. HDMI 1 is vc4hdmi1
+
+[memory]
+app_mb = 704                  # the most one app may use; from the budget for a 1 GB board
+
+[update]
+tryboot = true                # which system starts is in autoboot.txt, and the firmware tries a new one once: docs/UPDATE.md

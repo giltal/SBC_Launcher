@@ -10,7 +10,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 
-enum { MAX_DEVS = INPUT_MAX_FDS - 1, KEYBOARD = 1, MOUSE = 2, PAD = 4, MOTION = 8, HOLD_US = 1000000, SETTLE_US = 300000, PRESS_US = 200000, SHAKE_US = 30000 };
+enum { MAX_DEVS = INPUT_MAX_FDS - 1, KEYBOARD = 1, MOUSE = 2, PAD = 4, MOTION = 8, POWER = 16, HOLD_US = 1000000, SETTLE_US = 300000, PRESS_US = 200000, SHAKE_US = 30000 };
 typedef struct {
 	int fd, num, kinds, player, effect; bool used, side, lost, own, bt;     /* side: half of a pad or a TV remote, counts once used; own: the user has mapped it */
 	uint16_t vid, pid; char name[80], phys[64], uniq[64];
@@ -301,6 +301,7 @@ static void open_dev(int num)
 		bool letters = bit_get(p->key, KEY_ENTER); for (int c = KEY_Q; c <= KEY_P; c++) letters &= bit_get(p->key, c);
 		if (letters) d->kinds |= KEYBOARD;
 		if (bit_get(rel, REL_X) && bit_get(rel, REL_Y) && bit_get(p->key, BTN_LEFT)) d->kinds |= MOUSE;
+		if (!d->kinds && id.bustype == BUS_HOST && bit_get(p->key, KEY_POWER) && !bit_get(p->key, KEY_OK) && !bit_get(p->key, KEY_ENTER)) d->kinds = POWER;      /* a button on the board. Not the one of a keyboard or of the TV's remote */
 	}
 	if (!d->kinds) { close(fd); free(p); free(d); return; }
 	int clk = 1; ioctl(fd, EVIOCSCLOCKID, &clk);                    /* CLOCK_MONOTONIC */
@@ -325,7 +326,7 @@ static void open_dev(int num)
 		event(PAPP_EV_DEVICE_ADDED, d->player, 0, 0); pad_changed(d); wheel_tell(pl);
 		input_rumble(d->player, 0x5000, 0x5000, 120);           /* as on the P4: this one is alive */
 	} else { free(p); d->pad = NULL; read_state(d); }
-	logf_("input: %s (%04x:%04x)%s%s%s", d->name, d->vid, d->pid, d->kinds & KEYBOARD ? " keyboard" : "", d->kinds & MOUSE ? " mouse" : "", d->kinds & PAD ? " pad" : d->kinds & MOTION ? " motion sensors" : "");
+	logf_("input: %s (%04x:%04x)%s%s%s", d->name, d->vid, d->pid, d->kinds & KEYBOARD ? " keyboard" : "", d->kinds & MOUSE ? " mouse" : "", d->kinds & PAD ? " pad" : d->kinds & MOTION ? " motion sensors" : d->kinds & POWER ? " power button" : "");
 	if (d->kinds & PAD) logf_("input: it is player %d, driver %s", d->player + 1, *p->driver ? p->driver : "none");
 	sides(); publish();
 }
@@ -345,6 +346,7 @@ static void read_dev(int i)
 		if (t == EV_SYN && c == SYN_DROPPED) { d->lost = true; continue; }
 		if (d->lost) { if (t != EV_SYN || c != SYN_REPORT) continue; d->lost = false; read_state(d); }
 		if (!d->used && t != EV_SYN && t != EV_ABS && t != EV_MSC) { d->used = true; attached(); }
+		if (d->kinds & POWER) { if (t == EV_KEY && c == KEY_POWER && v == 1) { logf_("input: the power button"); if (s_ui->power) s_ui->power(); } continue; }
 		if (d->kinds & KEYBOARD && t == EV_KEY && c < 256 && v < 2 && v != bit_get(d->keys, c)) { d->keys[c >> 3] ^= 1 << (c & 7); key(key_usage(c), v); }
 		if (d->kinds & MOUSE) {
 			if (t == EV_KEY && c >= BTN_LEFT && c <= BTN_BACK) {
@@ -534,7 +536,7 @@ void input_app_ended(void) { s_app = false; for (int i = 0; i < PAPP_MAX_PLAYERS
 bool input_keyboard(void) { return s_st.keyboard; }
 int input_pads(void) { int n = 0; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) n += s_pl[i].d || s_pl[i].inj_on; return n; }
 
-/* Input by command, for tests and DevLink: pad <1-4> <buttons, hex>|off [lx ly rx ry lt rt]; key <usage> 0|1; mouse <dx> <dy> <wheel> <buttons> */
+/* Input by command, for tests and DevLink: pad <1-4> <buttons, hex>|off [lx ly rx ry lt rt]; key <usage> 0|1; mouse <dx> <dy> <wheel> <buttons>; power */
 int input_inject(int c, char **a)
 {
 	static dev_t_ *m;
@@ -554,7 +556,8 @@ int input_inject(int c, char **a)
 		if (!m) { int i = 0; while (i < MAX_DEVS && s_dev[i]) i++; if (i == MAX_DEVS || !(m = calloc(1, sizeof *m))) return -ENOSPC; m->fd = -1; m->num = -1; m->kinds = MOUSE; m->used = true; strcpy(m->name, "DevLink"); s_dev[i] = m; attached(); }
 		if (s_focus) { s_st.dx += atoi(a[1]); s_st.dy += atoi(a[2]); s_st.wheel += atoi(a[3]); } else s_ui->mouse(atoi(a[1]), atoi(a[2]), atoi(a[3]), ~0u);
 		m->mbtn = atoi(a[4]); mouse_buttons();
-	} else return -EINVAL;
+	} else if (c == 1 && !strcmp(a[0], "power")) { if (s_ui->power) s_ui->power(); }
+	else return -EINVAL;
 	publish();
 	return 0;
 }

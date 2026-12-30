@@ -145,6 +145,7 @@ typedef struct {                             /* what happens while no app has th
 	void (*pad)(int player, uint32_t buttons, int lx, int ly);
 	void (*key)(uint8_t usage, bool down, int text);
 	void (*mouse)(int dx, int dy, int wheel, uint32_t buttons);
+	void (*power)(void);                 /* the board's own power button */
 } input_ui_t;
 int  input_init(bool devices, const char *own_maps, const char *shipped_maps, const input_ui_t *ui);
 bool input_keyboard(void);

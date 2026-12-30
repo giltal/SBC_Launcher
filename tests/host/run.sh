@@ -51,6 +51,8 @@ echo "PASS ESP-NOW packets, made and read"
 
 gcc -Wall -Wextra -Wno-unused-parameter -g -fsanitize=address,undefined -Itests/host/v1stub tests/host/v1_test.c sdk/v1compat/v1_low.c sdk/v1compat/v1_duke3d_pad.c -lpthread -o $B/v1_test && $B/v1_test > $B/log 2>&1 || { cat $B/log; exit 1; }
 echo "PASS P4 games that keep addresses in 32 bits: their memory, and Duke's pad"
+gcc -Wall -Wextra -g -fsanitize=address,undefined tests/host/tryboot_test.c -o $B/tryboot_test; python3 tests/tryboot.py $B/tryboot_test
+gcc -Wall -Wextra tests/host/panel_test.c -o $B/panel_test; $B/panel_test
 python3 tests/a800_cart.py gcc
 python3 tests/v1_quit.py gcc
 python3 tests/net_guard.py
@@ -77,6 +79,7 @@ if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
   else echo "SKIP console emulators: unshare is not allowed here"; fi
   GPU=gpu; ldconfig -p | grep -q libEGL_mesa || { GPU=; echo "SKIP GPU: no Mesa EGL here (Debian/Ubuntu: libegl-mesa0, libegl-dev, libgles-dev)"; }
   [ -z "$GPU" ] || [ -z "$EMU" ] || EMU="$EMU testgl"
+  python3 tests/panel.py "$B/pc" "$B/apps" || touch $B/panel.failed
   python3 tests/app_env.py "$PWD/$B/pc" || touch $B/appenv.failed
   STORE="store sysup"; NET=net; PYS=python3; $PYS -c "import cryptography" 2>/dev/null || PYS=/usr/bin/python3       # it may be there but not in a virtual environment
   $PYS -c "import cryptography" 2>/dev/null || { NET=; echo "SKIP the network for apps: needs python3-cryptography"; }

@@ -1,5 +1,6 @@
 /* lx-update: puts a new system into the unused one of two places on the card, while the board runs. docs/UPDATE.md
  *   lx-update status | trying | good | back                  trying: exit code 0 while a new system has to prove itself; back: the other system again
+ *   lx-update last | user                                    where the firmware chooses the system (lxtryboot.h): the last step before a restart; the user's changed settings for the firmware
  *   lx-update check                                          is there a newer one?
  *   lx-update install [--unsigned <folder>] [--boot <boot.scr>]
  * To lx-core, lines: V version\tsomething to say   N (nothing newer)   O version\ttext   P percent   D (restart now)   F why
@@ -28,6 +29,7 @@
 #include <sys/sysmacros.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "lxtryboot.h"
 #define FLUSH _IO(0x12, 97)                                  /* BLKFLSBUF; linux/fs.h and sys/mount.h do not go together */
 
 /* The card, in sectors. Partitions 1 to 4 are as os/README.md says; 5 to 7 go between "data" and "sd". */
@@ -39,6 +41,7 @@ typedef struct { char name[200]; long long size; unsigned char sha[32]; } file_t
 typedef struct { char slot, next; int left; unsigned id; } rec_t;   /* next: being tried, 0 = none; id: of the try, where the firmware counts */
 static char s_disk[64], s_card[32], s_run, s_url[300], s_board[32], s_ca[200], *s_text; static unsigned char s_key[KEYS][32]; static int s_keys;
 static bool s_mbr; static long s_area;                            /* the second kind of card */
+static bool s_try; static int s_left = 1; static char s_flag[64] = "/dev/vcio";      /* the third kind: a GPT, and the firmware chooses and tries, once. The profile says so */
 static const char *s_dir;                                         /* --unsigned: the files are here */
 static char s_version[40] = "unknown"; static long long s_serial;
 static struct { char board[32], version[40], text[300]; long long serial; file_t root, kernel; } s_new;
@@ -124,9 +127,48 @@ static void rec_write(char slot, char next)          /* the copy and what comes 
 	if (!two_places()) fail("This card has one place for a system.");
 	unsigned char b[SEC], c[SEC]; int fd = disk_open(O_RDWR | O_DSYNC); long at[5] = { REC_COPY, REC + 3, REC + 2, REC + 1, REC }; static const int left[5] = { 3, 0, 1, 2, 3 };
 	unsigned id = 0; if (s_mbr) { at[0] = s_area + ENV_COPY; at[4] = s_area + ENV; if (next) { while (getrandom(&id, sizeof id, 0) != sizeof id || !id) ; } }      /* counted elsewhere */
-	for (int i = 0; i < 5; i += s_mbr ? 4 : 1) { rec_make(b, slot, next, next ? left[i] : 0, id); if (pwrite(fd, b, SEC, (off_t)at[i] * SEC) != SEC || fsync(fd)) fail("The card cannot be written to: %s", strerror(errno)); }
+	for (int i = 0; i < 5; i += s_mbr || s_try ? 4 : 1) { rec_make(b, slot, next, !next ? 0 : s_try ? s_left : left[i], id); if (pwrite(fd, b, SEC, (off_t)at[i] * SEC) != SEC || fsync(fd)) fail("The card cannot be written to: %s", strerror(errno)); }
 	ioctl(fd, FLUSH, 0); if (pread(fd, c, SEC, (off_t)at[4] * SEC) != SEC || memcmp(b, c, SEC)) fail("The card does not keep what is written to it.");
 	close(fd);
+}
+/* -- the third kind of card: lxtryboot.h -- */
+static void sector(off_t at, const char b[SEC])                   /* written, and read back from the card */
+{
+	char c[SEC]; int fd = disk_open(O_RDWR | O_DSYNC); if (at <= 0 || pwrite(fd, b, SEC, at) != SEC || fsync(fd)) fail("The card cannot be written to: %s", strerror(errno));
+	ioctl(fd, FLUSH, 0); if (pread(fd, c, SEC, at) != SEC || memcmp(b, c, SEC)) fail("The card does not keep what is written to it.");
+	close(fd);
+}
+static off_t fat_file(int part, const char *name, char b[SEC], uint32_t *size)      /* its first sector -> b */
+{
+	long s = sysnum(part, "start"); int fd = disk_open(O_RDONLY); ioctl(fd, FLUSH, 0); off_t at = s > 0 ? tb_find(fd, (off_t)s * SEC, name, size) : -1;
+	if (at > 0 && pread(fd, b, SEC, at) != SEC) at = -1;
+	close(fd); return at;
+}
+static tb_auto_t auto_read(off_t *at) { char b[SEC]; uint32_t n = 0; tb_auto_t a; *at = fat_file(1, "AUTOBOOTTXT", b, &n); if (*at < 0 || n < TB_LEN || !tb_read(b, n, &a)) fail("autoboot.txt on partition 1 is not the one of this system. Put the new one on the card with a PC. Apps and games stay."); return a; }
+static int kernel_of(char slot, const tb_auto_t *a) { return slot == 'b' ? 7 : a->a; }
+static void auto_write(char slot, char once, bool fresh)          /* fresh: "once" was written a moment ago, to a place of its own */
+{
+	off_t at; char b[SEC]; tb_auto_t a = auto_read(&at); if (fresh && once == 'a') a.a = 5;
+	a.normal = kernel_of(slot, &a); a.once = kernel_of(once, &a); tb_make(b, a); sector(at, b);
+}
+static void user_copy(int part)                                   /* user.txt of partition 1 -> the one beside this kernel. The firmware reads only that */
+{
+	char b[SEC], c[SEC], t[SEC]; uint32_t n = 0, m = 0; off_t from = fat_file(1, "USER    TXT", b, &n), to = fat_file(part, "USER    TXT", c, &m); if (to < 0 || m != TB_LEN) return;
+	if (!tb_user(t, b, from < 0 ? 0 : n)) say("user.txt is longer than %d characters: the rest is left out", TB_LEN);
+	if (memcmp(t, c, TB_LEN)) { sector(to, t); say("user.txt has changed: it counts from the next start on"); }
+}
+static void slot_files(char slot)                                 /* a kernel's partition, just written: which system it goes on with, and the user's settings */
+{
+	static const char *const name[] = { "CMDLINE TXT", "SHELL   TXT" }; char b[SEC]; uint32_t n; int part = slot == 'b' ? 7 : 5;
+	for (int i = 0; i < 2; i++) { off_t at = fat_file(part, name[i], b, &n); if (at < 0 || !tb_cmdline(b, slot)) fail("This update does not know that there are two systems on the card. The running system was not changed."); sector(at, b); }
+	user_copy(part);
+}
+static bool ask_once(void)                                        /* tells the firmware: the next start is a try. It forgets that after one start, and without power */
+{
+	if (!strcmp(s_flag, "none")) return true;                     /* a test in an emulator */
+	uint32_t m[7] = { sizeof m, 0, 0x00038064, 4, 0, 1, 0 };      /* RPI_FIRMWARE_SET_REBOOT_FLAGS, as the kernel does it for reboot("0 tryboot") */
+	int fd = open(s_flag, O_RDWR | O_CLOEXEC); bool ok = fd >= 0 && ioctl(fd, _IOWR(100, 0, char *), m) >= 0 && m[1] == 0x80000000u; if (fd >= 0) close(fd);
+	return ok;
 }
 static bool part_right(int i) { return sysnum(k_part[i].n, "start") == k_part[i].start && sysnum(k_part[i].n, "size") == k_part[i].size; }
 static void parts(void)                                           /* makes 5 to 7 the first time */
@@ -137,7 +179,7 @@ static void parts(void)                                           /* makes 5 to 
 	if (sysnum(3, "start") + sysnum(3, "size") != FREE || sysnum(4, "start") != SD) fail("The card is not divided as expected. Nothing was changed.");
 	char c[400]; int fd = -1, w; size_t at = 0; snprintf(c, sizeof c, "sfdisk -d %s > /data/partitions-before-update.txt && sync && sfdisk --no-reread --no-tell-kernel --force --append %s > /dev/null", s_disk, s_disk);
 	FILE *p = popen(c, "w"); if (!p) fail("sfdisk cannot be started.");
-	for (int i = 0; i < 3; i++) fprintf(p, "start=%ld, size=%ld, type=%s, name=%s\n", k_part[i].start, k_part[i].size, "0FC63DAF-8483-4772-8E79-3D69D8477DE4", k_part[i].name);
+	for (int i = 0; i < 3; i++) fprintf(p, "start=%ld, size=%ld, type=%s, name=%s\n", k_part[i].start, k_part[i].size, s_try && i != 1 ? "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, attrs=\"GUID:63\"" : "0FC63DAF-8483-4772-8E79-3D69D8477DE4", k_part[i].name);      /* a firmware looks for FAT in partitions for it; 63: Windows gives it no letter */
 	w = pclose(p); sync(); if (w) fail("The card could not be divided. Its old table is in /data/partitions-before-update.txt.");
 	snprintf(c, sizeof c, "partx -a -n 5:7 %s", s_disk); if (system(c)) fprintf(stderr, "partx did not like it\n");
 	for (int i = 0; i < 40 && !(part_right(0) && part_right(1) && part_right(2)); i++) usleep(100000);
@@ -191,10 +233,11 @@ static void words(char *b, void (*on)(const char *w, const char *v)) { for (char
 static void on_conf(const char *w, const char *v)
 {
 	unsigned char k[36];
-	if (!strcmp(w, "url")) COPY(s_url, v); else if (!strcmp(w, "board")) COPY(s_board, v); else if (!strcmp(w, "ca")) COPY(s_ca, v);
+	if (!strcmp(w, "url")) COPY(s_url, v); else if (!strcmp(w, "board")) COPY(s_board, v); else if (!strcmp(w, "ca")) COPY(s_ca, v); else if (!strcmp(w, "flag")) COPY(s_flag, v);
 	else if (!strcmp(w, "key") && strlen(v) == 44 && s_keys < KEYS && EVP_DecodeBlock(k, (const unsigned char *)v, 44) == 33) memcpy(s_key[s_keys++], k, 32);
 }
 static void on_key(const char *w, const char *v) { if (!strcmp(w, "key")) on_conf(w, v); }
+static void on_profile(const char *w, const char *v) { if (!strcmp(w, "tryboot")) s_try = !strncmp(v, "= true", 6); }
 static void on_here(const char *w, const char *v) { if (!strcmp(w, "serial")) s_serial = atoll(v); else if (!strcmp(w, "version")) COPY(s_version, v); }
 static void on_new(const char *w, const char *v)
 {
@@ -279,30 +322,38 @@ int main(int argc, char **argv)
 {
 	const char *what = argc > 1 ? argv[1] : "", *boot = "/usr/share/lx/boot.scr"; signal(SIGPIPE, SIG_IGN); umask(077);
 	for (int i = 2; i + 1 < argc; i += 2) { if (!strcmp(argv[i], "--unsigned")) s_dir = argv[i + 1]; else if (!strcmp(argv[i], "--boot")) boot = argv[i + 1]; else if (!strcmp(argv[i], "--board")) COPY(s_board, argv[i + 1]); else fail("unknown option %s", argv[i]); }
-	load("/usr/share/lx/store.conf", on_key); load(access("/data/update.conf", R_OK) ? "/usr/share/lx/update.conf" : "/data/update.conf", on_conf); load("/usr/share/lx/system.txt", on_here);
-	find_card(); kind(); rec_t r = rec_read(); char other = s_run == 'a' ? 'b' : 'a'; bool proving = r.next && r.next == s_run && r.slot != s_run, fell = r.next && r.next != s_run && !r.left;
+	load("/usr/share/lx/store.conf", on_key); load(access("/data/update.conf", R_OK) ? "/usr/share/lx/update.conf" : "/data/update.conf", on_conf); load("/usr/share/lx/system.txt", on_here); load("/usr/share/lx/board.toml", on_profile);
+	find_card(); kind(); s_try = s_try && !s_mbr && gpt(); rec_t r = rec_read(); char other = s_run == 'a' ? 'b' : 'a'; bool proving = r.next && r.next == s_run && r.slot != s_run, fell = r.next && r.next != s_run && !r.left;
 	if (!strcmp(what, "trying")) return !proving;
-	if (!strcmp(what, "good")) { alone(); if (proving || r.slot != s_run) rec_write(s_run, 0); say("system %c is the one to start from now on", s_run); return 0; }
+	if (!strcmp(what, "good")) { alone(); if (proving || r.slot != s_run) { if (s_try) auto_write(s_run, other, false); rec_write(s_run, 0); } say("system %c is the one to start from now on", s_run); return 0; }
 	if (!strcmp(what, "status")) { say("running %c version %s\nstarts %c trying %s tries left %d%s", s_run, s_version, r.slot, r.next == 'a' ? "a" : r.next == 'b' ? "b" : "none", r.left, fell ? "\nthe last update did not start" : ""); if (s_mbr) say("the firmware can count tries: %s", keeps() > 1 ? "yes" : keeps() ? "known after a restart" : "no"); return 0; }
+	if (!strcmp(what, "last")) {                                      /* init, at the end of a restart. Shutting down is no try: the firmware would forget it */
+		if (!s_try || !r.next || r.next == s_run || r.left < 1 || !access("/run/lx-poweroff", F_OK)) return 0;
+		if (!ask_once()) { say("lx-update: the firmware does not take the wish to try the new system"); return 1; }
+		s_left = 0; rec_write(r.slot, r.next); say("lx-update: the next start is a try"); return 0;      /* whatever ends that try, the start after it is this system again */
+	}
+	if (!strcmp(what, "user")) { if (s_try) { off_t at; tb_auto_t a = auto_read(&at); int k = kernel_of(s_run, &a); if (k != 1) { alone(); user_copy(k); } } return 0; }
 	say("V %s\t%s", s_version, fell ? "The last update did not start, so the old system is running again." : "");
 	if (!strcmp(what, "check")) { offer(); if (s_new.serial > s_serial) say("O %s\t%s", s_new.version, s_new.text); else say("N"); return 0; }
 	alone();
 	if (!two_places()) fail("This board cannot install a system by itself yet: put the new one on the card with a PC. Apps and games stay.");
 	if (s_mbr && keeps() == 1) fail("Restart the board once, then try again. It finds out whether it could go back to this system.");
 	if (s_mbr && keeps() < 2) fail("This board's firmware does not count how often a system was started, so it could not go back if a new system does not start. Put the new one on the card with a PC. Apps and games stay.");
-	if (access(s_mbr ? "/boot/grub.cfg" : "/boot/boot.scr", R_OK)) fail("The board is still starting. Try again in a moment.");
+	if (access(s_mbr ? "/boot/grub.cfg" : s_try ? "/boot/autoboot.txt" : "/boot/boot.scr", R_OK)) fail("The board is still starting. Try again in a moment.");
 	if (proving) fail("This system was installed just now and is still being checked. Try again in a minute.");
 	if (!strcmp(what, "back")) {
 		char d[80], m[4] = ""; off_t at = place(other, false, d, sizeof d); int fd = open(d, O_RDONLY | O_CLOEXEC); if (fd < 0 || pread(fd, m, 4, at) != 4 || memcmp(m, "hsqs", 4)) fail("There is no other system on this card.");
-		if (!s_mbr && !knows_slots("/boot/boot.scr")) fail("The boot script on this card knows one system only.");
+		if (!s_mbr && !s_try && !knows_slots("/boot/boot.scr")) fail("The boot script on this card knows one system only.");
+		if (s_try) auto_write(s_run, other, false);
 		rec_write(s_run, other); say("D"); return 0;
 	}
-	if (strcmp(what, "install")) { fprintf(stderr, "usage: lx-update status | trying | good | back | check | install [--unsigned <folder>] [--boot <boot.scr>] [--board <name>]\n"); return 2; }
+	if (strcmp(what, "install")) { fprintf(stderr, "usage: lx-update status | trying | good | back | last | user | check | install [--unsigned <folder>] [--boot <boot.scr>] [--board <name>]\n"); return 2; }
 	offer(); if (!s_dir && s_new.serial <= s_serial) fail("This update is not newer than the system that is running.");
+	if (s_try) { off_t at; auto_read(&at); }
 	parts(); s_all = 2 * (s_new.root.size + s_new.kernel.size);
 	rec_write(s_run, 0);                                              /* from here on the other place holds half a system */
 	put_file(&s_new.kernel, other, true); put_file(&s_new.root, other, false);
-	if (!s_mbr) boot_script(boot);
+	if (s_try) { slot_files(other); auto_write(s_run, other, true); } else if (!s_mbr) boot_script(boot);
 	rec_write(s_run, other); say("D");
 	return 0;
 }

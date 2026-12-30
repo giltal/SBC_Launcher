@@ -1,5 +1,6 @@
 /* The real display: DRM atomic commits. The plane scales; nothing is copied. */
 #include "core.h"
+#include "panel.h"
 #include <drm_fourcc.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -47,11 +48,12 @@ static int open_display(drmModeRes **res, drmModeConnector **con)
 		snprintf(node, sizeof node, "/dev/dri/card%d", i);
 		fd = open(node, O_RDWR | O_CLOEXEC | O_NONBLOCK);
 		if (fd < 0) continue;
-		*res = drmModeGetResources(fd);
+		drmVersionPtr v = drmGetVersion(fd); bool small = v && panel_not_tv(v->name, 0); drmFreeVersion(v);
+		*res = small ? NULL : drmModeGetResources(fd);
 		for (int k = 0; *res && k < (*res)->count_connectors; k++) {
 			drmModeConnector *c = drmModeGetConnectorCurrent(fd, (*res)->connectors[k]);
 			if (c && c->connection == DRM_MODE_UNKNOWNCONNECTION) { drmModeFreeConnector(c); c = drmModeGetConnector(fd, (*res)->connectors[k]); }
-			if (c && c->connection == DRM_MODE_CONNECTED && c->count_modes) { *con = c; return 0; }
+			if (c && c->connection == DRM_MODE_CONNECTED && c->count_modes && !panel_not_tv(NULL, c->connector_type)) { *con = c; return 0; }
 			drmModeFreeConnector(c);
 		}
 		drmModeFreeResources(*res); close(fd); fd = -1;
