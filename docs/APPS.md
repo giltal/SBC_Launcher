@@ -60,6 +60,19 @@ In C++ write `int main(int argc, char **argv)`; `int main()` is not found.
 
 3D games made with the owner's e3d engine are drawn by the GPU without a change: `docs/E3D.md`.
 
+## The network
+
+`papp_net()` works as on the P4: sockets, TLS, HTTP(S). Apps from the P4 need only to be built again; Speedtest runs unchanged (`papp_build.py ../ESP32_P4_Launcher/apps/speedtest/build.py`).
+
+| | Here |
+|---|---|
+| `scan`, `join`, `ap_start` | `PAPP_E_UNSUPPORTED`: an app has no rights over the radio. The user joins networks in Settings |
+| `info` | the network in use; `ssid` is "Ethernet" for a cable, as on the P4. With cable and Wi-Fi together the cable is used |
+| `up` | the system connects by itself, so this only waits: 30 s at most, then `PAPP_E_NOT_CONNECTED` |
+| TLS | the system's OpenSSL and certificates, TLS 1.2 or newer. The board's clock must be right |
+
+Any wait ends at once when the app is asked to end.
+
 ## Send and run
 
 The dev image starts `lx-devlink`; Settings shows the board's address and the PIN (also in `/data/devlink/pin`).

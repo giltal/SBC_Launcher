@@ -129,7 +129,7 @@ Someone else can use it.
 
 ### Build
 
-- [ ] NET
+- [x] NET (2026-12-30): `run/net.c`, sockets, TLS and HTTP as on the P4; `tests/net.py`. The P4's own network test and its Speedtest ran on a Zero 3W. Open: scan, join and access point for apps
 - [x] Wi-Fi picker, Bluetooth pads
 - [x] First-start setup (2026-12-28): the card, a controller found by itself, time zone, network, clock, newer system, apps. `docs/SETUP.md`. Gone through by the owner on a new card with 2026.12.28-1900; what failed there is fixed in 2026.12.28-2017, which is still to be tried on a new card
 - [x] Store with an architecture field per app, checksums and signed catalogue (built 2026-12-26, `docs/STORE.md`; open since

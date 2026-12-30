@@ -19,6 +19,7 @@ extern const papp_if_inpt_t g_if_inpt;
 extern const papp_if_ui_t   g_if_ui;
 extern const papp_if_gpu_t  g_if_gpu;
 extern const papp_if_espn_t g_if_espn;
+extern const papp_if_net_t  g_if_net;
 
 extern atomic_bool g_exit;                   /* the app is asked to end */
 extern struct run_cfg { uint16_t w, h, hz, max_up; uint64_t mem_limit; char board[32]; int drm; uint32_t audio_rate; char sd[96]; uint16_t safe_w, safe_h; uint8_t tier; } g_cfg;
@@ -32,6 +33,8 @@ void gpu_wake(void);
 void espn_init(void);
 void espn_radio(int fd);                     /* from the socket thread; takes fd, -1 = none */
 void espn_wake(void);                        /* g_exit has changed */
+void net_init(void);
+void net_wake(void);                         /* g_exit has changed */
 void thrd_init(void);
 int  inpt_init(int fd);
 void ui_answer(const lx_msg_t *m);           /* from the socket thread; NULL = g_exit has changed */
