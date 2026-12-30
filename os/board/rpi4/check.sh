@@ -56,6 +56,7 @@ for d in 'V3D_DEBUG' 'VC4 V3D %d.%d' kmsro; do t "Mesa has its driver: $d" sh -c
 for f in usr/sbin/lx-core usr/sbin/lx-ctl usr/sbin/lx-devlink usr/sbin/lx-update usr/libexec/lx-run usr/libexec/lx-scan usr/libexec/lx-bt usr/libexec/lx-store usr/libexec/lx-panel usr/share/lx/board.toml \
 	usr/share/lx/gamepads.txt usr/share/lx/store.conf usr/share/lx/system.txt usr/bin/sbc-rpi4-late usr/bin/sbc-wifi-band usr/sbin/mkfs.exfat usr/sbin/fsck.exfat usr/sbin/dropbear usr/sbin/wpa_supplicant \
 	usr/libexec/bluetooth/bluetoothd etc/ssl/certs/ca-certificates.crt etc/init.d/S50lxpanel usr/bin/glmark2-es2-drm usr/bin/modetest; do t "program $f" test -e "$R/$f" -o -L "$R/$f"; done
+t "lx-scan reads covers, for the file picker and the status LCD" sh -c "strings -a '$R/usr/libexec/lx-scan' | grep -qx -- --cover && strings -a '$R/usr/libexec/lx-panel' | grep -qx -- --cover && strings -a '$R/usr/libexec/lx-scan' | grep -q '^libjpeg' && ls '$R'/usr/lib/libjpeg.so.*"
 t "the profile is this board's, and the firmware chooses the system" sh -c "grep -q 'id = \"rpi4\"' '$R/usr/share/lx/board.toml' && grep -q '^tryboot = true' '$R/usr/share/lx/board.toml' && grep -q 'lx-update last' '$R/etc/inittab'"
 t "the update looks for this board, over TLS" sh -c "grep -q '^board rpi4\$' '$R/usr/share/lx/update.conf' && grep -q '^url https://' '$R/usr/share/lx/update.conf'"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-*; do t "script ${f##*/}" sh -n "$f"; done
