@@ -9,3 +9,4 @@ An emulator's list of games shows the cover of the game the bar is on, right of 
 How it works: lx-run puts the name of the folder and of each picture into the list (`lx_ask_t.covers`, `lx_ask_item_t.cover`). When the bar rests for 0.12 s, lx-core starts `lx-scan --cover` (`core/cover.c`), which has no rights,
 reads the file and writes the pixels, made to fit, into a file in memory. lx-core never opens a picture itself, and does not wait. The cover before stays, dimmed, until the new one is there.
 Test: `tests/ui_ask.py --part covers`, in `tests/host/run.sh`.
+Zero 3W, 2026-12-30, from memory, not installed: SNES, Genesis and Nintendo 64 with the owner's covers; 22 ms a cover, lx-core at 29.8 MB after three lists, 29.8 MB without covers.
