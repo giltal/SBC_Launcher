@@ -165,19 +165,22 @@ def packed_images(t):
 def warnings(t):
     c, n = a733_card(t + "c"); r = run("plan", "keep", a733(t + "i", "new", fw=0), c); yield "an image without firmware is named", "no firmware" in r, r
     r = run("plan", "keep", a733(t + "j", "new"), c); yield "one with it is not", "no firmware" not in r, r
-@test
-def any_layout(t):                                                     # cards that are not ours: what lies behind the image stays, whatever it is
-    R = random.Random(7); bad = ""; done = 0
-    for k in range(40):
+def any_layout(t, part):                                                     # cards that are not ours: what lies behind the image stays, whatever it is
+    R = random.Random(part); bad = ""; done = 0
+    for k in range(10):
         g = R.random() < .5; end = R.randrange(40, 90); at = end + R.choice([0, 0, 1, 5]); n = 160; old = [(1, BASIC if g else 0x0C, 4 * MB, R.randrange(8, 30) * MB, "a")]; keep = []
         for j in R.sample([2, 3, 4], R.randrange(1, 4)):
             s = R.randrange(2, 20); keep.append((j, LINUX if g else 0x83, at * MB, s * MB, f"k{j}")); at += s + R.choice([0, 3])
         fill = [(p[2] + o, noise(f"{k}{p[0]}{o}", 8 * S)) for p in keep for o in (0, p[3] // 2, p[3] - 8)]; c = new(f"{t}c{k}", n * MB, (gpt(old + keep, n * MB) if g else [(0, mbr(old + keep, 1))]) + fill)
         ip = [(1, BASIC if g else 0x0C, 4 * MB, (end - 4) * MB, "n")]; i = new(f"{t}i{k}", end * MB + 40 * g, (gpt(ip, end * MB + 40) if g else [(0, mbr(ip, 2))]) + [(5 * MB, noise(k, 4096))])
-        r = run("write", "keep", i, c); ok = "done" in r and all(get(c, a, len(b) // S) == b for a, b in fill) and same(c, i, end * MB) and (k % 8 or sound(c, ip + keep)); done += ok
+        r = run("write", "keep", i, c); ok = "done" in r and all(get(c, a, len(b) // S) == b for a, b in fill) and same(c, i, end * MB) and (k % 5 or sound(c, ip + keep)); done += bool(ok)
         if not ok: bad += f"{k}: {r}\n"
         os.remove(c); os.remove(i)
-    yield f"{done} of 40 made-up cards", done == 40, bad
+    yield f"{done} of 10 made-up cards", done == 10, bad
+def layouts(n):
+    def f(t): return any_layout(t, n)
+    f.__name__ = f"any_layout_{n}"; return f
+tests += [layouts(n) for n in range(4)]
 @test
 def the_window(t):
     c, n = a733_card(t + "c"); i = a733(t + "i.img", "new"); shots = os.path.join(exe, "shots"); r = run(i, c, shots, prog="imager-ui-test.exe")
@@ -196,7 +199,7 @@ tests += [real(os.path.abspath(a)) for a in args]
 
 def go(f):
     began = time.time()
-    try: return [(f.__name__.replace("_", " ") + ": " + a, b, c) for a, b, c in f(f.__name__[:12] + str(tests.index(f)))]
+    try: return [(f.__name__.replace("_", " ") + ": " + a, b, c) for a, b, c in f(f.__name__[:12] + str(tests.index(f)) + "_")]
     except Exception as e: import traceback; return [(f.__name__, False, traceback.format_exc())]
     finally: print(f"  ({f.__name__}: {time.time() - began:.0f} s)", file=sys.stderr, flush=True)
 bad = 0

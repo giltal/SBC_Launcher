@@ -95,6 +95,7 @@
 | 2026-12-29 | ESP-NOW for apps, with the board's own Wi-Fi and two small patches of ours: kernel and Wi-Fi driver | Owner's word after spike S6. A program of its own, `lx-espnow`, has the radio while the app runs, so apps get no rights over the network and lx-core does not wait for it (`docs/ESPNOW.md`) |
 | 2026-12-30 | When the first player's pad goes, the only one left becomes player 1; one that has played in the running app waits 5 s | Games listen to player 1. The wait is for a first player whose pad only dropped out for a moment |
 | 2026-12-30 | On the A733 boards a USB network adapter runs at USB 2 speed | At USB 3 speed its noise drowns Bluetooth and Wi-Fi: measured (`docs/A733.md`) |
+| 2026-12-30 | An imager of our own for Windows, in C# for the compiler Windows has | Owner's wish: other imagers write over the partition table, and the games' partition is gone from it until the board starts. One small file, nothing to install (`docs/IMAGER.md`) |
 
 ## A second chip: Allwinner A733 (2026-12-28)
 
