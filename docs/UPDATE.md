@@ -46,6 +46,7 @@ partitions with everything the firmware needs (its own files, kernel, device tre
 - If `autoboot.txt` cannot be read, the firmware starts partition 1, which is system a as it was flashed. If system a was updated since, partition 1's kernel then has a system of another version:
   its modules are missing, so no Wi-Fi or Bluetooth; `lx-update` installs nothing and says so. Flash the card again then, the games stay.
 - `user.txt`, the user's own lines, is read from the partition that starts. `lx-update` copies the one on partition 1 there, at an update and when it has changed; a change therefore counts from the second start on.
+  Do not update while `cmdline=shell.txt` is in it: the launcher does not run then, so the new system cannot prove itself and is taken back.
 - The slot record stays as on the ROCK 2F, for `lx-update` only. The board's profile asks for all this with `tryboot = true`.
 - The boot chip's own program (EEPROM) is not updated. It must know `tryboot_a_b`: from 2022 on, to our knowledge. An older one starts partition 1 for ever.
 
