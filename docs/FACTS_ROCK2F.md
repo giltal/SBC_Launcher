@@ -751,3 +751,8 @@ A joystick or wheel without a driver's name (uinput) lost its counted buttons: i
   on 348, 500, 560 KB/s; off 1479, 1287, 1103. With the pad connected, one run of 13 s: 331. A PC on the same Wi-Fi: 4500.
 - Both share the AIC8800's one 2.4 GHz radio. Not known: how much is the search for a pad and how much a connected pad; whether the failed server search
   was this (likely, not seen happening); the Zero 3W, which has the same chip.
+- A connected pad is worse than the search (the launcher searches only while there is no pad). The 8BitDo is an LE link, every 11.25 ms, 137 reports/s.
+  Downloads of 6 s: 722 KB/s every 11.25 ms, 736 every 15 ms, then the link collapsed during 30 ms (rate 137 to 1 Mbit/s in 2 s) and stayed so for the next six
+  downloads, over a minute, at every interval: 0 to 3 KB/s. About 5 s after Bluetooth was switched off it was back (924 KB/s). A second time it collapsed within 3 s.
+- Tried without effect once it has collapsed: other intervals (11.25, 15, 30 ms), Wi-Fi power saving off (`wpa_cli set ps 0`).
+- The driver's `CONFIG_COEX` is on: it asks the chip to share (`MM_SET_COEX_REQ`: null frames yes, CTS yes, no timer, no time slots). The other values are untried.
