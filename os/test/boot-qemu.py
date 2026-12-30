@@ -115,7 +115,7 @@ try:
             print("  the kernel: " + r.strip().replace("\n", "\n  "))
         if pi:
             r = sh("lx-update good; lx-update last; lx-update user; lx-update status; free -m; uname -r; cat /proc/cmdline"); check("the updater knows the card and its autoboot.txt, and changes nothing", "running a" in r and "starts a trying none" in r and "\nF " not in r and "next start" not in r, r); print("  the kernel: " + r.strip().replace("\n", "\n  "))
-            r = sh("sleep 8; pidof lx-panel && echo waits; cat /run/panel.log /run/drivers.log; lsmod"); check("without the status LCD nothing is wrong", "waits" in r and "panel_mipi_dbi" not in r and "rror" not in r, r)
+            r = sh("sleep 8; pidof lx-panel && echo waits; cat /run/panel.log /run/drivers.log; lsmod"); r += sh("mkdir -p /tmp/p; chmod 777 /tmp/p; su -s /bin/sh nobody -c '/usr/libexec/lx-panel --ppm /tmp/p/a < /dev/null; ls -l /tmp/p'"); check("without the status LCD nothing is wrong, and its page can be drawn", "waits" in r and "230415" in r and "panel_mipi_dbi" not in r and "rror" not in r, r)
         r = sh("ls -ld /sd/apps /sd/saves; su -s /bin/sh nobody -c 'id -u; echo kept > /sd/saves/a.txt && mkdir /sd/saves/d && echo written'; cat /sd/saves/a.txt")
         check("apps (user 65534) can write to /sd", "65534" in r and "written" in r and "kept" in r, r)
         r = until("dmesg | grep -e 'first picture' -e 'Run /sbin/init'; cat /run/lx-core.log; lx-ctl status", "first picture", 60)

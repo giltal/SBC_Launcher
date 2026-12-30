@@ -28,5 +28,10 @@ with tempfile.TemporaryDirectory() as t:
     run('lx-run', app, sd + '/roms/snes/Super_Mario World (U).sfc', 'resume'); check('a game given on the command line', at(page('arg'), 55, 96) == (0xE0, 0x20, 0x20))
     run('/usr/libexec/lx-run', app); put(t + '/cover', struct.pack('<III', 0x3152564C, 9000, 9000) + b'x' * 100); check('a cover that is not what was asked for is left out', page('bad', lambda: recent(sd + '/roms/snes/Super_Mario World (U).sfc')) and True)
     check('without lx-scan', bool(page('noscan', lambda: recent(sd + '/roms/snes/Super_Mario World (U).sfc'), scan='/none'))); check('letters that are not in the font', bool(page('odd', lambda: recent(sd + '/roms/snes/\u05e9\u05dc\u05d5\u05dd Pok\u00e9mon.sfc'))))
+    # with the launcher's own reader and pictures, where it can read covers
+    here = os.path.dirname(os.path.abspath(__file__)); pic = f'{here}/covers/Zelda'
+    if os.path.exists(pic + '.jpg') and subprocess.run([b + '/lx-scan', '--cover', pic, '90', '100'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout[:4] == struct.pack('<I', 0x3152564C):
+        put(sd + '/covers/snes/Zelda.jpg', open(pic + '.jpg', 'rb').read()); z = page('real', lambda: recent(sd + '/roms/snes/Zelda.sfc'), scan=b + '/lx-scan'); check('a real cover, through lx-scan', z and len({at(z, x, y) for x in range(12, 98, 4) for y in range(48, 144, 4)}) > 20)
+    else: print('SKIP status LCD: a real cover: this lx-scan reads none')
     os.unlink(hot + '/temp'); os.unlink(cpu + '/scaling_cur_freq'); os.unlink(proc + '/stat'); check('a board that tells nothing', bool(page('nothing')))
 sys.exit(bool(bad))
