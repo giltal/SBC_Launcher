@@ -742,3 +742,12 @@ A joystick or wheel without a driver's name (uinput) lost its counted buttons: i
 - After: the cable was first at the restart, so Wi-Fi first was made by hand: list `rw-r--r--`, and names, TLS and HTTP work in the app `net_test`.
 - The USB network adapter is at 480 Mbit/s here by itself (it is on `2-1.2`), as is the radio (`2-1.4`): `ETHERNET_USB2` is not needed.
 - Installed over the network, back after 17 s, confirmed as good after its restart.
+
+## Bluetooth slows Wi-Fi on 2.4 GHz, 2026-12-30
+
+- The owner's SpeedTest ran once over Wi-Fi alone, then "could not find servers". Minutes later the same request worked 12 of 12 times in the app and 10 of 10 in a probe.
+  A real test brought a bad link back: rate from 68 to 1 Mbit/s within 3 s and 1 to 2 for the next 18 s, pings lost, signal unchanged (-65 dBm).
+- Downloads of 7 s, 2.4 GHz channel 1, Bluetooth switched on and off in turn, no pad connected (so the launcher was looking for one):
+  on 348, 500, 560 KB/s; off 1479, 1287, 1103. With the pad connected, one run of 13 s: 331. A PC on the same Wi-Fi: 4500.
+- Both share the AIC8800's one 2.4 GHz radio. Not known: how much is the search for a pad and how much a connected pad; whether the failed server search
+  was this (likely, not seen happening); the Zero 3W, which has the same chip.
