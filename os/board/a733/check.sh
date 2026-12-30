@@ -20,6 +20,7 @@ for c in zero3w 4pro; do
 	for r in 2359296 2359304; do t "$c: slot record at $r" sh -c "dd if='$S' bs=512 skip=\$((262144 + $r)) count=1 2>/dev/null | tr -d '#' | tr '\\n' ' ' | grep -qx ' GRUB Environment Block lx_slot=a lx_try=none lx_left=0 lx_id=0 '"; done
 	t "$c: the system is on partition 2" cmp -n "$(stat -c %s "$I/rootfs.squashfs")" -i "0:$(($(sec "$S" img2) * 512))" "$I/rootfs.squashfs" "$S"
 done
+for c in zero3w 4pro; do t "$c: Bluetooth's port has hardware flow control" sh -c "grep -aq auto-flow-control '$W/$c-board.dtb' && { grep -aq auto-flow-control '$W/$c-Image' || gzip -dc '$W/$c-Image' | grep -aq auto-flow-control; }"; done
 t "zero3w: device tree" grep -aqi 'zero *3w' "$W/zero3w-board.dtb"
 t "4pro: device tree" grep -aqi 'orange *pi *4 *pro\|orangepi-4-pro' "$W/4pro-board.dtb"
 t "zero4: device tree is there too" mcopy -n -i "$I/kernel.vfat" ::zero4.dtb "$W/z4"

@@ -4,8 +4,8 @@
 P=/boot/aic8800d80/hciattach_opi_arm64
 [ -f $P ] || { echo "Bluetooth: no $P"; exit 0; }
 cp $P /run/hciattach_opi && chmod 700 /run/hciattach_opi || exit 1
-# The chip is spoken to a second after it got its power, not before: else it stops in the middle of a longer command, and BlueZ never sees an adapter
-# (Zero 3W, 2026-12-30). So it is switched off first, and all of it is done again if no adapter comes.
+# The port needs hardware flow control (linux-patches/0002): without it the chip loses the first long command after a start and is deaf for half a minute or
+# more, whatever is done with its power (Zero 3W, 2026-12-30). If no adapter comes, all of it is done again, from switching it off.
 power() { for r in /sys/class/rfkill/rfkill*; do [ "$(cat "$r/type" 2>/dev/null)" != bluetooth ] || echo "$1" > "$r/state"; done; }
 adapter() { dbus-send --system --print-reply --dest=org.bluez / org.freedesktop.DBus.ObjectManager.GetManagedObjects 2>/dev/null | grep -q 'path "/org/bluez/hci'; }
 for try in 1 2 3 4 5; do

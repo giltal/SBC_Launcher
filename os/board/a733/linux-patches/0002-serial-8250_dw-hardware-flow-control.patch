@@ -1,0 +1,44 @@
+From: SBC Launcher <build@localhost>
+Subject: [PATCH] serial: 8250_dw: hardware flow control where the device tree asks for it
+
+The A733's UART has no CPR register, so the driver did not know that it can hold back its data by itself (AFE). The kernel then stops only
+after the bytes in the FIFO are out. The AIC8800's Bluetooth lost the first long command that way and did not answer any more until later.
+
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts	2026-12-30 08:41:46.446267138 +0200
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts	2026-12-30 08:41:46.462267061 +0200
+@@ -2917,6 +2917,7 @@
+ 	pinctrl-0 = <&uart1_pins_active>;
+ 	pinctrl-1 = <&uart1_pins_sleep>;
+ 	uart-has-rtscts;
++	auto-flow-control;
+ 	status = "okay";
+ };
+ 
+--- a/drivers/tty/serial/8250/8250_dw.c	2026-12-30 08:41:46.446267138 +0200
++++ b/drivers/tty/serial/8250/8250_dw.c	2026-12-30 08:41:46.462267061 +0200
+@@ -92,6 +92,7 @@
+ 
+ 	unsigned int		skip_autocfg:1;
+ 	unsigned int		uart_16550_compatible:1;
++	unsigned int		auto_flow_control:1;
+ 	unsigned int		in_idle:1;
+ 
+ 	u8			no_int_count;
+@@ -557,6 +558,9 @@
+ 	}
+ 	clk_prepare_enable(d->clk);
+ 
++	/* no CPR register to tell it, and autoconfig forgot it */
++	if (d->auto_flow_control)
++		up_to_u8250p(p)->capabilities |= UART_CAP_AFE;
+ 	dw8250_do_set_termios(p, termios, old);
+ }
+ 
+@@ -810,6 +814,7 @@
+ 		return err;
+ 
+ 	data->uart_16550_compatible = device_property_read_bool(dev, "snps,uart-16550-compatible");
++	data->auto_flow_control = device_property_read_bool(dev, "auto-flow-control");
+ 
+ 	data->pdata = device_get_match_data(p->dev);
+ 	if (data->pdata)

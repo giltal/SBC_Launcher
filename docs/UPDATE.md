@@ -32,7 +32,7 @@ If that fails or was the third try, the old system starts. Linux only reads the 
 only then does `lx-update` install something, for without it there would be no way back.
 
 A card flashed between 2026-12-29 22:00 and 2026-12-30 gets this over the network: `os/board/a733/loader.sh`, run on the board with the three files of the new image, then two
-restarts, then the `lx-update` of the new image from `/tmp`. Tried in the emulator (`SLOTS_OLD=` in `os/test/slots-qemu.py`), not yet on a board.
+restarts, then the `lx-update` of the new image from `/tmp`. Tried in the emulator (`SLOTS_OLD=` in `os/test/slots-qemu.py`), and on a Zero 3W on 2026-12-30, from 2026.12.29-2317.
 
 ## What happens
 
