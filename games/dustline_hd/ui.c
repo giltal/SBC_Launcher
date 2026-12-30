@@ -114,7 +114,7 @@ void ui_hud(const actions_t *act, float fps, int ms)
     else if (g_state == ST_RACE && g_state_t < 1 && g_race_t < 2) { float s = 130 + 90 * g_state_t; ui_text(320, 170 - s * 0.5f, s, "GO!", 0x60FF80, stepf(1, 0.5f, g_state_t), 0, true); }
     if (g_split_t > 0 && g_state == ST_RACE) { fmt_time(t, sizeof t, g_last_lap_t); snprintf(b, sizeof b, "LAP %s%s", t, g_new_lap_rec && g_last_lap_t == g_best_lap ? "  BEST" : ""); ui_text(320, 118, 30, b, 0x80F0FF, clampf(g_split_t * 3, 0, 1), 0, true); if (g_lap == g_laps - 1) ui_text(320, 152, 28, "FINAL LAP", 0xFFE040, clampf(g_split_t * 3, 0, 1), 0, true); }
     if (g_wrong_t > 1 && ((int)(g_t * 3) & 1)) { ui_skew(206, 178, 228, 46, 8, 0xB01008, 0.8f); ui_text(320, 182, 34, "WRONG WAY", 0xFFFFFF, 1, 0, true); }
-    if (g_msg_t > 0 && g_msg) ui_text(320, 262, 24, g_msg, 0x90E8FF, clampf(g_msg_t * 3, 0, 1), 0, true); if (g_show_fps) { snprintf(b, sizeof b, "%.0f fps  %d ms  %dk tri  %d calls", (double)fps, ms, g_tris / 1000, g_calls); ui_text(320, H - 18, 14, b, 0x80FF80, 1, 0, false); }
+    if (g_msg_t > 0 && g_msg) ui_text(320, 262, 24, g_msg, 0x90E8FF, clampf(g_msg_t * 3, 0, 1), 0, true); if (g_show_fps) { snprintf(b, sizeof b, "%.0f fps  %s  %d ms  %dk tri  %d calls", (double)fps, k_size[g_size].name, ms, g_tris / 1000, g_calls); ui_text(320, H - 18, 14, b, 0x80FF80, 1, 0, false); }
 }
 void ui_finish(void)
 {
@@ -130,7 +130,7 @@ void ui_title(float t)
 }
 void ui_menu(const char *title, const char *const *rows, const char *const *vals, int n, int sel, float t)
 {
-    float in = stepf(0, 0.25f, t), x = -300 + 334 * in, rh = n > 9 ? 31 : 36, y = 94; ui_grad(0, 0, 440, H, 0x06070A, 0.85f, 0); ui_text(x, 34, 40, title, 0xFFFFFF, 1, -1, true); ui_skew(x - 2, 82, 300, 3, 1, 0xF6BE1C, 1);
+    float in = stepf(0, 0.25f, t), x = -300 + 334 * in, rh = n > 11 ? 28 : n > 9 ? 31 : 36, y = 94; ui_grad(0, 0, 440, H, 0x06070A, 0.85f, 0); ui_text(x, 34, 40, title, 0xFFFFFF, 1, -1, true); ui_skew(x - 2, 82, 300, 3, 1, 0xF6BE1C, 1);
     for (int i = 0; i < n; i++) { bool on = i == sel; float yy = y + rh * (float)i, xx = x + (on ? 8 : 0); ui_skew(xx - 6, yy, 330, rh - 5, 7, on ? 0xC8501C : 0x14161C, on ? 0.88f : 0.62f); if (on) ui_skew(xx - 12, yy, 4, rh - 5, 7, 0xFFE040, 1); ui_text(xx + 10, yy + (rh - 5) * 0.5f - 11, 20, rows[i], on ? 0xFFFFFF : 0xC4CCD6, 1, -1, true); if (vals[i]) ui_text(xx + 312, yy + (rh - 5) * 0.5f - 10, 18, vals[i], on ? 0xFFF0A0 : 0xE0A868, 1, 1, true); }
     ui_text(x, 452, 15, "A  choose     LEFT RIGHT  change     B  back", 0xA0A8B4, 1, -1, false);
 }

@@ -1,6 +1,6 @@
 # Dustline HD
 
-A fork of the owner's rally game Dustline (`game/dustline` in ESP32_P4_3D_Engine), drawn anew for this board's GPU at 640x480.
+A fork of the owner's rally game Dustline (`game/dustline` in ESP32_P4_3D_Engine), drawn anew for the GPU at 640x480, on faster boards at up to 1024x768.
 It is made like Space Karting HD (`docs/SPACE_KARTING_HD.md`): what the GPU taught us there holds here too.
 
     python3 games/dustline_hd/build.py
@@ -34,7 +34,25 @@ Measured on the ROCK 2F, 2026-12-27 (`docs/FACTS_ROCK2F.md`). It began at 44 pic
 - What comes into view must not jump into it: the road is drawn to 1100 m, trees and grass rise from the ground where they begin, and the road is filtered along its length (`g_aniso`, 0.5 ms).
 - What is left over: `g_far`. Each late picture brings the view distances in a little, down to half; they go out again by themselves.
 
+## Resolution
+
+RESOLUTION in both menus: 640x480, 800x600, 1024x768, at once and saved (`lines=` in the settings). The menus and the race display are laid out in 640x480 always (`W`, `H`);
+`g_size` says how many points are drawn, and the display enlarges them. The game offers no more points than `safe_size` in the board's profile and starts with the most it offers:
+the ROCK 2F has 640x480 only, and no such line in its menus. A faster board needs only a larger `safe_size`; 1280x960 is in the table already.
+
+Zero 3W (BXM-4-64), system 2026.12.30-2005, 2026-12-30, the computer drives, without smooth edges (`docs/A733.md`):
+
+| | pictures a second | view distance |
+|---|---|---|
+| 640x480 | 59.7, 0 late in 2 s | full |
+| 800x600 | 59.7, 0 late | full |
+| 1024x768 | 59.7, 0 late; the three stages, evening too | full |
+| 1280x960 | 54, 10 late | brought in to half |
+
+In the first seconds of a run 1 to 4 pictures are late at every size. `parts` is no way to compare sizes there: its times do not follow the size (640x480 24.8 ms,
+800x600 17.4, 1024x768 24.6 for the scene drawn twice), so how much room is left is not known. Changing the size needs `mesa/0118` (`docs/A733.md`): without it each change loses 6 MB.
+
 ## For tests
 
 `auto` the computer drives, `stage N`, `laps N`, `evening`, `cam N`, `at N` starts at that place on the road, `skip N` starts N seconds into the race, `still` stops time, `secs N` ends after N s, `nosound`, `fps`,
-`samples 0` without smooth edges, `title`, `menu`, `pausemenu`, `icon` with `angle N` the car from that side, `parts` leaves one part of the picture out after the other and says what each costs.
+`samples 0` without smooth edges, `size N` with N lines (480, 600, 768, 960) also where they are not offered, `title`, `menu`, `pausemenu`, `icon` with `angle N` the car from that side, `parts` leaves one part of the picture out after the other and says what each costs.

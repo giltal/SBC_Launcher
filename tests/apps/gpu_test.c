@@ -7,6 +7,7 @@
 #include "papp/papp.h"
 #include "papp/gpu.h"
 #include <GLES2/gl2.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,7 @@ static int bad;
 static const papp_if_gpu_t *G;
 #define CHECK(c) do { if (!(c)) { papp_log("FAIL line %d: %s\n", __LINE__, #c); bad++; } } while (0)
 
+static int open_files(void) { int n = 0; DIR *d = opendir("/proc/self/fd"); if (!d) return -1; while (readdir(d)) n++; closedir(d); return n; }
 static bool at(int x, int y, int r, int g, int b)          /* from the top left, as on the screen */
 {
 	GLint v[4]; uint8_t p[4]; glGetIntegerv(GL_VIEWPORT, v);
@@ -116,12 +118,15 @@ static int checks(void)
 	glBindTexture(GL_TEXTURE_2D, worker_tex); glUniform1f(u_tex, 1); rect(400, 300, 64, 64, 0, 0, 0, 1); glUniform1f(u_tex, 0); CHECK(at(430, 330, 255, 255, 0)); G->destroy(w); CHECK(G->present(gl, 0) == 0);
 	CHECK(G->resize(w = NULL, 1, 1) == PAPP_E_ARG);
 
-	/* dynamic resolution */
+	/* dynamic resolution; the pictures of the old size are let go of (Mesa kept three for each change on the A733) */
+	int held = 0;
 	for (int i = 0; i < 30; i++) {
 		int W = i & 1 ? 640 : 320 + i * 8, H = i & 1 ? 480 : 240 + i * 4; CHECK(G->resize(gl, W, H) == 0); picture(W, H);
 		if (i == 4) CHECK(at(16, 16, 255, 255, 0) && at(W - 10, H - 10, 255, 0, 255));
 		CHECK(G->present(gl, 0) == 0);
+		if (i == 5) held = open_files();
 	}
+	papp_log("open files after 6 size changes: %d, after 30: %d\n", held, open_files()); CHECK(held > 0 && open_files() <= held + 4);
 	CHECK(G->resize(gl, 0, 5) == PAPP_E_ARG && G->resize(gl, 640, 480) == 0); glViewport(0, 0, 640, 480); CHECK(glGetError() == 0);
 
 	/* pace: every refresh, every second one, as fast as it goes */

@@ -1,5 +1,5 @@
 /*
- * Dustline HD: a rally stage against the clock, drawn by the GPU at 640 x 480. A fork of Dustline (giltal/ESP32_P4_3D_Engine,
+ * Dustline HD: a rally stage against the clock, drawn by the GPU at 640 x 480 or more. A fork of Dustline (giltal/ESP32_P4_3D_Engine,
  * game/dustline, 1.3.1).
  *
  * How the car drives, the courses and the times are the original's:
@@ -23,7 +23,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#define W 640
+#define W 640                                          /* what everything is laid out in; how many points are drawn is g_size's */
 #define H 480
 #define PI_F 3.14159265f
 #define PI2  6.2831853f
@@ -200,7 +200,9 @@ typedef struct { GLuint vb, ib; int ni; } mesh_t;
 enum { PR_ROAD, PR_ROADFAR, PR_GROUND, PR_GROUNDFAR, PR_CARD, PR_MODEL, PR_GLOW, PR_TEX, PR_WATER, PR_SKY, PR_SHADOW, PR_POST, PR_COUNT };
 enum { U_VP, U_M, U_CAM, U_SUN, U_SUNC, U_SKY, U_GND, U_LMAP, U_SCALE, U_FOG, U_FOGC, U_EMIS, U_TINT, U_VIS, U_TIME, U_ALPHA, U_DIRT, U_T0, U_T1, U_T2, U_T3, U_MORPH, U_COUNT };
 extern GLint g_u[PR_COUNT][U_COUNT];
+typedef struct { short w, h; const char *name; } size_wh_t; enum { NSIZES = 4 }; extern const size_wh_t k_size[NSIZES]; extern int g_size, g_nsizes;      /* the chosen one, -1 = none yet; how many this board offers */
 bool gl_open(void);
+void gl_size(void);                        /* g_size may have changed: only between two pictures */
 void gl_scene(bool on);                                /* on: what follows is drawn smoothed, into a picture; off: that picture to the screen */
 void gl_shadow(bool on);                               /* on: what follows is drawn into the car's shadow picture */
 GLuint gl_shadow_tex(void);
@@ -217,7 +219,7 @@ enum { TX_RGB, TX_RGBA, TX_LA };
 GLuint gl_tex(int kind, int w, int h, const uint8_t *px, bool repeat, bool mips);
 GLuint gl_cube(int n, uint8_t *const face[6]);
 void gl_bind(int unit, GLenum kind, GLuint tex);
-extern int g_tris, g_calls, g_samples, g_by[PR_COUNT], g_off, g_swap; extern bool g_cull, g_hud; extern int g_aniso, g_an_now;      /* pictures made to be seen at a low angle: how low (1, 2, 4), one digit each for the road's colours, its relief, the land */      /* g_off: programs left out (1 << PR_*), to measure */
+extern int g_tris, g_calls, g_samples, g_by[PR_COUNT], g_off, g_swap, g_try; extern bool g_cull, g_hud; extern int g_aniso, g_an_now;      /* pictures made to be seen at a low angle: how low (1, 2, 4), one digit each for the road's colours, its relief, the land */      /* g_off: programs left out (1 << PR_*), to measure */
 
 /* ── geo.c: shapes. Normals point away from each shape's middle, or from `inside`. ── */
 typedef void (*paint_t)(const float p[3], float u, float v);      /* calls g_mat() by the place on the shape (before its transform) */

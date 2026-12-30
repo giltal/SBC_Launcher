@@ -99,10 +99,10 @@ static void cores(bool pin)
 		if (kinds[k] >= ci.count) continue;
 		papp_thread_cfg_t c = { .name = "busy", .prio = PAPP_PRIO_NORMAL, .core = kinds[k] };
 		for (int i = 0; i < 12; i++) t[i] = T->thread_create(&c, busy, &seen[i]);
-		papp_delay_ms(pin ? 1000 : 60); stop = true;
-		cpu_set_t all; CPU_ZERO(&all);
-		for (int i = 0; i < 12; i++) { CHECK(papp_thread_join(t[i], 2000, NULL)); CPU_OR(&all, &all, &seen[i]); }
-		if (kinds[k] >= 0) CHECK(CPU_COUNT(&all) <= 2);                      /* it may touch one other before the pin holds */
+		papp_delay_ms(pin ? 1000 : 120); stop = true;
+		cpu_set_t all, common; CPU_ZERO(&all);
+		for (int i = 0; i < 12; i++) { CHECK(papp_thread_join(t[i], 2000, NULL)); CPU_OR(&all, &all, &seen[i]); if (i) CPU_AND(&common, &common, &seen[i]); else common = seen[0]; if (kinds[k] >= 0) CHECK(CPU_COUNT(&seen[i]) <= 2); }     /* each may touch one other before the pin holds */
+		if (kinds[k] >= 0) CHECK(CPU_COUNT(&common) >= 1);                   /* and all of them were on the one asked for */
 		if (pin) { char l[80]; int n = 0; for (int i = 0; i < 16; i++) if (CPU_ISSET(i, &all)) n += snprintf(l + n, 80 - n, " %d", i); papp_log("kind %d ran on kernel cpus%s\n", kinds[k], l); }
 	}
 }

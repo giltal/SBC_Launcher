@@ -239,6 +239,7 @@ try:
             o, e = run(A + '/dustline_hd.papp', 'auto', 'stage', st, *(('laps', 1, 'skip', 92) if st == 2 else ('skip', 12)), 'secs', 3, 'nosound', timeout=60); n = [int(x) for x in re.findall(r'(\d+) triangles, \d+ calls', o)]
             check(f'Dustline HD, stage {st}: {n[-1] if n else 0} triangles a picture, no more than the board can draw', e.get('code') == 0 and n and 8000 < max(n) < 60000 and 'shader:' not in o, o)
             if st == 2: check('Dustline HD: the race is driven to its end', 'finished in' in o, o)
+        o, e = run(A + '/dustline_hd.papp', 'auto', 'stage', 1, 'size', 768, 'skip', 5, 'secs', 2, 'nosound', timeout=60); check('Dustline HD: more points, 1024x768', e.get('code') == 0 and '1024x768' in o and 'pictures/s' in o and 'shader:' not in o, o)
 
     if part('gpu'):                                              # Gorgewing HD: by day and in the evening; the computer flies until the game is over
         for how in ('god', 'skip', 45), ('evening', 'skip', 20), ('seed', 9, 'skip', 72):

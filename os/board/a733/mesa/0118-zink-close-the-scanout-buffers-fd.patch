@@ -1,0 +1,22 @@
+From: SBC Launcher <build@localhost>
+Subject: [PATCH] zink: close the scanout buffer's fd after importing it
+
+With a display device of its own, renderonly_scanout_for_resource() makes
+a dumb buffer and returns a new dma-buf fd for it. The import takes a copy
+of that fd, and nobody closed the first one: each buffer for the screen
+stayed in memory until the program ended. A game that changed its picture
+size lost three pictures each time, 6 MB at about 800x600.
+
+--- a/src/gallium/drivers/zink/zink_resource.c
++++ b/src/gallium/drivers/zink/zink_resource.c
+@@ -1919,6 +1919,10 @@
+ #endif
+ 
+    res->obj = resource_object_create(screen, &templ2, whandle, &linear, res->modifiers, res->modifiers_count, loader_private, user_mem);
++#ifdef HAVE_LIBDRM
++   if (res->ro_scanout)
++      close(whandle->handle);      /* the import has a copy */
++#endif
+    if (!res->obj)
+       goto fail;
+ 

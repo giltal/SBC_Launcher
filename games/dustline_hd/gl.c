@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 GLint g_u[PR_COUNT][U_COUNT];
-int g_tris, g_calls, g_samples = 4; bool g_cull = true, g_hud; int g_aniso = 411, g_an_now; int g_by[PR_COUNT], g_off, g_swap = 1;
+int g_tris, g_calls, g_samples = 4; bool g_cull = true, g_hud; int g_aniso = 411, g_an_now; int g_by[PR_COUNT], g_off, g_swap = 1, g_try;
 static GLuint s_prog[PR_COUNT], s_quads; static int s_now = -1; static papp_gl_t *s_gl;
 static const char *const k_un[U_COUNT] = { "uVP", "uM", "uCam", "uSun", "uSunC", "uSky", "uGnd", "uLmap", "uScale", "uFog", "uFogC", "uEmis", "uTint", "uVis", "uTime", "uAlpha", "uDirt", "uT0", "uT1", "uT2", "uT3", "uMorph" };
 
@@ -239,7 +239,9 @@ GLuint gl_cube(int n, uint8_t *const face[6])
 /* ── the scene's own picture ──
    A display with 4 samples makes this driver store all four and join them in a pass of its own, 5 ms at 640x480 on the ROCK 2F.
    Drawn into a texture with EXT_multisampled_render_to_texture, the GPU joins them in its tile memory. */
-static GLuint s_fb, s_ftex; static void (*s_discard)(GLenum, GLsizei, const GLenum *);
+const size_wh_t k_size[NSIZES] = { { 640, 480, "640 X 480" }, { 800, 600, "800 X 600" }, { 1024, 768, "1024 X 768" }, { 1280, 960, "1280 X 960" } };
+int g_size = -1, g_nsizes = 1; static int s_w = W, s_h = H;      /* what is drawn now */
+static GLuint s_fb, s_ftex, s_frb; static void (*s_discard)(GLenum, GLsizei, const GLenum *);
 static void scene_open(void)
 {
     typedef void (*rbs_t)(GLenum, GLsizei, GLenum, GLsizei, GLsizei); typedef void (*ft_t)(GLenum, GLenum, GLenum, GLuint, GLint, GLsizei);
@@ -248,14 +250,15 @@ static void scene_open(void)
     papp_log("dustline_hd: smoothing in the tiles: %s\n", ext ? "yes" : "no"); if (g_samples == 5) return; if (g_samples < 4) ext = false;
     if (x && strstr(x, "GL_EXT_discard_framebuffer")) s_discard = (__typeof__(s_discard))papp_gpu()->get_proc("glDiscardFramebufferEXT");
     GLenum d24 = strstr(x, "GL_OES_depth24") ? 0x81A6 : GL_DEPTH_COMPONENT16;    /* 16 bits are too few for a view from 0.35 to 1200 m */
-    GLuint rb; glGenTextures(1, &s_ftex); gl_bind(0, GL_TEXTURE_2D, s_ftex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glGenTextures(1, &s_ftex); gl_bind(0, GL_TEXTURE_2D, s_ftex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, s_w, s_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenFramebuffers(1, &s_fb); glBindFramebuffer(GL_FRAMEBUFFER, s_fb); glGenRenderbuffers(1, &rb); glBindRenderbuffer(GL_RENDERBUFFER, rb);
-    if (ext) { rbs(GL_RENDERBUFFER, 4, d24, W, H); ft(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_ftex, 0, 4); }
-    else { glRenderbufferStorage(GL_RENDERBUFFER, d24, W, H); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_ftex, 0); }
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb); GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER); if (st != GL_FRAMEBUFFER_COMPLETE) { papp_log("dustline_hd: scene picture: %x\n", st); s_fb = 0; }
+    glGenFramebuffers(1, &s_fb); glBindFramebuffer(GL_FRAMEBUFFER, s_fb); glGenRenderbuffers(1, &s_frb); glBindRenderbuffer(GL_RENDERBUFFER, s_frb);
+    if (ext) { rbs(GL_RENDERBUFFER, 4, d24, s_w, s_h); ft(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_ftex, 0, 4); }
+    else { glRenderbufferStorage(GL_RENDERBUFFER, d24, s_w, s_h); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_ftex, 0); }
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, s_frb); GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER); if (st != GL_FRAMEBUFFER_COMPLETE) { papp_log("dustline_hd: scene picture: %x\n", st); s_fb = 0; }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
+static void scene_close(void) { if (s_fb) glDeleteFramebuffers(1, &s_fb); if (s_frb) glDeleteRenderbuffers(1, &s_frb); if (s_ftex) glDeleteTextures(1, &s_ftex); s_fb = s_frb = s_ftex = 0; }
 void gl_scene(bool on)
 {
     if (!s_fb) return;
@@ -282,7 +285,7 @@ static void shadow_open(void)
 void gl_shadow(bool on)
 {
     if (!s_sfb) return;
-    glBindFramebuffer(GL_FRAMEBUFFER, on ? s_sfb : 0); if (!on) { glViewport(0, 0, W, H); return; }
+    glBindFramebuffer(GL_FRAMEBUFFER, on ? s_sfb : 0); if (!on) { glViewport(0, 0, s_w, s_h); return; }
     glViewport(0, 0, SHN, SHN); glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); gl_use(PR_SHADOW);
 }
 
@@ -290,11 +293,20 @@ bool gl_open(void)
 {
     const papp_if_gpu_t *G = papp_gpu(); papp_gpu_info_t info;
     if (!G || G->info(&info) != PAPP_E_OK) return false;
-    papp_gpu_cfg_t c = { .width = W, .height = H, .api = PAPP_GL_ES2, .format = PAPP_PIXFMT_XRGB8888, .depth_bits = (uint8_t)(g_samples == 5 ? 24 : 0), .samples = (uint8_t)(g_samples == 5 ? 4 : 0), .scale = PAPP_SCALE_FIT_ASPECT, .swap_interval = (int8_t)g_swap };
+    /* no more than the board's profile thinks good for it; "size" on the command line may ask for more */
+    while (g_nsizes < NSIZES && k_size[g_nsizes].w * k_size[g_nsizes].h <= info.safe_w * info.safe_h) g_nsizes++;
+    if (g_try) { g_size = g_try; if (g_nsizes <= g_size) g_nsizes = g_size + 1; } if (g_size < 0 || g_size >= g_nsizes) g_size = g_nsizes - 1; s_w = k_size[g_size].w; s_h = k_size[g_size].h;
+    papp_gpu_cfg_t c = { .width = (uint16_t)s_w, .height = (uint16_t)s_h, .api = PAPP_GL_ES2, .format = PAPP_PIXFMT_XRGB8888, .depth_bits = (uint8_t)(g_samples == 5 ? 24 : 0), .samples = (uint8_t)(g_samples == 5 ? 4 : 0), .scale = PAPP_SCALE_FIT_ASPECT, .swap_interval = (int8_t)g_swap };
     if (G->create(&c, NULL, &s_gl) != PAPP_E_OK) return false;
-    papp_log("dustline_hd: %s, %dx%d, %d samples\n", info.renderer, W, H, g_samples); scene_open(); shadow_open();
-    glViewport(0, 0, W, H); glDisable(GL_DITHER);
+    papp_log("dustline_hd: %s, %dx%d, %d samples\n", info.renderer, s_w, s_h, g_samples); scene_open(); shadow_open();
+    glViewport(0, 0, s_w, s_h); glDisable(GL_DITHER);
     return programs();
+}
+void gl_size(void)
+{
+    const size_wh_t *z = &k_size[g_size]; if (z->w == s_w && z->h == s_h) return;
+    if (papp_gpu()->resize(s_gl, (uint16_t)z->w, (uint16_t)z->h) != PAPP_E_OK) { papp_log("dustline_hd: no %dx%d here\n", z->w, z->h); for (int i = 0; i < NSIZES; i++) if (k_size[i].h == s_h) g_size = i; return; }
+    s_w = z->w; s_h = z->h; scene_close(); scene_open(); glViewport(0, 0, s_w, s_h); papp_log("dustline_hd: now %dx%d\n", s_w, s_h);
 }
 void gl_close(void) { if (s_gl) papp_gpu()->destroy(s_gl); s_gl = NULL; }
 bool gl_show(void) { return papp_gpu()->present(s_gl, 0) == PAPP_E_OK; }

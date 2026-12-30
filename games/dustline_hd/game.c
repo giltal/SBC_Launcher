@@ -41,8 +41,8 @@ void settings_io(bool save)
     if (!f)
         return;
     if (save)
-        fprintf(f, "evening=%d\nstage=%d\ncontrols=%d\ntriggers=%d\nwheel=%d\nghost=%d\ncamera=%d\nnotes=%d\nsound=%d\nmusic=%d\nfps=%d\n", g_evening, g_stage, g_ctrl, g_swap_trig,
-                g_wheel_rot, g_ghost_on, g_cam, g_notes_on, g_sound_on, g_music_on, g_show_fps);
+        fprintf(f, "evening=%d\nstage=%d\ncontrols=%d\ntriggers=%d\nwheel=%d\nghost=%d\ncamera=%d\nnotes=%d\nsound=%d\nmusic=%d\nfps=%d\nlines=%d\n", g_evening, g_stage, g_ctrl, g_swap_trig,
+                g_wheel_rot, g_ghost_on, g_cam, g_notes_on, g_sound_on, g_music_on, g_show_fps, g_size < 0 ? 0 : k_size[g_size].h);
     else {
         char l[64], k[24];
         int v;
@@ -60,6 +60,7 @@ void settings_io(bool save)
             else if (!strcmp(k, "sound")) g_sound_on = onoff(v);
             else if (!strcmp(k, "music")) g_music_on = onoff(v);
             else if (!strcmp(k, "fps")) g_show_fps = onoff(v);
+            else if (!strcmp(k, "lines")) { for (int i = 0; i < NSIZES; i++) if (k_size[i].h == v) g_size = i; }
         }
     }
     fclose(f);
