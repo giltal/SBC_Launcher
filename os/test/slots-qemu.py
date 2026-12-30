@@ -136,7 +136,11 @@ def cut(b):                                                       # the power go
     b.check("the plug was pulled while installing: the old system starts", b.login(at) and sys_("b") not in b.text(at) and "trying none" in b.sh("lx-update status"), b.text(at)); b.ready()
     r = b.install("good"); b.check("the next attempt works", "\nD\n" in r, r); b.sh("sync"); b.cut()
     with open(b.img, "r+b") as f: f.seek(REC * 512); f.write(os.urandom(512))          # half a write to the record
-    at = len(b.out); b.on(); b.check("a damaged record: its copy counts", b.login(at) and (uefi or pi or "from its copy" in b.text(at)) and "running b" in b.sh("lx-update status"), b.text(at)); b.cut()
+    at = len(b.out); b.on()
+    if pi:                                                        # pulling the plug is no restart, so no try: that comes with the next one
+        r = "" if not b.login(at) else b.sh("lx-update status"); b.check("a damaged record: its copy counts", "running a" in r and "trying b tries left 1" in r, r + b.text(at)); b.ready(); at = b.reboot(); b.login(at); r = b.until("lx-update status", "starts b trying none", 120); b.check("the new system starts and proves itself", "running b" in r and "starts b trying none" in r, r); b.sh("sync")
+    else: b.check("a damaged record: its copy counts", b.login(at) and (uefi or "from its copy" in b.text(at)) and "running b" in b.sh("lx-update status"), b.text(at))
+    b.cut()
     with open(b.img, "r+b") as f:
         for s in range(REC, REC + 9): f.seek(s * 512); f.write(os.urandom(512))
     at = len(b.out); b.on()
@@ -162,11 +166,12 @@ def pi_only(b):                                                   # what only th
     v = b.img + "@@16M"; f = f"{tmp}/user"; get = lambda n, w: (pifw.read(b.img, pifw.parts(b.img)[n], w, env) or b"").decode()
     b.login(); b.ready(); b.check("as flashed: from partition 1", b.part == 1); r = b.install("good"); b.check("is installed", "\nD\n" in r, r); at = b.reboot(); b.check("the try is from partition 7", b.login(at) and b.part == 7, b.text(at)); b.ready()
     t = subprocess.run(["sfdisk", "-d", b.img], env=env, stdout=subprocess.PIPE, encoding="utf-8").stdout; b.check("the new kernel partitions are of the kind a firmware looks at, without a letter in Windows", len(re.findall(r"EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, .*kernel_[ab].*GUID:63", t)) == 2, t)
-    at = len(b.out); b.cut(); b.on(); b.check("the plug is pulled during the try: the old one is back", b.login(at) and b.part == 1 and "did not start" in b.sh("lx-update status"), b.text(at))
-    r = b.sh("lx-update back"); at = b.reboot(); b.check("a second try", b.login(at) and b.part == 7 and "\nD\n" in r, b.text(at)); r = b.until("lx-update status", "starts b trying none", 120); b.check("it proves itself", "starts b trying none" in r and "boot_partition=7\n[tryboot]\nboot_partition=1\n" in get(1, "autoboot.txt"), r + get(1, "autoboot.txt"))
+    at = len(b.out); b.cut(); b.on(); b.check("the plug is pulled during the try: the old one is back", b.login(at) and b.part == 1 and "did not start" in b.sh("lx-update status"), b.text(at)); b.ready()
+    r = b.sh("lx-update back"); at = b.reboot(); b.check("a second try", b.login(at) and b.part == 7 and "\nD\n" in r, r + b.text(at)); r = b.until("lx-update status", "starts b trying none", 120); b.check("it proves itself", "starts b trying none" in r and "boot_partition=7\n[tryboot]\nboot_partition=1\n" in get(1, "autoboot.txt"), r + get(1, "autoboot.txt"))
     b.sh("sync"); b.cut(); open(f, "w").write("# mine\r\ncmdline=shell.txt\r\n"); run("mcopy", "-o", "-i", v, f, "::user.txt"); at = len(b.out); b.on(); b.login(at); b.ready(); r = b.until("cat /run/healthy.log", "has changed", 20); b.check("user.txt was changed on a PC: it is copied to the system that starts", "has changed" in r and "cmdline=shell.txt" in get(7, "user.txt"), r + get(7, "user.txt"))
     at = b.reboot(); b.check("and counts from then on", b.login(at) and "sbc.shell" in b.sh("cat /proc/cmdline") and b.part == 7, b.text(at)); b.ready()
-    r = b.install("good2"); b.check("the next update takes it along", "\nD\n" in r and "cmdline=shell.txt" in get(5, "user.txt") and "lx.slot=a" in get(5, "cmdline.txt") and "mmcblk0p2 lx.slot=a" in get(5, "shell.txt"), r)
+    b.sh("sync"); b.cut(); open(f, "w").write("# mine again\r\n"); run("mcopy", "-o", "-i", v, f, "::user.txt"); b.on(); at = len(b.out); b.login(at); b.ready(); b.until("cat /run/healthy.log", "has changed", 20); at = b.reboot(); b.login(at); b.ready()      # with a login in place of the launcher no update can prove itself
+    r = b.install("good2"); b.check("the next update takes it along", "\nD\n" in r and "# mine again" in get(5, "user.txt") and "lx.slot=a" in get(5, "cmdline.txt") and "mmcblk0p2 lx.slot=a" in get(5, "shell.txt"), r)
     at = b.reboot(); b.check("system a now has its kernel on partition 5", b.login(at) and b.part == 5 and sys_("a") in b.text(at), b.text(at)); r = b.until("lx-update status", "starts a trying none", 120); r += b.sh("touch /run/lx-poweroff; lx-update back; lx-update last; lx-update status"); b.check("shutting down is no try: it stays for the next restart", "trying b tries left 1" in r and "next start" not in r, r)
     b.sh("sync"); b.cut(); at = len(b.out); b.on(); b.login(at); r = b.sh("lx-update status"); b.check("after the power was off: still waiting", b.part == 5 and "trying b tries left 1" in r and "did not" not in r, r); b.ready(); at = b.reboot(); b.check("and tried then", b.login(at) and b.part == 7, b.text(at))
 

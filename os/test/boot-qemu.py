@@ -6,7 +6,7 @@
 
 First start: a new 8 GB card and an emulated screen. Second: the same card flashed again, no screen.
 Not a test of the board: other kernel options, no U-Boot, no GPU, another display driver, no Wi-Fi."""
-import os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import base64, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 import pifw
 
 qemu, kernel, card = sys.argv[1:4]
@@ -115,6 +115,8 @@ try:
             print("  the kernel: " + r.strip().replace("\n", "\n  "))
         if pi:
             r = sh("lx-update good; lx-update last; lx-update user; lx-update status; free -m; uname -r; cat /proc/cmdline"); check("the updater knows the card and its autoboot.txt, and changes nothing", "running a" in r and "starts a trying none" in r and "\nF " not in r and "next start" not in r, r); print("  the kernel: " + r.strip().replace("\n", "\n  "))
+            jpg = base64.b64encode(open(os.path.dirname(os.path.abspath(__file__)) + "/../../tests/covers/Super_Mario Bros (U).jpg", "rb").read()).decode()
+            r = sh(f"echo {jpg} | base64 -d > /tmp/c.jpg; su -s /bin/sh nobody -c '/usr/libexec/lx-scan --cover /tmp/c 90 100' | wc -c"); check("a cover is read, without rights", re.search(r"(?m)^16012$", r), r)      # a head and 80 x 50 points
             r = sh("sleep 8; pidof lx-panel && echo waits; cat /run/panel.log /run/drivers.log; lsmod"); r += sh("mkdir -p /tmp/p; chmod 777 /tmp/p; su -s /bin/sh nobody -c '/usr/libexec/lx-panel --ppm /tmp/p/a < /dev/null; ls -l /tmp/p'"); check("without the status LCD nothing is wrong, and its page can be drawn", "waits" in r and "230415" in r and "panel_mipi_dbi" not in r and "rror" not in r, r)
         r = sh("ls -ld /sd/apps /sd/saves; su -s /bin/sh nobody -c 'id -u; echo kept > /sd/saves/a.txt && mkdir /sd/saves/d && echo written'; cat /sd/saves/a.txt")
         check("apps (user 65534) can write to /sd", "65534" in r and "written" in r and "kept" in r, r)
