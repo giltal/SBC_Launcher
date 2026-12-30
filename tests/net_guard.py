@@ -42,4 +42,29 @@ with tempfile.TemporaryDirectory() as t:
     ev = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../os/board/common/overlay-dev/usr/bin/sbc-wifi-event"), encoding="utf-8").read().replace("/run/", t + "/")
     subprocess.run(["sh", "-c", f"umask 077; udhcpc() {{ echo x > {t}/resolv.conf; }}\nset -- wlan0 CONNECTED\n" + ev]); m = oct(os.stat(t + "/resolv.conf").st_mode & 0o777); ok = m == "0o644"; bad += not ok
     print("PASS" if ok else "FAIL", "name servers, apps may read them when Wi-Fi is the first network" + ("" if ok else ": " + m))
+
+# The move from 2.4 to 5 GHz (sbc-wifi-band): what the stand-in for wpa_cli is asked, and where the board is in the end
+src5 = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../os/board/common/overlay-dev/usr/bin/sbc-wifi-band"), encoding="utf-8").read()
+def band(nets, freq=2412, works=True, last=None, load=0, runs=1):
+    with tempfile.TemporaryDirectory() as t:
+        os.makedirs(t + "/net/wlan0/statistics"); open(t + "/net/wlan0/statistics/rx_bytes", "w").write("5\n"); open(t + "/freq", "w").write(f"{freq}\n"); open(t + "/list", "w").write(""); open(t + "/load", "w").write(f"{load}\n")
+        open(t + "/scan", "w").write("bssid / frequency / signal level / flags / ssid\n" + "".join(f"02:00\t{f}\t{s}\t[WPA2]\t{n}\n" for f, s, n in nets))
+        if last is not None: open(t + "/wifi-band.last", "w").write(f"{last}\n")
+        stub = f"""wpa_cli() {{ shift 2; case "$1" in
+status) printf 'freq=%s\nssid=My net\nid=3\nwpa_state=COMPLETED\n' "$(cat {t}/freq)";; scan_results) cat {t}/scan;;
+set_network) echo "$4" > {t}/list; echo "list:$4" >> {t}/asked;;
+reassociate) echo again >> {t}/asked; l=$(cat {t}/list); if [ -z "$l" ]; then echo 2412 > {t}/freq; elif [ {int(works)} = 1 ]; then echo "$l" > {t}/freq; fi;; esac; }}
+sleep() {{ n=$(cut -d. -f1 {t}/uptime); echo $((n + $1)).0 > {t}/uptime; l=$(cat {t}/load); if [ $l -gt 0 ]; then echo $((l - 1)) > {t}/load; echo $(($(cat {t}/net/wlan0/statistics/rx_bytes) + 900000)) > {t}/net/wlan0/statistics/rx_bytes; fi; }}
+pidof() {{ return 1; }}
+"""
+        open(t + "/uptime", "w").write("1000.0\n"); s = "set -- wlan0\n" + stub + src5.replace("/run/", t + "/").replace("/sys/class/net/", t + "/net/").replace("/proc/uptime", t + "/uptime").replace("/dev/kmsg", t + "/log")
+        for _ in range(runs): r = subprocess.run(["sh", "-c", s], capture_output=True, text=True, timeout=60)
+        asked = open(t + "/asked").read().split("\n")[:-1] if os.path.exists(t + "/asked") else []
+        return r.stderr or (int(open(t + "/freq").read()), asked, int(float(open(t + "/uptime").read())) - 1000 >= 600)
+both, go = [(2412, -60, "My net"), (5180, -84, "My net")], ["list:5180", "again", "list:"]
+for what, a, want in (("the same network on 5 GHz, weak: goes there, and is free again", dict(nets=both), (5180, go, False)), ("already on 5 GHz: stays", dict(nets=both, freq=5180), (5180, [], False)),
+        ("5 GHz too weak: stays", dict(nets=[(5180, -88, "My net")]), (2412, [], False)), ("5 GHz only of somebody else: stays", dict(nets=[(5180, -50, "My net 5G"), (5200, -50, "Other")]), (2412, [], False)),
+        ("the strongest of two", dict(nets=both + [(5500, -70, "My net")]), (5500, ["list:5500", "again", "list:"], False)), ("5 GHz does not take it: back to where it was", dict(nets=both, works=False), (2412, go + ["again"], False)),
+        ("a move less than ten minutes ago: waits", dict(nets=both, last=990), (5180, go, True)), ("waits for a download to end", dict(nets=both, load=8), (5180, go, False))):
+    r = band(**a); ok = r == want; bad += not ok; print("PASS" if ok else "FAIL", "Wi-Fi band,", what + ("" if ok else f": {r}"))
 sys.exit(bool(bad))

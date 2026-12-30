@@ -756,3 +756,12 @@ A joystick or wheel without a driver's name (uinput) lost its counted buttons: i
   downloads, over a minute, at every interval: 0 to 3 KB/s. About 5 s after Bluetooth was switched off it was back (924 KB/s). A second time it collapsed within 3 s.
 - Tried without effect once it has collapsed: other intervals (11.25, 15, 30 ms), Wi-Fi power saving off (`wpa_cli set ps 0`).
 - The driver's `CONFIG_COEX` is on: it asks the chip to share (`MM_SET_COEX_REQ`: null frames yes, CTS yes, no timer, no time slots). The other values are untried.
+- The other values, sent by a test driver over the running system: CTS off, null frames off, both, the timer, `bt_on` 0. None keeps the link up. In 18 clean
+  tries of 12 s (three settings in turn) 8 got no address within 25 s and most of the others stalled. Time slots: not tried. The driver stays as it is.
+- **5 GHz is the way out, also with a weak signal.** In turns, pad connected all the time (138 reports/s), a fresh connection each time, 12 s:
+  2.4 GHz (-63 dBm) 621, 41 (stalled 9 s), no address, 159 KB/s (stalled 6 s); 5 GHz (-83 dBm) 811, 736, 779, 676, about 950 once it ran, no stall after the first
+  2 s. Bluetooth off or on makes no difference there: 716, 1040, 1029, 1013 against 953, 1031, 995, 1037.
+- wpa_supplicant takes the stronger signal, so mostly 2.4 GHz. `sbc-wifi-band` now goes to 5 GHz when the same network is there with -86 dBm or more. Tried with the
+  pad connected: 3 of 3, 11 to 21 s after it had joined on 2.4 GHz. Where there is only 2.4 GHz nothing is better than before.
+- After a failed try `udhcpc` waited 20 s before it asked for an address again: now 3 s (`-A 3`).
+- For whoever measures: `lx-bt` switches Bluetooth on again when it starts, so "off" needs a stopped `bluetoothd`; `reassociate` returns before the link is gone.

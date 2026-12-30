@@ -4,6 +4,8 @@ umask 022                                              # sbc-wifi, which starts 
 pid=/run/wifi-dhcp.pid
 [ -f $pid ] && kill "$(cat $pid)" 2>/dev/null; rm -f $pid
 case "$2" in
-CONNECTED) udhcpc -b -S -i "$1" -x hostname:sbc-launcher -p $pid > /dev/null 2>&1;;
+CONNECTED)
+	udhcpc -b -S -A 3 -i "$1" -x hostname:sbc-launcher -p $pid > /dev/null 2>&1   # -A: asks again after 3 s, not 20
+	/usr/bin/sbc-wifi-band "$1" > /dev/null 2>&1 &;;
 DISCONNECTED) interface=$1 /usr/share/udhcpc/default.script deconfig > /dev/null 2>&1; /usr/bin/sbc-home;;
 esac

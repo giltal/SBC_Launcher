@@ -1,0 +1,25 @@
+#!/bin/sh
+# From sbc-wifi-event, after a network was joined: if that was on 2.4 GHz and the same network is there on 5 GHz too, goes there.
+# Bluetooth shares the radio's 2.4 GHz: beside a connected pad Wi-Fi stopped after seconds there, and ran well on 5 GHz with a signal
+# of -84 dBm (docs/FACTS_ROCK2F.md). wpa_supplicant looks at the signal only and mostly takes 2.4 GHz.
+# One move in ten minutes at most, and none while something is being loaded or an app has ESP-NOW.
+IF=$1; W="wpa_cli -i $IF"; pid=/run/wifi-band.pid; last=/run/wifi-band.last; WEAKEST=-86
+[ -f $pid ] && kill -0 "$(cat $pid)" 2>/dev/null && exit 0     # the move itself makes such events
+echo $$ > $pid; trap 'rm -f $pid' EXIT
+now() { cut -d. -f1 /proc/uptime; }
+st() { $W status | sed -n "s/^$1=//p"; }
+on5() { [ "$(st wpa_state)" = COMPLETED ] && [ "$(st freq)" -ge 5000 ] 2>/dev/null; }
+got() { cat "/sys/class/net/$IF/statistics/rx_bytes"; }
+busy() { a=$(got); sleep 2; [ $(($(got) - a)) -gt 40000 ] || pidof lx-espnow > /dev/null; }
+sleep 3
+if [ -f $last ]; then while [ $(($(now) - $(cat $last))) -lt 600 ]; do sleep 20; done; fi
+while busy; do sleep 10; done
+f=$(st freq); [ -n "$f" ] && [ "$f" -lt 3000 ] || exit 0
+name=$(st ssid); id=$(st id); $W scan > /dev/null; sleep 6
+to=$($W scan_results | awk -F'\t' -v s="$name" -v w=$WEAKEST '$5 == s && $2 >= 5000 && $2 < 5925 && $3 >= w { print $3, $2 }' | sort -rn | head -n 1 | cut -d' ' -f2)
+[ -n "$to" ] && [ -n "$id" ] || exit 0
+now > $last
+$W set_network "$id" freq_list "$to" > /dev/null; $W reassociate > /dev/null
+i=0; while [ $i -lt 15 ] && ! on5; do sleep 1; i=$((i + 1)); done
+$W set_network "$id" freq_list "" > /dev/null          # never for good: at another place there may be 2.4 GHz only
+if on5; then echo "sbc: $IF went to 5 GHz, beside Bluetooth it is better" > /dev/kmsg; else $W reassociate > /dev/null; fi
