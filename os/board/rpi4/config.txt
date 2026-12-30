@@ -1,0 +1,38 @@
+# SBC Launcher: what the Raspberry Pi 4's firmware does before the kernel. An update brings its own; your own settings belong into user.txt.
+arm_64bit=1
+start_file=start4.elf
+fixup_file=fixup4.dat
+kernel=Image.gz
+device_tree=bcm2711-rpi-4-b.dtb
+auto_initramfs=0
+
+# The kernel's drivers have the display from the start. If the firmware switched HDMI on first, the TV would look for the signal twice
+dtoverlay=vc4-kms-v3d-pi4,cma-256
+max_framebuffers=2
+disable_overscan=1
+hdmi_ignore_hotplug=1
+
+# Start quickly
+boot_delay=0
+disable_splash=1
+camera_auto_detect=0
+display_auto_detect=0
+
+arm_boost=1
+
+# Serial console on pins 8 and 10, 115200 baud
+enable_uart=1
+
+# A button between GPIO3 (pin 5) and ground (pin 6): shuts down, and starts the board again
+dtoverlay=gpio-shutdown
+
+# Status LCD: 2.4", ST7789V, 320x240, on SPI0 CE0, DC GPIO25, reset GPIO27, backlight GPIO18. Without one these lines do no harm. docs/RPI4.md
+dtoverlay=mipi-dbi-spi,spi0-0,write-only
+dtparam=compatible=sbc-st7789v\0panel-mipi-dbi-spi
+dtparam=width=320,height=240,width-mm=49,height-mm=37
+dtparam=dc-gpio=25,reset-gpio=27,backlight-gpio=18
+# The end of that overlay: a dtparam in user.txt is not for the LCD
+dtoverlay=
+
+[all]
+include user.txt

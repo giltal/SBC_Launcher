@@ -1,0 +1,119 @@
+Bluetooth: ask again for the connection interval a peripheral wants
+
+A low energy pad (8BitDo Ultimate 2C) asks for 7.5 ms over L2CAP. When it does,
+bluetoothd is just applying the 25 to 50 ms that the pad publishes as its
+preferred parameters. The controller refuses the second update (0x3a), after
+the pad was told yes, and nobody asks again: the pad reports every 50 ms.
+Now a request refused as busy is sent again when the other update is done.
+
+--- a/include/net/bluetooth/hci_core.h
++++ b/include/net/bluetooth/hci_core.h
+@@ -722,6 +722,14 @@
+ 	__u16		le_conn_interval;
+ 	__u16		le_conn_latency;
+ 	__u16		le_supv_timeout;
++	/* What the peripheral asked for over L2CAP; refused: the controller
++	 * was busy with another update
++	 */
++	__u16		le_asked_min;
++	__u16		le_asked_max;
++	__u16		le_asked_latency;
++	__u16		le_asked_timeout;
++	bool		le_asked_refused;
+ 	__u8		le_adv_data[HCI_MAX_EXT_AD_LENGTH];
+ 	__u8		le_adv_data_len;
+ 	__u8		le_per_adv_data[HCI_MAX_PER_AD_TOT_LEN];
+--- a/net/bluetooth/hci_event.c
++++ b/net/bluetooth/hci_event.c
+@@ -2914,6 +2914,31 @@
+ 	hci_dev_unlock(hdev);
+ }
+ 
++static void hci_cs_le_conn_update(struct hci_dev *hdev, u8 status)
++{
++	struct hci_cp_le_conn_update *cp;
++	struct hci_conn *conn;
++
++	bt_dev_dbg(hdev, "status 0x%2.2x", status);
++
++	if (status != 0x3a)	/* Controller Busy */
++		return;
++
++	cp = hci_sent_cmd_data(hdev, HCI_OP_LE_CONN_UPDATE);
++	if (!cp)
++		return;
++
++	hci_dev_lock(hdev);
++
++	conn = hci_conn_hash_lookup_handle(hdev, __le16_to_cpu(cp->handle));
++	if (conn && conn->le_asked_max &&
++	    __le16_to_cpu(cp->conn_interval_min) == conn->le_asked_min &&
++	    __le16_to_cpu(cp->conn_interval_max) == conn->le_asked_max)
++		conn->le_asked_refused = true;
++
++	hci_dev_unlock(hdev);
++}
++
+ static void hci_cs_le_read_remote_features(struct hci_dev *hdev, u8 status)
+ {
+ 	struct hci_cp_le_read_remote_features *cp;
+@@ -4368,6 +4393,7 @@
+ 	HCI_CS(HCI_OP_EXIT_SNIFF_MODE, hci_cs_exit_sniff_mode),
+ 	HCI_CS(HCI_OP_SWITCH_ROLE, hci_cs_switch_role),
+ 	HCI_CS(HCI_OP_LE_CREATE_CONN, hci_cs_le_create_conn),
++	HCI_CS(HCI_OP_LE_CONN_UPDATE, hci_cs_le_conn_update),
+ 	HCI_CS(HCI_OP_LE_READ_REMOTE_FEATURES, hci_cs_le_read_remote_features),
+ 	HCI_CS(HCI_OP_LE_START_ENC, hci_cs_le_start_enc),
+ 	HCI_CS(HCI_OP_LE_EXT_CREATE_CONN, hci_cs_le_ext_create_conn),
+@@ -6069,6 +6095,7 @@
+ {
+ 	struct hci_ev_le_conn_update_complete *ev = data;
+ 	struct hci_conn *conn;
++	u16 min = 0, max = 0, latency = 0, timeout = 0;
+ 
+ 	bt_dev_dbg(hdev, "status 0x%2.2x", ev->status);
+ 
+@@ -6082,9 +6109,26 @@
+ 		conn->le_conn_interval = le16_to_cpu(ev->interval);
+ 		conn->le_conn_latency = le16_to_cpu(ev->latency);
+ 		conn->le_supv_timeout = le16_to_cpu(ev->supervision_timeout);
++
++		/* Another update was under way when the peripheral asked for
++		 * its own, and the controller refused that one as busy.
++		 */
++		if (conn->le_asked_refused) {
++			conn->le_asked_refused = false;
++			min = conn->le_asked_min;
++			max = conn->le_asked_max;
++			latency = conn->le_asked_latency;
++			timeout = conn->le_asked_timeout;
++			hci_conn_get(conn);
++		}
+ 	}
+ 
+ 	hci_dev_unlock(hdev);
++
++	if (max) {
++		hci_le_conn_update(conn, min, max, latency, timeout);
++		hci_conn_put(conn);
++	}
+ }
+ 
+ /* This function requires the caller holds hdev->lock */
+--- a/net/bluetooth/l2cap_core.c
++++ b/net/bluetooth/l2cap_core.c
+@@ -4880,6 +4880,14 @@
+ 	if (!err) {
+ 		u8 store_hint;
+ 
++		hci_dev_lock(hcon->hdev);
++		hcon->le_asked_min = min;
++		hcon->le_asked_max = max;
++		hcon->le_asked_latency = latency;
++		hcon->le_asked_timeout = to_multiplier;
++		hcon->le_asked_refused = false;
++		hci_dev_unlock(hcon->hdev);
++
+ 		store_hint = hci_le_conn_update(hcon, min, max, latency,
+ 						to_multiplier);
+ 		mgmt_new_conn_param(hcon->hdev, &hcon->dst, hcon->dst_type,

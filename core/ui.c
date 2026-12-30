@@ -1575,6 +1575,19 @@ static void screenshot(void)
 	pid_t p = display_shot(s_shot, false);
 	if (p > 0) { s_shot_pid = p; menu_note("Saving the picture..."); } else menu_note("No picture to save");
 }
+static int64_t s_off_at;                               /* the power button was pressed: when it is done at the latest */
+static void turn_off(bool restart)
+{
+	if (s_save_at) conf_save();
+	put(s_state, restart ? "Restarting" : "Shutting down");
+	if (!restart) { int fd = open("/run/lx-poweroff", O_WRONLY | O_CREAT | O_CLOEXEC, 0644); if (fd >= 0) close(fd); }      /* init cannot tell its last steps which of the two it is: "lx-update last" */
+	if (!fork()) { sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, NULL); const char *p = restart ? "reboot" : "poweroff"; execlp(p, p, (char *)NULL); _exit(127); }
+}
+static void on_power(void)                             /* shuts down without asking; an app may save first */
+{
+	if (s_off_at) return;
+	s_off_at = now_us() + 4000000; if (app_running()) { ask_reset(); menu_close(false); app_stop(3000); }
+}
 static void on_home(void)
 {
 	if (s_auto_until) { auto_stop(); return; }
@@ -1639,10 +1652,7 @@ static void act(int a)
 	case A_WIFI_FORGET: wifi_forget(s_net.ssid); break;
 	case A_OFF: modal_open("Shut down?", "Wait for the picture to go before you unplug the power."); modal_add("Cancel", A_CLOSE, false); modal_add(LV_SYMBOL_REFRESH " Restart", A_RESTART_YES, false); modal_add(LV_SYMBOL_POWER " Shut down", A_OFF_YES, true); break;
 	case A_OFF_YES: case A_RESTART_YES:
-		if (s_save_at) conf_save();
-		put(s_state, a == A_OFF_YES ? "Shutting down" : "Restarting");
-		if (!fork()) { sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, NULL); const char *p = a == A_OFF_YES ? "poweroff" : "reboot"; execlp(p, p, (char *)NULL); _exit(127); }
-		break;
+		turn_off(a == A_RESTART_YES); break;
 	case A_SYS: { int s = sysup_state()->state; if (s != SYS_WORKING && s != SYS_READY && s != SYS_LOOKING) sysup_run(false); sys_page(); break; }
 	case A_SYS_GET: sysup_run(true); sys_page(); break;
 	case A_SYS_STOP: sysup_stop(); sys_page(); break;
@@ -1768,7 +1778,7 @@ static void on_mouse(int dx, int dy, int wheel, uint32_t b)
 	if (s_mb & 2 && !(was & 2)) { press(K_BACK); return; }
 	lv_indev_read(s_mouse);
 }
-const input_ui_t ui_input = { on_home, on_pad, on_key, on_mouse };
+const input_ui_t ui_input = { on_home, on_pad, on_key, on_mouse, on_power };
 
 /* -- the rest of lx-core -- */
 void ui_card(void) { s_auto_read = false; conf_load(); if (!app_running()) scan(); else s_scan_at = 1; }
@@ -1841,6 +1851,7 @@ int ui_tick(void)
 	bool idle = !app_running();
 	if (s_menu_on && !app_frozen()) menu_close(false);         /* thawed or stopped by somebody else */
 	if (s_save_at && now >= s_save_at) { s_save_at = 0; conf_save(); }
+	if (s_off_at) { if (idle || now >= s_off_at) { s_off_at = 0; turn_off(false); } else if (s_off_at < next) next = s_off_at; }
 	if (s_scan_at && idle && now >= s_scan_at) scan();
 	if (idle && now >= s_status_at) { s_status_at = now + 1000000; status(); }
 	if (s_cv_at && !s_cv_pid && now >= s_cv_at) cover_read();

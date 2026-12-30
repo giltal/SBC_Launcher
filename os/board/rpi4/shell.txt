@@ -1,0 +1,1 @@
+root=/dev/mmcblk0p2 lx.slot=a rootfstype=squashfs ro rootwait console=tty1 console=serial0,115200 consoleblank=0 vt.global_cursor_default=0 loglevel=4 panic=10 cgroup_enable=memory driver_async_probe=bcmgenet,brcm-pcie,xhci_hcd sbc.shell

@@ -107,6 +107,14 @@ try:
     d = lambda: int(re.search(r'draws (\d+)', screen()).group(1)); x = d(); time.sleep(3); y = d(); check('an idle home screen is hardly drawn', y - x <= 8, (x, y))
     ctl('input', 'mouse', -3000, -3000); ctl('input', 'mouse', 180, 420); shot('mouse')
     shutil.rmtree(sd + '/apps/gfx_demo'); check('an app that goes disappears', wait(lambda: len([q for q in apps_shown() if q == n]) == 1))
+    # The board's power button, with stand-ins for poweroff and reboot first in PATH: this is somebody's PC
+    off = tmp + '/off'; bins = tmp + '/bins'; os.makedirs(bins)
+    for n in ('poweroff', 'reboot'): open(f'{bins}/{n}', 'w').write(f'#!/bin/sh\necho {n} >> {off}\n'); os.chmod(f'{bins}/{n}', 0o755)
+    stop(); path = os.environ['PATH']; os.environ['PATH'] = bins + ':' + path; start(); os.environ['PATH'] = path
+    ctl('input', 'power'); check('the power button shuts down', wait(lambda: os.path.exists(off) and open(off).read() == 'poweroff\n')); os.path.exists(off) and os.unlink(off)
+    r = subprocess.Popen([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', sd + '/apps/input_test/input_test.papp'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT); up = wait(running); ctl('input', 'power')
+    check('an app is ended first', wait(lambda: os.path.exists(off) and open(off).read() == 'poweroff\n', 6) and not running(), ctl('status')); r.wait(5)
+
     stop(); c = open(data + '/launcher.conf').read(); open(data + '/launcher.conf', 'w').write(c.replace('hidden 1', 'hidden 0')); start(); wait(lambda: 'folder tools' in screen()); check('after a restart: the settings are back, developer apps are hidden', 'Hello' not in screen() and 'hidden 0' in open(data + '/launcher.conf').read())
 finally: finish()
 sys.exit(bool(failed))

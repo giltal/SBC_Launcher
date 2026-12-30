@@ -25,13 +25,14 @@ Read first: `docs/architecture.html` (the design), then `docs/WORKPLAN.md` (wher
 
 ## Layout
 - `abi/` interfaces; `sdk/` app SDK (headers and runtime from the P4 repo, plus the module record and OpenGL: standard headers, and `runtime/gl_calls.c` made by `tools/gl_calls.py`; `v1compat/` for the P4's own games, `games.py` says what each needs; `e3d/` draws the e3d engine's 3D with the GPU, `docs/E3D.md`; `libretro/` makes an app of a libretro emulator core, `docs/EMULATORS.md`)
-- `boards/` board profiles; `os/` Buildroot external tree, with Buildroot as a submodule; `os/board/common/` what all boards share; `os/board/a733/` the Orange Pi boards (`docs/A733.md`, tried on a Zero 3W); `os/patches/` our changes to its packages
+- `boards/` board profiles; `os/` Buildroot external tree, with Buildroot as a submodule; `os/board/common/` what all boards share; `os/board/a733/` the Orange Pi boards (`docs/A733.md`, tried on a Zero 3W); `os/board/rpi4/` the Raspberry Pi 4 (`docs/RPI4.md`, not started on a board yet); `os/patches/` our changes to its packages
 - `games/` games made for this launcher: `spacekarting_hd/`, the P4's Space Karting drawn anew for the GPU (`docs/SPACE_KARTING_HD.md`); `dustline_hd/`, the same for Dustline (`docs/DUSTLINE_HD.md`); `gorgewing_hd/`, the same for Gorgewing (`docs/GORGEWING_HD.md`); `skyrift_hd/`, the same for Skyrift (`docs/SKYRIFT_HD.md`)
 - `prototypes/` throwaway proofs, not product code: replace them, do not grow them
 - `spikes/` Phase 0 experiments; `tests/` tests
 - `sdk/tools/` `papp_build.py`, `papp_check.py`, `papp_dev.py`: how to use them is in `docs/APPS.md`
 - `devlink/` lx-devlink, the network side of `papp_dev.py`
 - `core/lxupdate.c` lx-update, installs a new system into the unused half of the card; `sdk/tools/firmware.py` makes one (`docs/UPDATE.md`)
+- `core/lxpanel.c` lx-panel, the running game's cover and some values on a small SPI LCD beside the board; `core/panel.h` keeps lx-core off it (`docs/RPI4.md`)
 - `imager/` SBC Imager, a Windows program that writes a new system to a card and keeps the games (`docs/IMAGER.md`)
 - `core/cover.c`, `sdk/tools/covers.py` covers in the emulators' file picker (`docs/COVERS.md`)
 - `docs/SETUP.md` the first start: the setup, in `core/ui.c`

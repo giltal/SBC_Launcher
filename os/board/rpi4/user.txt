@@ -1,0 +1,5 @@
+# Your own lines for config.txt, for example (without the #):
+#cmdline=shell.txt
+#total_mem=1024
+#dtoverlay=disable-wifi
+#dtoverlay=dwc2,dr_mode=peripheral
