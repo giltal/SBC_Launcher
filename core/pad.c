@@ -284,3 +284,12 @@ uint16_t key_text(uint8_t u, uint16_t mods)
 	static const char plain[] = "abcdefghijklmnopqrstuvwxyz1234567890\r\x1b\b\t -=[]\\#;'`,./", shifted[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()\r\x1b\b\t _+{}|~:\"~<>?";
 	return u >= 4 && u < 4 + sizeof plain - 1 ? (uint8_t)(mods & (PAPP_MOD_LSHIFT | PAPP_MOD_RSHIFT) ? shifted : plain)[u - 4] : 0;
 }
+
+int pad_first(const bool *here, const bool *played, int n, bool app, int64_t gone, int *ms)
+{
+	int only = -1;
+	if (here[0]) return -1;
+	for (int i = 1; i < n; i++) if (here[i]) { if (only >= 0) return -1; only = i; }
+	*ms = only >= 0 && app && played[only] && gone < PAD_BACK_MS ? PAD_BACK_MS - (int)gone : 0;
+	return only;
+}

@@ -2,6 +2,7 @@
  * the kernel (uinput). Holds something down on each, lets go a second before the end, then unplugs them all.
  * Prints the rumble it is asked for.
  * vpad wheel <seconds>: a Logitech G25 as the kernel shows it, with its motor; prints every order to the motor.
+ * vpad leave [plays]: the Xbox pad, then the DualShock beside it; the Xbox pad is unplugged, then A is pressed on the other. plays: B is pressed on that one already before.
  * vpad press <what>...: the Xbox pad alone, pressing one thing after another: an event code, u d l r (d-pad), 2 or 5 (left or right trigger), . (half a second) */
 #include <fcntl.h>
 #include <linux/uinput.h>
@@ -45,6 +46,16 @@ int main(int c, char **v)
 			put(x, t, code, val); put(x, EV_SYN, SYN_REPORT, 0); usleep(70000); put(x, t, code, 0); put(x, EV_SYN, SYN_REPORT, 0); usleep(70000);
 		}
 		return 0;
+	}
+	if (c > 1 && !strcmp(v[1], "leave")) {
+		int x = make("Microsoft X-Box 360 pad", 0x045e, 0x028e, btn, xa, NULL, 0, 0); usleep(600000);
+		int p = make("Virtual DualShock", 0x054c, 0x9999, btn, xa, NULL, 0, 0); usleep(600000);
+		for (int i = c > 2 ? 0 : 1; i < 2; i++) {
+			if (i) { ioctl(x, UI_DEV_DESTROY); close(x); usleep(600000); }
+			for (int k = 0; k < (i && c > 2 ? 2 : 1); k++, usleep(k < 2 && i && c > 2 ? 5000000 : 0))      /* plays: at once and after 5 s */
+			for (int on = 1; on >= 0; on--) { put(p, EV_KEY, i ? BTN_SOUTH : BTN_EAST, on); put(p, EV_SYN, SYN_REPORT, 0); usleep(150000); }
+		}
+		usleep(2500000); return 0;
 	}
 	double T = c > 1 ? atof(v[1]) : 5, t0 = now(); int step = 0;
 	setvbuf(stdout, NULL, _IOLBF, 0);

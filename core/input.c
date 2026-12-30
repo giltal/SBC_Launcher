@@ -21,13 +21,14 @@ typedef struct {
 typedef struct {
 	dev_t_ *d; papp_gamepad_t g; papp_joystick_t j; papp_motion_t m; bool has_motion;
 	bool inj_on; papp_gamepad_t inj;
-	uint32_t raw, shown, mask; int64_t chord; bool fired; uint16_t last_vid, last_pid;
+	uint32_t raw, shown, mask; int64_t chord; bool fired, played; uint16_t last_vid, last_pid;
 	wheel_t app; int shake; int64_t shake_at, shake_end;       /* what the app asks of a wheel; rumble on a wheel: it is pushed to and fro */
 } player_t;
 
 static dev_t_ *s_dev[MAX_DEVS]; static player_t s_pl[PAPP_MAX_PLAYERS];
 static lx_input_shm_t *s_sh; static lx_input_state_t s_st; static int s_shm_ro = -1, s_nl = -1;
-static uint8_t s_count[256]; static bool s_focus, s_real;                          /* s_focus: an app has the input; else ui.c */
+static uint8_t s_count[256]; static int64_t s_gone;                                                   /* when player 1's pad went */
+static bool s_focus, s_real, s_app;                   /* s_focus: an app has the input; else ui.c. s_app: one runs, maybe frozen */
  static int64_t s_usb_check;
 static const input_ui_t *s_ui; static const char *s_maps[2];
 static uint32_t s_dirty; static dev_t_ s_remote;                                 /* s_remote: a pad that only DevLink presses */
@@ -64,7 +65,7 @@ static bool player_refresh(int i)                                       /* true:
 	p->mask &= b;                                                   /* held since before the app had the pad: not for it */
 	uint32_t show = s_focus ? (b & ~p->mask) | (i ? 0 : s_press) : 0, diff = show ^ p->shown;
 	for (int k = 0; k < 32; k++) if (diff >> k & 1) event(show >> k & 1 ? PAPP_EV_BUTTON_DOWN : PAPP_EV_BUTTON_UP, i, k, 0);
-	p->shown = show;
+	p->shown = show; if (show && p->d) p->played = true;
 	if (!p->d) {                                                    /* injected only */
 		snprintf(g.name, sizeof g.name, "DevLink");
 		pad_t v = { .by_name = true }; papp_gamepad_t t; pad_view(&v, &t, &j); j.buttons = show;
@@ -230,6 +231,22 @@ static int seat(const dev_t_ *d)                                        /* the o
 	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (!s_pl[i].d) return i;
 	return -1;
 }
+/* The pad that was player 1 is gone, and one is left: games listen to player 1. Not while something is pressed on it: that would be pressed once more */
+static int64_t move_up(int64_t now)                                      /* microseconds until it has to be asked again, -1 = no need */
+{
+	bool here[PAPP_MAX_PLAYERS], played[PAPP_MAX_PLAYERS]; player_t *a = &s_pl[0], *b; int ms;
+	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) { here[i] = s_pl[i].d || s_pl[i].inj_on; played[i] = s_pl[i].played; }
+	int k = pad_first(here, played, PAPP_MAX_PLAYERS, s_app, (now - s_gone) / 1000, &ms); if (k < 0 || !s_pl[k].d) return -1;
+	if (ms) return ms * 1000LL;
+	if (s_pl[k].raw) return -1;
+	b = &s_pl[k];
+	a->d = b->d; a->g = b->g; a->j = b->j; a->m = b->m; a->has_motion = b->has_motion; a->last_vid = b->last_vid; a->last_pid = b->last_pid; a->raw = a->mask = 0; a->played = false;
+	b->d = NULL; b->has_motion = b->played = false; b->last_vid = b->last_pid = 0; b->shake_end = 0; memset(&b->g, 0, sizeof b->g);
+	for (int i = 0; i < MAX_DEVS; i++) if (s_dev[i] && s_dev[i]->player == k && s_dev[i]->kinds & (PAD | MOTION)) s_dev[i]->player = 0;
+	event(PAPP_EV_DEVICE_REMOVED, k, 0, 0); refresh(k); event(PAPP_EV_DEVICE_ADDED, 0, 0, 0); refresh(0); wheel_tell(a);
+	logf_("input: %s is player 1 now", a->d->name);
+	return -1;
+}
 static bool same_usb(const dev_t_ *a, const dev_t_ *b)
 {
 	const char *s = strrchr(a->phys, '/'); size_t n = s ? (size_t)(s - a->phys) + 1 : 0;
@@ -248,6 +265,7 @@ static void close_dev(int i)
 	mouse_buttons();
 	if (d->kinds & PAD) {
 		player_t *p = &s_pl[d->player];
+		if (!d->player) s_gone = now_us();
 		p->d = NULL; p->has_motion = false; memset(&p->g, 0, sizeof p->g);
 		event(PAPP_EV_DEVICE_REMOVED, d->player, 0, 0); refresh(d->player);
 	}
@@ -302,7 +320,7 @@ static void open_dev(int num)
 		d->wheel = wheel_of(d); d->told = (wheel_t){ -1, -1, 0 };
 		if (d->wheel || bit_get(ff, FF_RUMBLE)) d->effect = -1;
 		pl->app = (wheel_t){ 0, -1, 0 }; pl->shake = 0; pl->shake_end = 0;
-		pl->d = d; pl->last_vid = d->vid; pl->last_pid = d->pid; pl->has_motion = false; pl->raw = pl->mask = 0;
+		pl->d = d; pl->last_vid = d->vid; pl->last_pid = d->pid; pl->has_motion = pl->played = false; pl->raw = pl->mask = 0;
 		read_state(d);
 		event(PAPP_EV_DEVICE_ADDED, d->player, 0, 0); pad_changed(d); wheel_tell(pl);
 		input_rumble(d->player, 0x5000, 0x5000, 120);           /* as on the P4: this one is alive */
@@ -499,19 +517,20 @@ int input_tick(void)
 		int64_t left = (p->shake_at < p->shake_end ? p->shake_at : p->shake_end) - now; if (next < 0 || left < next) next = left;
 	}
 	if (s_press) { int64_t left = s_press_end - now; if (left <= 0) { s_press = 0; refresh(0); } else if (next < 0 || left < next) next = left; }
+	int64_t up = move_up(now); if (up >= 0 && (next < 0 || up < next)) next = up;
 	publish();
 	return next < 0 ? -1 : next / 1000 + 1;
 }
 void input_focus(bool on)                                               /* off: the app sees everything let go */
 {
 	if (on == s_focus) return;
-	s_focus = on; s_press = 0;
+	s_focus = on; s_press = 0; if (on) s_app = true;
 	for (int i = 0; i < PAPP_MAX_PLAYERS; i++) { if (on) s_pl[i].mask = s_pl[i].raw; refresh(i); wheel_tell(&s_pl[i]); }
 	if (!on) for (int u = 0; u < 256; u++) key_show(u, false);
 	mouse_buttons(); publish();
 }
 void input_press(uint32_t b) { if (!s_focus || !b) return; s_press = b; s_press_end = now_us() + PRESS_US; refresh(0); publish(); }
-void input_app_ended(void) { for (int i = 0; i < PAPP_MAX_PLAYERS; i++) s_pl[i].app = (wheel_t){ 0, -1, 0 }; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (s_pl[i].d && s_pl[i].d->effect >= 0) input_rumble(i, 0, 0, 0); for (int i = 0; i < PAPP_MAX_PLAYERS; i++) wheel_tell(&s_pl[i]); input_focus(false); }
+void input_app_ended(void) { s_app = false; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) s_pl[i].played = false; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) s_pl[i].app = (wheel_t){ 0, -1, 0 }; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) if (s_pl[i].d && s_pl[i].d->effect >= 0) input_rumble(i, 0, 0, 0); for (int i = 0; i < PAPP_MAX_PLAYERS; i++) wheel_tell(&s_pl[i]); input_focus(false); }
 bool input_keyboard(void) { return s_st.keyboard; }
 int input_pads(void) { int n = 0; for (int i = 0; i < PAPP_MAX_PLAYERS; i++) n += s_pl[i].d || s_pl[i].inj_on; return n; }
 

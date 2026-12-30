@@ -30,6 +30,10 @@ typedef struct {
 } pad_t;
 
 bool pad_is_pad(const pad_t *p);             /* worth being a player at all */
+/* Whose pad becomes player 1's now that nobody is, or -1: the only one there is. *ms: how long to wait before that. A pad that has
+ * played in the app that runs may be a second player's: the first one's gets PAD_BACK_MS to come back. gone: ms since it went */
+enum { PAD_BACK_MS = 5000 };
+int  pad_first(const bool *here, const bool *played, int n, bool app, int64_t gone, int *ms);
 void pad_setup(pad_t *p);
 void pad_event(pad_t *p, int type, int code, int value);
 void pad_view(const pad_t *p, papp_gamepad_t *g, papp_joystick_t *j);    /* buttons of g not mapped yet */

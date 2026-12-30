@@ -151,6 +151,11 @@ try:
             check('rumble: a buzz when it arrives, then what the app asks', 'rumble on strong 5000 weak 5000 for 120 ms' in ff and 'rumble on strong 8000 weak 8000 for 200 ms' in ff, ff)
             check('keyboard state and events', 'key A 1 mods 2' in o and re.search(r'event 2 device 255 code 4 ', o), o)
             check('unplugging is an event, and the players are gone', len(re.findall(r'event 6 device [0-3] ', o)) >= 2 and 'X-Box 360' not in st and 'DualShock' not in st, (st, o))
+            # the first player's pad is unplugged, one is left: it plays on as player 1; one that has played as the second waits 5 s for the first
+            for how, want in (('', ['A']), (' plays', ['A'])):
+                p = ctl('run', A + '/padshow.papp', background=True); time.sleep(1.2); v = subprocess.Popen(shlex.split(a.remote) + ['/tmp/lx/bin/vpad leave' + how], stdout=subprocess.PIPE, stderr=subprocess.STDOUT); time.sleep(3)
+                s0 = ctl('inputs'); time.sleep(6 if how else 0); s1 = ctl('inputs'); ctl('stop', 1000); o = p.communicate()[0]; v.communicate()
+                check('the last pad becomes player 1' + (', a second player after 5 s' if how else ''), re.findall(r'pressed (\w+)', o) == want and ('player 2 Virtual' in s0) == bool(how) and 'player 1 Virtual' in s1, (s0, s1, o))
             # a Logitech wheel with its motor: the spring outside apps, a shake when it arrives, what the app asks, and the user's settings again
             p = ctl('run', A + '/selftest.papp', 'pads', 3500, background=True); time.sleep(0.6)
             v = subprocess.Popen(shlex.split(a.remote) + ['/tmp/lx/bin/vpad wheel 7'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); time.sleep(5); ctl('stop', 1000); o = p.communicate()[0]; ff = v.communicate()[0]

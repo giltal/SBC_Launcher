@@ -93,6 +93,12 @@ int main(void)
 	CHECK(padmap_line(strstr(out, "046D"), 0x046d, 0xc299, &w.map) && w.map.range == 200 && w.map.spring == 0 && w.map.btn[0] == 1);
 	CHECK(!padmap_save("# mine\n1111:2222 A=B\n", db, 0x2dc8, 0x310a, "8BitDo", b, out, 30));
 
+	/* the first player's pad is unplugged: who is left becomes player 1; a second player in the middle of a game only when it does not come back */
+	const bool O[4] = { 0 }, B[4] = { 0, 1 }, D[4] = { 0, 0, 0, 1 }, BD[4] = { 0, 1, 0, 1 }, AB[4] = { 1, 1 }; int ms;
+	CHECK(pad_first(B, O, 4, false, 0, &ms) == 1 && !ms && pad_first(D, O, 4, true, 0, &ms) == 3 && !ms && pad_first(B, B, 4, false, 0, &ms) == 1 && !ms);
+	CHECK(pad_first(O, O, 4, false, 0, &ms) == -1 && pad_first(BD, O, 4, false, 9999, &ms) == -1 && pad_first(AB, O, 4, false, 9999, &ms) == -1);
+	CHECK(pad_first(B, B, 4, true, 1000, &ms) == 1 && ms == PAD_BACK_MS - 1000 && pad_first(B, B, 4, true, PAD_BACK_MS, &ms) == 1 && !ms && pad_first(B, D, 4, true, 0, &ms) == 1 && !ms);
+
 	pad_t t = { .name = "Touchpad" }; set(t.key, BTN_TOUCH); set(t.key, BTN_SOUTH); set(t.abs, ABS_X); CHECK(!pad_is_pad(&t));
 	pad_t m = { .name = "Mouse" }; set(m.key, BTN_LEFT); CHECK(!pad_is_pad(&m));
 	CHECK(key_usage(KEY_A) == 4 && key_usage(KEY_Z) == 29 && key_usage(KEY_1) == 0x1E && key_usage(KEY_ENTER) == 0x28 && key_usage(KEY_F12) == 0x45 && key_usage(KEY_UP) == 0x52 && key_usage(KEY_LEFTSHIFT) == 0xE1 && key_usage(KEY_RIGHTMETA) == 0xE7 && key_usage(KEY_KPENTER) == 0x58 && key_usage(KEY_102ND) == 0x64 && !key_usage(KEY_PLAYPAUSE));
