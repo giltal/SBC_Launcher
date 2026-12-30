@@ -54,6 +54,7 @@ echo "PASS P4 games that keep addresses in 32 bits: their memory, and Duke's pad
 python3 tests/a800_cart.py gcc
 python3 tests/v1_quit.py gcc
 python3 tests/net_guard.py
+python3 tests/build_fresh.py
 
 python3 tests/host/check_test.py $B/check > $B/log 2>&1 || { cat $B/log; exit 1; }
 echo "PASS papp_build and papp_check: good apps pass, bad ones are named"

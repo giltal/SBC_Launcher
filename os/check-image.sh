@@ -75,6 +75,7 @@ for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-* "$R"/usr/share/udhcpc/default.scr
 for f in partx sfdisk blkid; do t "program $f of util-linux" sh -c "ls '$R'/sbin/$f '$R'/usr/sbin/$f '$R'/bin/$f '$R'/usr/bin/$f 2>/dev/null | while read -r p; do [ -L \$p ] || echo \$p; done | grep -q ."; done
 t "lx-core can use a real display and sound" sh -c "strings -a '$R/usr/sbin/lx-core' | grep -q libdrm.so && strings -a '$R/usr/sbin/lx-core' | grep -q libasound.so"
 t "kernel does not wait for the TV after switching it on" sh -c "! sed -n '/^static void handle_plugged_change/,/^}/p' '$I'/../build/linux-[!h]*/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c | grep -q drm_get_edid"
+t "no old copies of a package that was built again" python3 "$OS/fresh.py" "$I/.."
 t "SSH refuses empty passwords" sh -c "! grep -rq -- '-B' '$R/etc/default/dropbear' '$R/etc/init.d/S50dropbear'"
 echo "image: $(($(stat -c %s "$IMG") / 1048576)) MB, kernel $KV, system $(($(stat -c %s "$I/rootfs.squashfs") / 1048576)) MB"
 exit $bad

@@ -73,7 +73,7 @@ What came up, and may again:
   Which cores is not a question: an app starts on the fast ones, and the threads of an emulator stay there with it.
 - A core that reports pictures it has not drawn, or draws only parts, needs `keep`: a frame that stays. Speed and screenshots do not show the fault; `play 30 look=1` does.
 - A buffer that is written over while the GPU still reads it makes the core wait: up to 25 ms a picture in Flycast (`patches/dc`).
-- Mesa's Lima driver did too much for each draw: `os/patches/mesa3d`. With both, a busy street in Jet Grind Radio went from 13 to 26 pictures a second.
+- Mesa's Lima driver did too much for each draw: `os/patches/mesa3d`. With both, a busy street in Jet Grind Radio went from 13 to 26 pictures a second. That was measured with the driver run from memory: the images had the old one until 2026-12-30 (`docs/A733.md`).
 - Lima has a stencil buffer only beside 32-bit pixels. The host asks for that if the core needs one.
 
 ## Measuring

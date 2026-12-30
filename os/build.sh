@@ -32,6 +32,10 @@ if ! cmp -s "$O/combined_defconfig" "$O/.applied_defconfig" || [ ! -f "$O/.confi
 	cp "$O/combined_defconfig" "$O/.applied_defconfig"
 fi
 # The launcher comes from this repository: always as it is now
-[ $# -gt 0 ] || $B sbc-launcher-dirclean
+# One target alone goes step by step: side by side, "mesa3d-rebuild" forgets what is built and does not build it again
+[ $# = 0 ] || exec $B "$@"
+$B sbc-launcher-dirclean
 # Five packages at a time, eight jobs each (BR2_JLEVEL): about 6 GB of memory
-exec $B -j5 "$@"
+$B -j5
+# A package that was built again: its old copies with the others would be in the image
+python3 "$OS/fresh.py" "$O" fix || { echo "again, with the new files"; $B -j5; }

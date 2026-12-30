@@ -47,6 +47,7 @@ for f in usr/sbin/lx-core usr/sbin/lx-ctl usr/sbin/lx-devlink usr/sbin/lx-update
 	usr/libexec/bluetooth/bluetoothd etc/ssl/certs/ca-certificates.crt usr/bin/glmark2-es2-drm usr/bin/modetest; do t "program $f" test -e "$R/$f" -o -L "$R/$f"; done
 t "the profile is this chip's" grep -q 'id = "a733"' "$R/usr/share/lx/board.toml"
 for f in "$R"/etc/init.d/S* "$R"/usr/bin/sbc-*; do t "script ${f##*/}" sh -n "$f"; done
+t "no old copies of a package that was built again" python3 "$OS/fresh.py" "$O"
 t "no names of the PC it was built on" sh -c "! grep -rlaE '/home/[a-z]|/mnt/c/|$(id -un)@' '$R/usr/bin' '$R/usr/sbin' '$R/usr/lib' '$R/usr/libexec' '$R/lib' '$R/etc' '$R/usr/share/lx' && ! strings -a '$W/zero3w-Image' | grep -qE '/home/[a-z]|$(id -un)@'"
 t "no SSH keys and no Wi-Fi password in the system" sh -c "[ -z \"\$(find '$R' -name 'authorized_keys*' -o -name '*host_key*' -o -name wifi.txt)\" ]"
 echo "kernel $KV, $(($(stat -c %s "$W/zero3w-Image") / 1048576)) MB; system $(($(stat -c %s "$I/rootfs.squashfs") / 1048576)) MB; card $(($(stat -c %s "$I/sdcard-zero3w.img") / 1048576)) MB"
