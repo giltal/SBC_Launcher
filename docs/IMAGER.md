@@ -41,4 +41,4 @@ Refused: a card from an Orange Pi for a ROCK 2F image. There the games fill the 
     python tests\imager.py [real image ...]       # on Windows: cards that are files. Tables are also read by sfdisk and sgdisk, if there is WSL
     os/test/imager-qemu.py ...                    # in WSL: a used card, written again, starts in the emulator with its games
 
-Not covered by them: locking and writing a real card (`DiskCard` in `Disks.cs`). Not tried yet, 2026-12-30.
+Not covered by them: locking and writing a real card (`DiskCard` in `Disks.cs`). Tried once by the owner on 2026-12-30: a used 64 GB card of a Zero 3W in a USB reader, games and settings kept (`docs/A733.md`). Not yet: a ROCK 2F card, erasing.
