@@ -11,4 +11,6 @@ printf 'MIPI DBI\0\0\0\0\0\0\0\001\021\000\000\001\170\072\001\125\066\001\140\0
 find "$T/lib/firmware/brcm" "$T/lib/firmware/cypress" "$T/lib/firmware/synaptics" \( -type f -o -type l \) ! -name '*4345*' ! -name '*43455*' -delete 2>/dev/null || true
 find "$T/lib/firmware/brcm" -name '*raspberrypi,*' ! -name '*raspberrypi,4-model-b*' -delete
 rmdir "$T/lib/firmware/synaptics" 2>/dev/null || true
+# The Wi-Fi chip's firmware may be passed on only with its licence beside it
+cp "$BUILD_DIR"/brcmfmac_sdio-firmware-rpi-*/LICENSE "$T/lib/firmware/brcm/LICENSE"
 for l in $(find "$T/lib/firmware/brcm" -type l); do [ -e "$l" ] || { echo "a firmware link leads nowhere: $l" >&2; exit 1; }; done

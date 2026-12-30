@@ -10,7 +10,7 @@ A Buildroot `BR2_EXTERNAL` tree. `buildroot/` is a submodule at release 2026.11 
 Build on Linux. On Windows use WSL2, with the checkout inside the Linux file system. The first build takes
 about an hour, most of it downloads, the compiler and the kernel.
 
-Another board: `BOARD=a733 os/build.sh dev`, for Orange Pi Zero 3W and 4 Pro. See `docs/A733.md`; the rest of this page is about the ROCK 2F.
+Another board: `BOARD=a733 os/build.sh dev`, for Orange Pi Zero 3W and 4 Pro, `docs/A733.md`; `BOARD=rpi4 os/build.sh dev`, for the Raspberry Pi 4, `docs/RPI4.md`. The rest of this page is about the ROCK 2F.
 
 **Boots on a ROCK 2F** (`docs/FACTS_ROCK2F.md`). The emulator uses other kernel options and has no U-Boot, HDMI, GPU
 or Wi-Fi, so only the board tests those.

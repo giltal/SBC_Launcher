@@ -153,6 +153,7 @@ The test of the whole idea.
 **You:** bring the H618 board.
 
 **An image for Orange Pi boards with the A733 came first (2026-12-29, `docs/A733.md`): a Zero 3W with 1 GB runs it: menu, Store, games on the GPU. Wi-Fi, Bluetooth and the speed of smooth edges are fixed for the next image.**
+**A system for the Raspberry Pi 4 is built (2026-12-30, `docs/RPI4.md`): not started on a board yet.** Next there: flash, first start, the list in that page, then `safe_size` with `gpu_test`.
 The rest of this phase is not begun.
 
 ### Build

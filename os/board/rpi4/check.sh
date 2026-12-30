@@ -44,7 +44,7 @@ for c in SQUASHFS SQUASHFS_LZ4 EXFAT_FS VFAT_FS EXT4_FS MMC_SDHCI_IPROC DRM DRM_
 t "every line of linux.fragment is in the kernel" sh -c "bad=0; grep -E '^(CONFIG_|# CONFIG_.* is not set)' '$D/linux.fragment' | while read -r l; do grep -qxF -- \"\$l\" '$K/.config' && continue; case \$l in '#'*) l=\${l#\# }; ! grep -q \"^\${l% is not set}=\" '$K/.config' || exit 1;; *) exit 1;; esac; done"
 t "kernel has our patches" sh -c "grep -q le_asked_refused '$K/net/bluetooth/l2cap_core.c' && grep -q blk_finish_plug '$K/fs/exfat/dir.c'"
 F=$R/lib/firmware
-for f in brcm/brcmfmac43455-sdio.raspberrypi,4-model-b.bin brcm/brcmfmac43455-sdio.raspberrypi,4-model-b.txt brcm/brcmfmac43455-sdio.raspberrypi,4-model-b.clm_blob brcm/BCM4345C0.raspberrypi,4-model-b.hcd regulatory.db; do t "firmware $f" test -s "$F/$f"; done
+for f in brcm/brcmfmac43455-sdio.raspberrypi,4-model-b.bin brcm/brcmfmac43455-sdio.raspberrypi,4-model-b.txt brcm/brcmfmac43455-sdio.raspberrypi,4-model-b.clm_blob brcm/BCM4345C0.raspberrypi,4-model-b.hcd brcm/LICENSE regulatory.db; do t "firmware $f" test -s "$F/$f"; done
 t "no firmware link leads nowhere" sh -c "[ -z \"\$(find -L '$F' -type l)\" ]"
 t "the status LCD's start-up commands" sh -c "od -An -v -tx1 '$F/sbc-st7789v.bin' | tr -d ' \n' | grep -qx 4d49504920444249000000000000000111000001783a0155360160210013002900000114"
 t "HDMI sound: alsa-lib's own file for this card" sh -c "grep -rqs 'IEC958\|iec958' '$R/usr/share/alsa/cards/vc4-hdmi.conf'"

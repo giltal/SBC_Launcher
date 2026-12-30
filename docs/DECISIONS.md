@@ -112,6 +112,19 @@
 - **The finished card is never published**: it holds Orange Pi's own first loader and Wi-Fi firmware. `card.sh` makes it from the owner's copy of their image.
 - **Wi-Fi driver**: the version we already use, its SDIO half, instead of a second older one with linux-a733's patch.
 
+## A third chip: Raspberry Pi 4 (2026-12-30)
+
+Decided while the owner slept, no board connected; his to change.
+
+- **The firmware chooses the system (`tryboot`), no U-Boot.** U-Boot would be one more start-up step and one more thing to go wrong. Price: one try in place of three (`docs/UPDATE.md`).
+- **The partitions are the ROCK 2F's**, GPT included, so SBC Imager, `firmware.py` and the setup need no change. The kernel partitions 5 and 7 have the type "basic data", as a firmware expects, and the mark that keeps Windows from giving them letters.
+- **The status LCD shows the running game's cover and some values, and nothing else** (the owner's word; the model is RetroArch-PI's `lcdinfo`). A program of its own, `lx-panel`, starts late, gives up all rights, and
+  has `lx-scan --cover` read the picture. lx-core skips such a display by its driver's name and its connector type (SPI), on every board.
+- **A power button shuts down**, on every board that has one as a device of its own. The power keys of keyboards and TV remotes do nothing, so that no one ends a game by accident. A running app gets 3 seconds to end.
+- **cma-256 and `hdmi_ignore_hotplug=1`** as RetroArch-PI has them, measured there on the owner's board.
+- **ESP-NOW is left off**: the Wi-Fi chip's firmware does not send such frames. Apps are told "unsupported".
+- **`safe_size` 1024x768 is a guess** until measured.
+
 ## Proposed changes to interfaces shared with the P4
 
 - `abi/thrd_v2.patch`. The P4 Launcher must add a `cpu_info` (two equal cores) and a `set_affinity` that

@@ -34,6 +34,21 @@ only then does `lx-update` install something, for without it there would be no w
 A card flashed between 2026-12-29 22:00 and 2026-12-30 gets this over the network: `os/board/a733/loader.sh`, run on the board with the three files of the new image, then two
 restarts, then the `lx-update` of the new image from `/tmp`. Tried in the emulator (`SLOTS_OLD=` in `os/test/slots-qemu.py`), and on a Zero 3W on 2026-12-30, from 2026.12.29-2317.
 
+### Raspberry Pi 4
+
+**Not started on a board yet** (`docs/RPI4.md`); what follows is tried in the emulator with a stand-in for the firmware. The partitions are those of the table above, with one difference: 1, 5 and 7 are FAT
+partitions with everything the firmware needs (its own files, kernel, device tree, command line), and the firmware itself chooses. There is no boot script.
+
+- `autoboot.txt` on partition 1 names the partition that starts, and under `[tryboot]` the one to try. The firmware reads `[tryboot]` only after a restart that asked for it, and forgets that wish at once.
+- `lx-update last` is init's last step before a restart. If a new system waits, it sets that wish (mailbox tag 0x00038064). So there is **one** try, not three: any other restart, a hang with
+  the plug pulled, or a panic gives the old system. Shutting down is not a try; the new one waits for the next restart.
+- `sbc-healthy` then writes the new partition into `autoboot.txt`. It is written in place, one sector, padded to 480 bytes: a power cut leaves the old text or the new one.
+- If `autoboot.txt` cannot be read, the firmware starts partition 1, which is system a as it was flashed. If system a was updated since, partition 1's kernel then has a system of another version:
+  its modules are missing, so no Wi-Fi or Bluetooth; `lx-update` installs nothing and says so. Flash the card again then, the games stay.
+- `user.txt`, the user's own lines, is read from the partition that starts. `lx-update` copies the one on partition 1 there, at an update and when it has changed; a change therefore counts from the second start on.
+- The slot record stays as on the ROCK 2F, for `lx-update` only. The board's profile asks for all this with `tryboot = true`.
+- The boot chip's own program (EEPROM) is not updated. It must know `tryboot_a_b`: from 2022 on, to our knowledge. An older one starts partition 1 for ever.
+
 ## What happens
 
 1. `lx-update` gets the signed description and checks it with the keys of the Store. It must be for this board and newer.
@@ -73,6 +88,8 @@ launcher is missing, the plug pulled while installing, a damaged record, wrong k
 
 For the A733 the same parts, without the old card, with the real GRUB and the board's own kernel, and QEMU's UEFI, once with settings that it forgets: `os/test/a733.sh`.
 That UEFI writes to the card, the board's does not: what is only tried here is not yet true there.
+
+For the Raspberry Pi 4 `os/test/rpi4.sh`, with the board's own kernel and `pifw.py` in place of the firmware; `tests/tryboot.py` for the files alone.
 
 ## Why not RAUC
 
