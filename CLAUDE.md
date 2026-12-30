@@ -33,6 +33,7 @@ Read first: `docs/architecture.html` (the design), then `docs/WORKPLAN.md` (wher
 - `devlink/` lx-devlink, the network side of `papp_dev.py`
 - `core/lxupdate.c` lx-update, installs a new system into the unused half of the card; `sdk/tools/firmware.py` makes one (`docs/UPDATE.md`)
 - `imager/` SBC Imager, a Windows program that writes a new system to a card and keeps the games (`docs/IMAGER.md`)
+- `core/cover.c`, `sdk/tools/covers.py` covers in the emulators' file picker (`docs/COVERS.md`)
 - `docs/SETUP.md` the first start: the setup, in `core/ui.c`
 - `store/` the Store's address, keys and app texts; `sdk/tools/store.py` makes its list (`docs/STORE.md`)
 - `core/` lx-core, lx-ctl (its command line) and lx-scan (reads the card), lx-bt (Bluetooth, `lxbt.c`), lx-store (`lxstore.c`: downloads apps), lx-espnow (`lxespn.c`: ESP-NOW for one app, `docs/ESPNOW.md`); `ui.c` is the home screen, the only file that calls LVGL; `run/` lx-run, one file per interface; `CMakeLists.txt` builds them

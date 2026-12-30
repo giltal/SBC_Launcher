@@ -280,15 +280,27 @@ static int rom_menu(int i)
 		if (menu_("Delete the save?", yes_no, 2, 0) == 1) { if (!rom_name(rom, name)) return 0; save_path(name, sv); if (unlink(sv)) fprintf(stderr, "lx-run: %s: %s\n", sv, strerror(errno)); saves_load(); }
 	}
 }
+/* The covers of <card>/roms/nes and all below it are in <card>/covers/nes, by the names of the games' files */
+static void covers(char out[40])
+{
+	char p[2 * PATH]; struct stat st; size_t k = strlen(g_cfg.sd); const char *r = S.root + k + 6; *out = 0;
+	if (S.files || strncmp(S.root, g_cfg.sd, k) || strncmp(S.root + k, "/roms/", 6)) return;
+	int n = (int)strcspn(r, "/"); if (n < 1 || n > 39 || *r == '.') return;
+	snprintf(p, sizeof p, "%s/covers/%.*s", g_cfg.sd, n, r); if (!stat(p, &st) && S_ISDIR(st.st_mode)) snprintf(out, 40, "%.*s", n, r);
+}
 static int list_fd(int sel, bool keep)
 {
 	static lx_ask_t q; char p[PATH]; q = (lx_ask_t){ .kind = LX_ASK_LIST, .n = S.n, .flags = keep ? LX_ASK_KEEP : 0, .tab = S.tab, .sel = sel };
 	const char *t = S.cfg->title ? S.cfg->title : "Browse", *none = S.tab == TAB_FAV ? "No favorites yet: X adds one." : S.tab == TAB_RECENT ? "Nothing played yet." : "No files here.";
 	snprintf(q.title, sizeof q.title, "%s%s", t, S.tab == TAB_ALL ? S.dir + strlen(S.root) : "");
 	if (S.tab == TAB_ALL && !strcmp(S.dir, S.root)) snprintf(q.text, sizeof q.text, "%s\nPut them on the card in %s", none, S.root); else snprintf(q.text, sizeof q.text, "%s", none);
-	lx_ask_item_t *it = calloc(S.n + 1, sizeof *it); if (!it) return -1;
+	covers(q.covers); lx_ask_item_t *it = calloc(S.n + 1, sizeof *it); if (!it) return -1;
 	for (int i = 0; i < S.n; i++) {
 		snprintf(it[i].name, sizeof it[i].name, "%s", S.e[i].shown); full(&S.e[i], p);
+		if (*q.covers && !S.e[i].dir) {
+			const char *n = base(p), *d = dot(p); size_t k = d ? (size_t)(d - n) : strlen(n);
+			if (k < sizeof it[i].cover) memcpy(it[i].cover, n, k);
+		}
 		it[i].flags = S.e[i].dir ? LX_IT_DIR : (lines_find(&S.favs, p) >= 0 ? LX_IT_FAV : 0) | (has_save(p) ? LX_IT_SAVE : 0);
 	}
 	int fd = ask_fd(&q, it); free(it);
