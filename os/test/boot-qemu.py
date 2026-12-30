@@ -2,14 +2,15 @@
 """Boots a copy of sdcard.img in QEMU and checks what our start-up scripts did.
 
     boot-qemu.py <qemu-system-aarch64> <Image for QEMU> <sdcard.img> [host tools dir]
-    <Image for QEMU> may be a UEFI (.fd): then the card starts itself, with its own GRUB and kernel (A733 boards)
+    <Image for QEMU> may be a UEFI (.fd): then the card starts itself, with its own GRUB and kernel (A733 boards). Or "-": the card's own kernel, chosen as a Raspberry Pi's firmware does it (pifw.py)
 
 First start: a new 8 GB card and an emulated screen. Second: the same card flashed again, no screen.
 Not a test of the board: other kernel options, no U-Boot, no GPU, another display driver, no Wi-Fi."""
 import os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import pifw
 
 qemu, kernel, card = sys.argv[1:4]
-uefi = kernel.endswith(".fd"); disk = "nvme0n1" if uefi else "mmcblk0"; D = disk + "p"; at = "@@32M" if uefi else "@@16M"
+uefi = kernel.endswith(".fd"); pi = kernel == "-"; disk = "nvme0n1" if uefi else "mmcblk0"; D = disk + "p"; at = "@@32M" if uefi else "@@16M"
 tools = sys.argv[4] if len(sys.argv) > 4 else ""
 env = dict(os.environ, PATH=tools + ":" + os.environ["PATH"], MTOOLS_SKIP_CHECK="1")
 tmp = tempfile.mkdtemp()
@@ -34,12 +35,13 @@ with socket.socket() as s:                                    # a free port, led
 
 # virtualization=on: QEMU then answers the firmware calls of the Rockchip drivers with "not supported"
 def start(*screen):
-  global q, out
+  global q, out, kernel, line
+  if pi: _, kernel, line = pifw.start(img, tmp, env); line += " console=ttyAMA0 loglevel=6"
   out = bytearray()
   q = subprocess.Popen(
-    [qemu, "-M", "virt,acpi=off" if uefi else "virt,virtualization=on", "-cpu", "cortex-a76" if uefi else "cortex-a53", "-smp", "4", "-m", "1024", "-nographic", "-monitor", f"unix:{tmp}/mon,server,nowait", "-serial", "stdio", "-no-reboot",
+    [qemu, "-M", "virt,acpi=off" if uefi else "virt,virtualization=on", "-cpu", "cortex-a76" if uefi else "cortex-a72" if pi else "cortex-a53", "-smp", "4", "-m", "1024", "-nographic", "-monitor", f"unix:{tmp}/mon,server,nowait", "-serial", "stdio", "-no-reboot",
      *(["-bios", kernel, "-device", "nvme,drive=sd,serial=1,bootindex=0"] if uefi else ["-kernel", kernel, "-append",
-     "root=/dev/mmcblk0p2 rootfstype=squashfs ro rootwait console=ttyAMA0 loglevel=6 cgroup_enable=memory",
+     line if pi else "root=/dev/mmcblk0p2 rootfstype=squashfs ro rootwait console=ttyAMA0 loglevel=6 cgroup_enable=memory",
      "-device", "sdhci-pci", "-device", "sd-card,drive=sd"]), "-drive", f"if=none,id=sd,format=raw,file={img}",
      "-device", "qemu-xhci", "-netdev", f"user,id=net,hostfwd=tcp:127.0.0.1:{port}-:22", *screen],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -111,6 +113,9 @@ try:
             check("the updater knows the card with two places, and the firmware's place is never written to", "running a" in r and "count tries: known after a restart" in r and "Restart the board once" in r and re.search(r"(?m)^0$", r), r)
             r = sh("free -m; cat /proc/cmdline; uname -r;  ls /lib/modules/*/updates /lib/firmware/powervr; ls -l /lib/firmware/aic8800D80")
             print("  the kernel: " + r.strip().replace("\n", "\n  "))
+        if pi:
+            r = sh("lx-update good; lx-update last; lx-update user; lx-update status; free -m; uname -r; cat /proc/cmdline"); check("the updater knows the card and its autoboot.txt, and changes nothing", "running a" in r and "starts a trying none" in r and "\nF " not in r and "next start" not in r, r); print("  the kernel: " + r.strip().replace("\n", "\n  "))
+            r = sh("sleep 8; pidof lx-panel && echo waits; cat /run/panel.log /run/drivers.log; lsmod"); check("without the status LCD nothing is wrong", "waits" in r and "panel_mipi_dbi" not in r and "rror" not in r, r)
         r = sh("ls -ld /sd/apps /sd/saves; su -s /bin/sh nobody -c 'id -u; echo kept > /sd/saves/a.txt && mkdir /sd/saves/d && echo written'; cat /sd/saves/a.txt")
         check("apps (user 65534) can write to /sd", "65534" in r and "written" in r and "kept" in r, r)
         r = until("dmesg | grep -e 'first picture' -e 'Run /sbin/init'; cat /run/lx-core.log; lx-ctl status", "first picture", 60)
@@ -137,7 +142,7 @@ try:
         r = sh("dbclient -y -y -o BatchMode=yes root@127.0.0.1 true < /dev/null 2>&1; ls /data/dropbear")
         check("SSH answers and refuses a login without a key", "_host_key" in r and "No auth methods" in r, r)
         r = sh("ip addr; cat /run/udhcpd-usb.conf; ls -l /dev/ttyGS0; ps | grep udhcpd")
-        uefi or check("USB gadget: network address, DHCP and console", "10.55.0.1/24" in r and "ttyGS0" in r and "No such" not in r and "udhcpd /run" in r, r)
+        uefi or pi or check("USB gadget: network address, DHCP and console", "10.55.0.1/24" in r and "ttyGS0" in r and "No such" not in r and "udhcpd /run" in r, r)
         # Plugged in only now, after the start-up scripts have run
         _, _, before = screen()
         monitor("device_add usb-net,netdev=net,id=nic")

@@ -144,7 +144,8 @@ static off_t fat_file(int part, const char *name, char b[SEC], uint32_t *size)  
 	if (at > 0 && pread(fd, b, SEC, at) != SEC) at = -1;
 	close(fd); return at;
 }
-static tb_auto_t auto_read(off_t *at) { char b[SEC]; uint32_t n = 0; tb_auto_t a; *at = fat_file(1, "AUTOBOOTTXT", b, &n); if (*at < 0 || n < TB_LEN || !tb_read(b, n, &a)) fail("autoboot.txt on partition 1 is not the one of this system. Put the new one on the card with a PC. Apps and games stay."); return a; }
+static bool auto_there(tb_auto_t *a, off_t *at) { char b[SEC]; uint32_t n = 0; *at = fat_file(1, "AUTOBOOTTXT", b, &n); return *at > 0 && n >= TB_LEN && tb_read(b, n, a); }
+static tb_auto_t auto_read(off_t *at) { tb_auto_t a; if (!auto_there(&a, at)) fail("autoboot.txt on partition 1 is not the one of this system. Put the new one on the card with a PC. Apps and games stay."); return a; }
 static int kernel_of(char slot, const tb_auto_t *a) { return slot == 'b' ? 7 : a->a; }
 static void auto_write(char slot, char once, bool fresh)          /* fresh: "once" was written a moment ago, to a place of its own */
 {
@@ -323,7 +324,8 @@ int main(int argc, char **argv)
 	const char *what = argc > 1 ? argv[1] : "", *boot = "/usr/share/lx/boot.scr"; signal(SIGPIPE, SIG_IGN); umask(077);
 	for (int i = 2; i + 1 < argc; i += 2) { if (!strcmp(argv[i], "--unsigned")) s_dir = argv[i + 1]; else if (!strcmp(argv[i], "--boot")) boot = argv[i + 1]; else if (!strcmp(argv[i], "--board")) COPY(s_board, argv[i + 1]); else fail("unknown option %s", argv[i]); }
 	load("/usr/share/lx/store.conf", on_key); load(access("/data/update.conf", R_OK) ? "/usr/share/lx/update.conf" : "/data/update.conf", on_conf); load("/usr/share/lx/system.txt", on_here); load("/usr/share/lx/board.toml", on_profile);
-	find_card(); kind(); s_try = s_try && !s_mbr && gpt(); rec_t r = rec_read(); char other = s_run == 'a' ? 'b' : 'a'; bool proving = r.next && r.next == s_run && r.slot != s_run, fell = r.next && r.next != s_run && !r.left;
+	find_card(); kind(); s_try = s_try && !s_mbr && gpt(); rec_t r = rec_read(); tb_auto_t boots; off_t none; if (s_try) r.slot = auto_there(&boots, &none) && boots.normal == 7 ? 'b' : 'a';      /* the firmware does not read the record */
+	char other = s_run == 'a' ? 'b' : 'a'; bool proving = r.next && r.next == s_run && r.slot != s_run, fell = r.next && r.next != s_run && !r.left;
 	if (!strcmp(what, "trying")) return !proving;
 	if (!strcmp(what, "good")) { alone(); if (proving || r.slot != s_run) { if (s_try) auto_write(s_run, other, false); rec_write(s_run, 0); } say("system %c is the one to start from now on", s_run); return 0; }
 	if (!strcmp(what, "status")) { say("running %c version %s\nstarts %c trying %s tries left %d%s", s_run, s_version, r.slot, r.next == 'a' ? "a" : r.next == 'b' ? "b" : "none", r.left, fell ? "\nthe last update did not start" : ""); if (s_mbr) say("the firmware can count tries: %s", keeps() > 1 ? "yes" : keeps() ? "known after a restart" : "no"); return 0; }
