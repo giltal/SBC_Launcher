@@ -1,12 +1,12 @@
 /*
- * Space Karting HD: flying kart races through a canyon, drawn by the GPU at 640 x 480. A fork of Space Karting (see sk.h).
+ * Space Karting HD: flying kart races through a canyon, drawn by the GPU at 640 x 480 or more. A fork of Space Karting (see sk.h).
  *
  * Controls, as in the original: the stick (or D-pad) steers and climbs; A or R2 = gas, L2 = air brake; B, X or Y = use the bonus
  * picked, with L2 backwards; L1 / R1 = pick a bonus; START = pause.
  *
  * Settings and records: /sd/data/spacekarting_hd.
  *
- * Arguments: auto = the computer flies your kart too (no records); race = straight into a race; fps; nosound; log; secs N;
+ * Arguments: size N = N lines (480, 600, 768, 960), also more than the board offers; auto = the computer flies your kart too (no records); race = straight into a race; fps; nosound; log; secs N;
  *            track N, laps N, rivals N, level N, driver N; for pictures: skip N = N seconds of the race are over at the start,
  *            still = and time stands; host N = offers a race and starts it with N players; join = joins the first one found; show N = the choice of driver N; title
  */
@@ -26,8 +26,8 @@ static void settings_io(bool save)
 {
     if (save) { mkdir("/sd/data", 0777); mkdir(DATA, 0777); }
     FILE *f = fopen(DATA "/settings.txt", save ? "w" : "r"); if (!f) return;
-    if (save) { for (int i = 0; i < 5; i++) fprintf(f, "%s=%d\n", k_set[i].key, *k_set[i].v); fprintf(f, "invert=%d\nsound=%d\nmusic=%d\nfps=%d\n", s_invert, g_sound_on, g_music_on, s_fps); }
-    else { char l[64], k[24]; int v; while (fgets(l, sizeof l, f)) if (sscanf(l, "%23[a-z]=%d", k, &v) == 2) { for (int i = 0; i < 5; i++) if (!strcmp(k, k_set[i].key) && v >= k_set[i].lo && v <= k_set[i].hi) *k_set[i].v = v; if (!strcmp(k, "invert")) s_invert = v; else if (!strcmp(k, "sound")) g_sound_on = v; else if (!strcmp(k, "music")) g_music_on = v; else if (!strcmp(k, "fps")) s_fps = v; } }
+    if (save) { for (int i = 0; i < 5; i++) fprintf(f, "%s=%d\n", k_set[i].key, *k_set[i].v); fprintf(f, "invert=%d\nsound=%d\nmusic=%d\nfps=%d\nlines=%d\n", s_invert, g_sound_on, g_music_on, s_fps, g_size < 0 ? 0 : k_size[g_size].h); }
+    else { char l[64], k[24]; int v; while (fgets(l, sizeof l, f)) if (sscanf(l, "%23[a-z]=%d", k, &v) == 2) { for (int i = 0; i < 5; i++) if (!strcmp(k, k_set[i].key) && v >= k_set[i].lo && v <= k_set[i].hi) *k_set[i].v = v; if (!strcmp(k, "invert")) s_invert = v; else if (!strcmp(k, "sound")) g_sound_on = v; else if (!strcmp(k, "music")) g_music_on = v; else if (!strcmp(k, "fps")) s_fps = v; else if (!strcmp(k, "lines")) g_size = gl_size_of(v); } }
     fclose(f);
 }
 static void records_io(bool save)
@@ -108,20 +108,20 @@ static int cyc(int v, int d, int lo, int hi) { v += d; return v < lo ? hi : v > 
 static bool s_mp, s_net_ok; static float s_acc; static void lobby_open(bool host), lobby_leave(void), host_start(void);        /* s_mp: this race is with other consoles */
 static bool menu(const in_t *in, bool *run)
 {
-    enum { RACE, HOST, JOIN, TRACK, DRIVER, RIVALS, LAPS, LEVEL, PITCH, SOUND, MUSIC, EXIT, N }; static const char *const rows[N] = { "RACE", "HOST A RACE", "JOIN A RACE", "TRACK", "DRIVER", "RIVALS", "LAPS", "LEVEL", "PITCH", "SOUND", "MUSIC", "EXIT" }, *const lev[3] = { "EASY", "NORMAL", "HARD" }, *const onoff[2] = { "OFF", "ON" }; char rv[4], lp[4]; int off = s_net_ok ? 0 : JOIN; if (!s_net_ok && s_sel <= JOIN) s_sel = s_sel == RACE ? RACE : TRACK;       /* without ESP-NOW those two are not there */
-    if (in->dy) { do s_sel = cyc(s_sel, in->dy, 0, N - 1); while (off && (s_sel == HOST || s_sel == JOIN)); sfx(520, 520, 45, WAVE_SQUARE, 0.08f); }
-    int d = in->dx ? in->dx : in->ok ? 1 : 0; if (d && s_sel >= TRACK && s_sel != EXIT) { switch (s_sel) { case TRACK: s_track = cyc(s_track, d, 0, k_ntracks - 1); break; case DRIVER: s_driver = cyc(s_driver, d, 0, 3); s_show_t = 0; break; case RIVALS: s_rivals = cyc(s_rivals, d, 0, 3); break; case LAPS: s_laps = cyc(s_laps, d, 1, 5); break; case LEVEL: s_level = cyc(s_level, d, 0, 2); break; case PITCH: s_invert = !s_invert; break; case SOUND: g_sound_on = !g_sound_on; break; case MUSIC: g_music_on = !g_music_on; break; } sfx(660, 660, 50, WAVE_SQUARE, 0.08f); settings_io(true); }
+    enum { RACE, HOST, JOIN, TRACK, DRIVER, RIVALS, LAPS, LEVEL, PITCH, SOUND, MUSIC, SIZE, EXIT, N }; static const char *const rows[N] = { "RACE", "HOST A RACE", "JOIN A RACE", "TRACK", "DRIVER", "RIVALS", "LAPS", "LEVEL", "PITCH", "SOUND", "MUSIC", "RESOLUTION", "EXIT" }, *const lev[3] = { "EASY", "NORMAL", "HARD" }, *const onoff[2] = { "OFF", "ON" }; char rv[4], lp[4]; int off = s_net_ok ? 0 : JOIN; if (!s_net_ok && s_sel <= JOIN) s_sel = s_sel == RACE ? RACE : TRACK;       /* without ESP-NOW those two are not there */
+    if (in->dy) { do s_sel = cyc(s_sel, in->dy, 0, N - 1); while ((off && (s_sel == HOST || s_sel == JOIN)) || (g_nsizes < 2 && s_sel == SIZE)); sfx(520, 520, 45, WAVE_SQUARE, 0.08f); }
+    int d = in->dx ? in->dx : in->ok ? 1 : 0; if (d && s_sel >= TRACK && s_sel != EXIT) { switch (s_sel) { case TRACK: s_track = cyc(s_track, d, 0, k_ntracks - 1); break; case DRIVER: s_driver = cyc(s_driver, d, 0, 3); s_show_t = 0; break; case RIVALS: s_rivals = cyc(s_rivals, d, 0, 3); break; case LAPS: s_laps = cyc(s_laps, d, 1, 5); break; case LEVEL: s_level = cyc(s_level, d, 0, 2); break; case PITCH: s_invert = !s_invert; break; case SOUND: g_sound_on = !g_sound_on; break; case MUSIC: g_music_on = !g_music_on; break; case SIZE: g_size = cyc(g_size, d, 0, g_nsizes - 1); break; } sfx(660, 660, 50, WAVE_SQUARE, 0.08f); settings_io(true); }
     else if (in->ok || in->pause) { sfx(880, 1320, 160, WAVE_TRI, 0.16f); if (in->ok && s_sel == EXIT) *run = false; else if (in->ok && (s_sel == HOST || s_sel == JOIN)) { lobby_open(s_sel == HOST); return false; } else { race(); return false; } } else if (in->back) { build(s_track); demo(); return false; }
-    snprintf(rv, sizeof rv, "%d", s_rivals); snprintf(lp, sizeof lp, "%d", s_laps); const char *vals[N] = { NULL, NULL, NULL, k_tracks[s_track].name, k_drivers[s_driver].name, rv, lp, lev[s_level], s_invert ? "INVERTED" : "NORMAL", onoff[g_sound_on], onoff[g_music_on], NULL }; const char *names[N]; int n = 0, at = 0; for (int i = 0; i < N; i++) { if (off && (i == HOST || i == JOIN)) continue; if (i == s_sel) at = n; names[n] = rows[i]; vals[n++] = vals[i]; }
+    snprintf(rv, sizeof rv, "%d", s_rivals); snprintf(lp, sizeof lp, "%d", s_laps); const char *vals[N] = { NULL, NULL, NULL, k_tracks[s_track].name, k_drivers[s_driver].name, rv, lp, lev[s_level], s_invert ? "INVERTED" : "NORMAL", onoff[g_sound_on], onoff[g_music_on], k_size[g_size].name, NULL }; const char *names[N]; int n = 0, at = 0; for (int i = 0; i < N; i++) { if ((off && (i == HOST || i == JOIN)) || (g_nsizes < 2 && i == SIZE)) continue; if (i == s_sel) at = n; names[n] = rows[i]; vals[n++] = vals[i]; }
     render_showroom(s_driver, s_show_t, true); ui_begin(); ui_menu("SPACE KARTING", names, vals, n, at, s_st); if (s_hud.msg_t > 0) ui_text(616, 340, 22, s_hud.msg, s_hud.msg_col, 1, 1, true);
     const driver_def_t *D = &k_drivers[s_driver]; ui_text(616, 40, 34, D->name, 0xFFFFFF, 1, 1, true); ui_text(616, 78, 20, D->kart, D->body, 1, 1, true); static const char *const st[3] = { "SPEED", "POWER", "TURNING" }; const float val[3] = { (D->top - 0.90f) / 0.16f, (D->accel - 0.88f) / 0.2f, (D->turn - 0.90f) / 0.18f };
     for (int i = 0; i < 3; i++) { float y = 392 + 22 * (float)i; ui_text(470, y - 5, 16, st[i], 0xC0CCDC, 1, 1, true); for (int k = 0; k < 10; k++) { bool on = (float)k < val[i] * 10; ui_skew(482 + 13.4f * (float)k, y, 10, 11, 3, on ? D->body : 0x283040, on ? 1 : 0.8f); } } ui_end(); return true;
 }
 static void pause_menu(const in_t *in, bool *run)
 {
-    enum { RESUME, RESTART, PITCH, SOUND, MUSIC, FPS, QUIT, EXIT, N }; static const char *const rows[N] = { "RESUME", "RESTART RACE", "PITCH", "SOUND", "MUSIC", "SHOW FPS", "QUIT RACE", "EXIT GAME" }, *const onoff[2] = { "OFF", "ON" }; if (in->dy) { s_sel = cyc(s_sel, in->dy, 0, N - 1); sfx(520, 520, 45, WAVE_SQUARE, 0.08f); } bool ch = in->dx || in->ok; int s = s_sel;
-    if (ch && s >= PITCH && s <= FPS) { bool *const v[] = { &s_invert, &g_sound_on, &g_music_on, &s_fps }; *v[s - PITCH] = !*v[s - PITCH]; s_hud.show_fps = s_fps; settings_io(true); }
-    bool guest = s_mp && net_role() != NR_RACE_HOST; const char *const vals[N] = { NULL, guest ? "HOST ONLY" : NULL, s_invert ? "INVERTED" : "NORMAL", onoff[g_sound_on], onoff[g_music_on], onoff[s_fps], NULL, NULL }; ui_begin(); ui_menu(s_mp ? "RACE GOES ON" : "PAUSED", rows, vals, N, s, s_st); ui_end();
+    enum { RESUME, RESTART, PITCH, SOUND, MUSIC, FPS, SIZE, QUIT, EXIT, N }; static const char *const rows[N] = { "RESUME", "RESTART RACE", "PITCH", "SOUND", "MUSIC", "SHOW FPS", "RESOLUTION", "QUIT RACE", "EXIT GAME" }, *const onoff[2] = { "OFF", "ON" }; bool one = g_nsizes < 2; if (in->dy) { do s_sel = cyc(s_sel, in->dy, 0, N - 1); while (one && s_sel == SIZE); sfx(520, 520, 45, WAVE_SQUARE, 0.08f); } bool ch = in->dx || in->ok; int s = s_sel;
+    if (ch && s >= PITCH && s <= SIZE) { bool *const v[] = { &s_invert, &g_sound_on, &g_music_on, &s_fps }; if (s == SIZE) g_size = cyc(g_size, in->dx ? in->dx : 1, 0, g_nsizes - 1); else *v[s - PITCH] = !*v[s - PITCH]; s_hud.show_fps = s_fps; settings_io(true); }
+    bool guest = s_mp && net_role() != NR_RACE_HOST; const char *const vals[N] = { NULL, guest ? "HOST ONLY" : NULL, s_invert ? "INVERTED" : "NORMAL", onoff[g_sound_on], onoff[g_music_on], onoff[s_fps], k_size[g_size].name, NULL, NULL }; const char *r[N], *v[N]; int n = 0, on = 0; for (int i = 0; i < N; i++) { if (one && i == SIZE) continue; if (i == s) on = n; r[n] = rows[i]; v[n++] = vals[i]; } ui_begin(); ui_menu(s_mp ? "RACE GOES ON" : "PAUSED", r, v, n, on, s_st); ui_end();
     if (in->back || in->pause || (in->ok && s == RESUME)) { s_state = ST_RACE; s_st = 9; } else if (in->ok && s == RESTART) { if (!s_mp) race(); else if (!guest) { net_back_to_lobby(); host_start(); } } else if (in->ok && s == QUIT) { if (s_mp) lobby_leave(); else demo(); } else if (in->ok && s == EXIT) *run = false;
 }
 /* ── racing other consoles: net.h ── */
@@ -161,24 +161,24 @@ static void net_frame(const in_t *in)
         else if (role == NR_RACE_CLIENT && !net_client_sync()) { net_leave_host(); net_search_begin(s_driver); lobby(); note("THE HOST IS GONE", 0xFFA020, 3); papp_log("spacekarting: the host is gone\n"); }
     }
 }
-static void loading(const char *s, float k) { glViewport(0, 0, W, H); glClearColor(0.02f, 0.03f, 0.06f, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); if (g_tex[T_FX]) { ui_begin(); ui_text(320, 210, 24, s, 0xD0E8FF, 1, 0, true); ui_skew(170, 250, 300, 8, 3, 0x203040, 1); ui_skew(170, 250, 300 * k, 8, 3, 0x30D0FF, 1); ui_end(); } gl_show(); }
+static void loading(const char *s, float k) { glClearColor(0.02f, 0.03f, 0.06f, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); if (g_tex[T_FX]) { ui_begin(); ui_text(320, 210, 24, s, 0xD0E8FF, 1, 0, true); ui_skew(170, 250, 300, 8, 3, 0x203040, 1); ui_skew(170, 250, 300 * k, 8, 3, 0x30D0FF, 1); ui_end(); } gl_show(); }
 
 static double s_wait; static bool s_told;
 int main(int argc, char **argv)
 {
-    settings_io(false); records_io(false); int secs = 0, skip = 0, show = -1; bool nosound = false, now = false, still = false, title = false, parts = false;
+    settings_io(false); records_io(false); int secs = 0, skip = 0, show = -1; bool nosound = false, now = false, still = false, title = false, parts = false, pm = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i]; int n = i + 1 < argc ? atoi(argv[i + 1]) : 0;
-        if (!strcmp(a, "auto")) s_auto = now = true; else if (!strcmp(a, "race")) now = true; else if (!strcmp(a, "join")) s_join = true; else if (!strcmp(a, "host")) { s_need = (int)clampf((float)n, 1, 4); i++; } else if (!strcmp(a, "fps")) s_fps = true; else if (!strcmp(a, "log")) s_log = true; else if (!strcmp(a, "nosound")) nosound = true; else if (!strcmp(a, "still")) still = true; else if (!strcmp(a, "title")) title = true; else if (!strcmp(a, "nocull")) g_cull = false; else if (!strcmp(a, "parts")) { parts = still = true; g_swap = 0; } else if (!strcmp(a, "samples")) { g_samples = n; i++; } else if (!strcmp(a, "aniso")) { g_aniso = (float)n; i++; } else if (!strcmp(a, "near")) { g_near = n; i++; } else if (!strcmp(a, "fine")) { g_fine = n; i++; } else if (!strcmp(a, "secs")) { secs = n; i++; } else if (!strcmp(a, "skip")) { skip = n; i++; } else if (!strcmp(a, "show")) { show = n & 3; i++; } else if (!strcmp(a, "track")) { s_track = abs(n) % k_ntracks; i++; } else if (!strcmp(a, "laps")) { s_laps = (int)clampf((float)n, 1, 9); i++; } else if (!strcmp(a, "rivals")) { s_rivals = (int)clampf((float)n, 0, 3); i++; } else if (!strcmp(a, "level")) { s_level = (int)clampf((float)n, 0, 2); i++; } else if (!strcmp(a, "driver")) { s_driver = n & 3; i++; }
+        if (!strcmp(a, "auto")) s_auto = now = true; else if (!strcmp(a, "race")) now = true; else if (!strcmp(a, "join")) s_join = true; else if (!strcmp(a, "host")) { s_need = (int)clampf((float)n, 1, 4); i++; } else if (!strcmp(a, "fps")) s_fps = true; else if (!strcmp(a, "log")) s_log = true; else if (!strcmp(a, "nosound")) nosound = true; else if (!strcmp(a, "still")) still = true; else if (!strcmp(a, "title")) title = true; else if (!strcmp(a, "nocull")) g_cull = false; else if (!strcmp(a, "parts")) { parts = still = true; g_swap = 0; } else if (!strcmp(a, "samples")) { g_samples = n; i++; } else if (!strcmp(a, "size")) { g_try = gl_size_of(n) > 0 ? gl_size_of(n) : 0; if (n == 480) g_size = 0; i++; } else if (!strcmp(a, "pausemenu")) pm = now = true; else if (!strcmp(a, "menu")) show = 0; else if (!strcmp(a, "aniso")) { g_aniso = (float)n; i++; } else if (!strcmp(a, "near")) { g_near = n; i++; } else if (!strcmp(a, "fine")) { g_fine = n; i++; } else if (!strcmp(a, "secs")) { secs = n; i++; } else if (!strcmp(a, "skip")) { skip = n; i++; } else if (!strcmp(a, "show")) { show = n & 3; i++; } else if (!strcmp(a, "track")) { s_track = abs(n) % k_ntracks; i++; } else if (!strcmp(a, "laps")) { s_laps = (int)clampf((float)n, 1, 9); i++; } else if (!strcmp(a, "rivals")) { s_rivals = (int)clampf((float)n, 0, 3); i++; } else if (!strcmp(a, "level")) { s_level = (int)clampf((float)n, 0, 2); i++; } else if (!strcmp(a, "driver")) { s_driver = n & 3; i++; }
     }
     s_hud.show_fps = s_fps; int64_t t0 = papp_time_us(); if (!gl_open()) { papp_log("spacekarting: no OpenGL ES 2.0 here\n"); return 1; }
     loading("", 0); models_make(); int64_t t1 = papp_time_us(); tex_fixed(); papp_log("spacekarting: models %d ms, pictures %d ms\n", (int)((t1 - t0) / 1000), (int)((papp_time_us() - t1) / 1000)); loading("CARVING THE CANYON", 0.4f); if (!build(s_track)) { gl_close(); return 1; } loading("READY", 1);
     if (!nosound) audio_start();
-    s_net_ok = net_present(); papp_log("spacekarting: ESP-NOW %s\n", s_net_ok ? "there" : "not there"); demo(); if (s_need || s_join) lobby_open(s_need > 0); else if (now) race(); if (show >= 0) { s_driver = show; go(ST_MENU); s_sel = 2; } if (title) go(ST_TITLE);
+    s_net_ok = net_present(); papp_log("spacekarting: ESP-NOW %s\n", s_net_ok ? "there" : "not there"); demo(); if (s_need || s_join) lobby_open(s_need > 0); else if (now) race(); if (show >= 0) { s_driver = show; go(ST_MENU); s_sel = 2; } if (title) go(ST_TITLE); if (pm) go(ST_PAUSE);
     int64_t start = papp_time_us(), last = start, st = start; int fr = 0, slow = 0; double sum = 0; int worst = 0; bool run = true;
     if (skip) { for (int i = 0; i < skip * TICK_HZ; i++) { kart_input_t ki[MAX_KARTS]; for (int k = 0; k < g_w.nk; k++) ai_think(k, &ki[k]); sim_step(ki); if (i % 2 == 0) render_cam_follow(s_view, 2 * TICK_DT); if (i > (skip * TICK_HZ) - 60) events(); g_w.nev = 0; } last = papp_time_us(); }
     while (run && !papp_exit_requested()) {
-        int64_t t = papp_time_us(); float dt = fminf((float)(t - last) * 1e-6f, 0.1f); last = t; if (secs > 0 && t - start > (int64_t)secs * 1000000) break;
+        gl_size(); int64_t t = papp_time_us(); float dt = fminf((float)(t - last) * 1e-6f, 0.1f); last = t; if (secs > 0 && t - start > (int64_t)secs * 1000000) break;
         if (still) dt = 1 / 60.f;
         s_t += dt; s_st += dt; s_hud.t = s_t; if (s_state == ST_MENU) s_show_t += dt; if (s_state != ST_PAUSE && s_hud.msg_t > 0) s_hud.msg_t -= dt;
         in_t in = input(dt); if (s_st < 0.25f) in.ok = in.back = in.pause = false;

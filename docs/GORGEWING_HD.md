@@ -1,6 +1,6 @@
 # Gorgewing HD
 
-A fork of the owner's jet fighter game Gorgewing 1.1.1 (`game/gorgewing` in ESP32_P4_3D_Engine), drawn anew for this board's GPU at 640x480.
+A fork of the owner's jet fighter game Gorgewing 1.1.1 (`game/gorgewing` in ESP32_P4_3D_Engine), drawn anew for this board's GPU at 640x480, on faster boards at up to 1024x768.
 It is made like Space Karting HD (`docs/SPACE_KARTING_HD.md`): what the GPU taught us there holds here too.
 
     python3 games/gorgewing_hd/build.py
@@ -30,3 +30,9 @@ Its id is `giltal.gorgewing_hd` and its data is in `/sd/data/gorgewing_hd`, so i
 
 `auto` the computer flies, `god` nothing hurts, `evening`, `at N` starts N metres along, `skip N` starts N seconds into the flight, `seed N`, `still` stops time, `secs N` ends after N s, `nosound`, `fps`, `log`,
 `over`, `parts` leaves one part of the picture out after the other and says what each costs.
+
+## Resolution
+
+RESOLUTION in the menus: 640x480, 800x600, 1024x768, at once and saved (`lines=` in the settings). Menus and display are laid out in 640x480 always (`W`, `H`).
+What is offered follows the board's `safe_size`; the ROCK 2F has 640x480 only, and no such line in its menus. `size N` on the command line asks for N lines (480, 600, 768, 960) also where they are not offered.
+Zero 3W, 4 samples a point: 59.7 pictures/s, none late after the first two seconds, at 640x480, 1024x768 and 1280x960.

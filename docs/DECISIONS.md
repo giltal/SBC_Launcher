@@ -98,6 +98,7 @@
 | 2026-12-30 | An imager of our own for Windows, in C# for the compiler Windows has | Owner's wish: other imagers write over the partition table, and the games' partition is gone from it until the board starts. One small file, nothing to install (`docs/IMAGER.md`) |
 | 2026-12-30 | Wi-Fi: good 5 GHz (-70 dBm) always; weak 5 GHz (to -86) only on boards with `bluetooth_stops_24ghz`; there a note for 2.4 GHz with a Bluetooth pad | The owner's rule, adjusted: the ROCK 2F's Wi-Fi stops on 2.4 GHz beside a pad and runs on weak 5 GHz; the Zero 3W's runs on 2.4 GHz. Not tied to the pad: each move costs seconds. -70 is a first value, not measured |
 | 2026-12-30 | A game with a choice of resolution offers what `safe_size` of the board's profile allows, and starts with the most | Owner's wish, for faster boards to come. No game needs to know a board: Dustline HD has 1024x768 on the Zero 3W and stays at 640x480 on the ROCK 2F |
+| 2026-12-30 | Covers in the file picker: from `covers/<system>/` on the card, read by `lx-scan --cover` without rights, one at a time, once the bar rests; nothing is downloaded by the board | A bad picture must not hurt the launcher, which is one thread; the pictures are the owner's |
 
 ## A second chip: Allwinner A733 (2026-12-28)
 

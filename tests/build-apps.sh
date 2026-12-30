@@ -14,6 +14,7 @@ app doom "$P4/apps/doom/build.py"
 app spacekarting_hd "$R/games/spacekarting_hd/build.py"
 app dustline_hd "$R/games/dustline_hd/build.py"
 app gorgewing_hd "$R/games/gorgewing_hd/build.py"
+app skyrift_hd "$R/games/skyrift_hd/build.py"
 E3D=${E3D:-$R/../ESP32_P4_3D_Engine}; e=$E3D/e3d              # the 3D engine's own repository
 if [ -f "$e/src/e3d_render.c" ]; then app e3d_test --name e3d_test --src "$R/tests/apps/e3d_test.c" $e/src/e3d.c $e/src/e3d_render.c $e/src/e3d_simd_pie.c $e/src/e3d_simd_espv.c --inc $e/include $e/src
 else rm -f "$O/e3d_test.papp"; fi

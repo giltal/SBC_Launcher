@@ -1,5 +1,6 @@
 /* lx-scan [--icons folder] <apps folder> ...: writes a scan_app_t for each app and folder to standard output (a file).
  * Apps: <apps>/<dir>/<file>.papp; a directory without one is a folder of apps, one level deep. icon.png beside them.
+ * lx-scan --cover <path without .jpg or .png> <width> <height>: a game's cover, made to fit (cover.c).
  * --icons: pictures for those without one: <app id>.png, folder_<name>.png, and store.png for the Store's tile.
  * A program of its own, run without rights: it opens files that anybody may have put on the card. */
 #include "scan.h"
@@ -93,6 +94,7 @@ static void folder(const char *base, const char *parent)
 
 int main(int argc, char **argv)
 {
+	if (argc == 5 && !strcmp(argv[1], "--cover")) { alarm(10); return cover(argv[2], atoi(argv[3]), atoi(argv[4])); }
 	alarm(60);
 	int i = 1; if (argc > 2 && !strcmp(argv[1], "--icons")) { s_icons = argv[2]; i = 3; }
 	s.store = 1; s.has_icon = built_in("", "store"); put();

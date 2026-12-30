@@ -1372,6 +1372,10 @@ static void su_mapped(bool again) { if (again) { su_go(SU_PAD); return; } s_su_m
 enum { ROW = 44, ROWS = 13, LIST_END = 660 };
 static lv_obj_t *s_pk_title, *s_pk_tab[3], *s_pk_text, *s_pk_note, *s_pk_none, *s_pk_foot, *s_pk_pos, *s_pk_row[ROWS], *s_pk_name[ROWS], *s_pk_fav[ROWS], *s_pk_save[ROWS], *s_clear, *s_load, *s_volscr;
 static lx_ask_t *s_list; static int *s_view, s_nview, s_sel, s_top;
+/* the cover of the game the bar is on, right of the list, if the card has covers for this list. lx-scan reads it, as it does the icons */
+enum { COVER_W = 380, COVER_X = UI_W - EDGE - COVER_W + 12, COVER_WAIT = 120000 };
+static lv_obj_t *s_cv; static lv_image_dsc_t s_cv_img; static void *s_cv_map; static size_t s_cv_len;
+static char s_cv_want[124], s_cv_reads[124]; static int64_t s_cv_at; static pid_t s_cv_pid; static int s_cv_fd = -1;
 
 bool ui_asking(void) { return s_asking; }
 static const lx_ask_item_t *items(const lx_ask_t *q) { return (const lx_ask_item_t *)(q + 1); }
@@ -1380,6 +1384,47 @@ static int chosen(void) { return s_nview ? s_view[s_sel] : -1; }
 static bool picking(void) { return s_asking && !s_menu_on && !s_modal && s_under == s_pk; }
 static int list_top(void) { return s_typing || *lv_textarea_get_text(s_pk_text) ? 146 : 84; }
 static int list_rows(void) { int n = ((s_typing ? 424 : LIST_END) - list_top()) / ROW; return n > ROWS ? ROWS : n; }
+static void cover_drop(void)
+{
+	hide(s_cv, true); lv_image_set_src(s_cv, NULL); if (s_cv_map) { lv_image_cache_drop(&s_cv_img); munmap(s_cv_map, s_cv_len); s_cv_map = NULL; }
+}
+static void cover_look(void)                           /* the bar may be on another game now */
+{
+	int i = chosen(); const lx_ask_item_t *e = s_list && *s_list->covers && i >= 0 ? &items(s_list)[i] : NULL; const char *n = e ? e->cover : "";
+	hide(s_cv, !s_cv_map || s_typing);
+	if (!strcmp(n, s_cv_want)) return;
+	bool first = !*s_cv_want; snprintf(s_cv_want, sizeof s_cv_want, "%s", n);
+	if (!*n) { s_cv_at = 0; cover_drop(); return; }
+	lv_obj_set_style_opa(s_cv, LV_OPA_40, 0);              /* the one before stays, dimmed, until the new one is there */
+	s_cv_at = now_us() + (first ? 0 : COVER_WAIT);         /* not one for every line the bar runs over */
+}
+static void cover_read(void)
+{
+	char p[500], w[8], h[8]; s_cv_at = 0; if (!s_list || !*s_cv_want) return;
+	if (strchr(s_list->covers, '/') || *s_list->covers == '.' || strchr(s_cv_want, '/')) return;       /* an app wrote these */
+	snprintf(p, sizeof p, "%s/covers/%s/%s", s_path.sd, s_list->covers, s_cv_want); snprintf(w, sizeof w, "%d", COVER_W); snprintf(h, sizeof h, "%d", LIST_END - 96);
+	int fd = memfd_create("cover", MFD_CLOEXEC); if (fd < 0) return;
+	strcpy(s_cv_reads, s_cv_want); pid_t c = fork();
+	if (!c) {
+		sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, NULL);
+		dup2(fd, 1); close_range(3, ~0u, 0); no_rights(); execl(s_path.scan, "lx-scan", "--cover", p, w, h, (char *)NULL); _exit(127);
+	}
+	if (c < 0) close(fd); else { s_cv_pid = c; s_cv_fd = fd; }
+}
+static void cover_came(int status)
+{
+	struct stat st; int fd = s_cv_fd; cover_t t; s_cv_pid = 0; s_cv_fd = -1;
+	if (!strcmp(s_cv_reads, s_cv_want)) {                  /* else the bar has moved on: the next one is due already */
+		cover_drop();
+		if (!status && s_list && !fstat(fd, &st) && pread(fd, &t, sizeof t, 0) == sizeof t && t.magic == COVER_MAGIC && t.w && t.h && t.w <= COVER_MAX && t.h <= COVER_MAX && st.st_size == (off_t)(sizeof t + (uint64_t)t.w * t.h * 4)
+		    && (s_cv_map = mmap(NULL, s_cv_len = st.st_size, PROT_READ, MAP_PRIVATE, fd, 0)) != MAP_FAILED) {
+			s_cv_img = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_XRGB8888, .w = t.w, .h = t.h, .stride = t.w * 4 }, .data_size = t.w * t.h * 4, .data = (const uint8_t *)s_cv_map + sizeof t };
+			lv_image_set_src(s_cv, &s_cv_img); lv_obj_set_pos(s_cv, COVER_X + (COVER_W - (int)t.w) / 2, 84 + (LIST_END - 96 - (int)t.h) / 2);
+			lv_obj_set_style_opa(s_cv, LV_OPA_COVER, 0); hide(s_cv, s_typing);
+		} else s_cv_map = NULL;
+	}
+	close(fd);
+}
 static void pick_draw(void)                            /* only the rows on the screen exist */
 {
 	char t[60]; int y = list_top(), n = list_rows(); const char *q = lv_textarea_get_text(s_pk_text);
@@ -1400,6 +1445,7 @@ static void pick_draw(void)                            /* only the rows on the s
 		lv_obj_set_style_text_color(s_pk_name[i], dir ? C_ACCENT : C_TEXT, 0); hide(s_pk_fav[i], !(e->flags & LX_IT_FAV)); hide(s_pk_save[i], !(e->flags & LX_IT_SAVE));
 		lv_obj_set_style_bg_opa(s_pk_row[i], s_top + i == s_sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
 	}
+	cover_look();
 }
 static void pick_filter(int want)                      /* want: the entry to stand on, if it is still there */
 {
@@ -1440,7 +1486,7 @@ static void ask_reset(void)
 {
 	if (s_ask_modal) { modal_close(); s_ask_modal = false; }
 	if (s_asking || s_hold) display_menu_off();
-	s_asking = s_due = s_hold = s_typing = false; free(s_list); free(s_open); s_list = s_open = NULL; s_nview = s_sel = s_top = 0;
+	s_asking = s_due = s_hold = s_typing = false; free(s_list); free(s_open); s_list = s_open = NULL; s_nview = s_sel = s_top = 0; *s_cv_want = 0; s_cv_at = 0; cover_drop();
 }
 static char s_st_app[32];                              /* open_store: the page for when the app has ended */
 static void open_answer(bool last)
@@ -1460,7 +1506,7 @@ bool ui_ask(int fd)
 	bool ok = pread(fd, q, st.st_size, 0) == st.st_size && st.st_size == (off_t)(sizeof *q + (uint64_t)q->n * sizeof(lx_ask_item_t));
 	if (!ok || q->kind < LX_ASK_LIST || q->kind > LX_ASK_OPEN || (q->kind != LX_ASK_LIST && q->n > 7) || (q->kind == LX_ASK_MENU && !q->n)) { free(q); return false; }
 	q->title[sizeof q->title - 1] = q->text[sizeof q->text - 1] = q->arg[sizeof q->arg - 1] = 0; q->tab %= 3;
-	for (uint32_t i = 0; i < q->n; i++) ((lx_ask_item_t *)items(q))[i].name[sizeof items(q)->name - 1] = 0;
+	for (uint32_t i = 0; i < q->n; i++) ((lx_ask_item_t *)items(q))[i].name[sizeof items(q)->name - 1] = ((lx_ask_item_t *)items(q))[i].cover[sizeof items(q)->cover - 1] = 0;
 	if (q->kind == LX_ASK_OPEN) { free(s_open); s_open = q; open_answer(false); return true; }
 	if (s_ask_modal) { modal_close(); s_ask_modal = false; } else if (s_modal) modal_close();
 	if (!s_asking) { s_asking = true; s_hold = false; s_under = s_clear; s_held = 0; input_focus(false); if (!s_menu_on) lv_screen_load(s_clear); }
@@ -1469,7 +1515,9 @@ bool ui_ask(int fd)
 		bool keep = q->flags & LX_ASK_KEEP && s_list; int *v = realloc(s_view, (q->n + 1) * sizeof *v); if (!v) { free(q); return false; }
 		s_view = v; free(s_list); s_list = NULL;
 		if (!keep) { s_typing = false; lv_textarea_set_text(s_pk_text, ""); s_top = 0; }
-		s_list = q; s_under = s_pk; put(s_pk_title, q->title);
+		s_list = q; s_under = s_pk; put(s_pk_title, q->title); q->covers[sizeof q->covers - 1] = 0;
+		int rw = *q->covers ? COVER_X - EDGE - 8 : UI_W - 2 * EDGE + 24;
+		for (int i = 0; i < ROWS; i++) { lv_obj_set_width(s_pk_row[i], rw); lv_obj_set_width(s_pk_name[i], rw - 84); }
 		for (int i = 0; i < 3; i++) lv_obj_set_style_bg_color(s_pk_tab[i], (int)q->tab == i ? C_BLUE : C_FIELD, 0);
 		pick_filter(q->sel);
 	} else if (q->kind == LX_ASK_VOLUME) { s_under = s_volscr; volume_told(); free(q); }
@@ -1754,6 +1802,7 @@ void ui_app_ended(const char *path, const app_result_t *r)
 bool ui_child_ended(pid_t p, int st)
 {
 	if (p == s_scan_pid) scanned(st);
+	else if (p == s_cv_pid) cover_came(st);
 	else if (p == s_map_pid) map_saved(st);
 	else if (p == s_rm_pid) { s_rm_pid = 0; scan(); if (st && !app_running()) message("Some files are left", "Not all files of the app could be removed."); }
 	else if (p == s_shot_pid) { char t[330]; s_shot_pid = 0; if (st) snprintf(t, sizeof t, "The picture could not be saved"); else snprintf(t, sizeof t, "Saved: screenshots/%s", strrchr(s_shot, '/') + 1); menu_note(t); }
@@ -1805,6 +1854,7 @@ int ui_tick(void)
 	if (s_off_at) { if (idle || now >= s_off_at) { s_off_at = 0; turn_off(false); } else if (s_off_at < next) next = s_off_at; }
 	if (s_scan_at && idle && now >= s_scan_at) scan();
 	if (idle && now >= s_status_at) { s_status_at = now + 1000000; status(); }
+	if (s_cv_at && !s_cv_pid && now >= s_cv_at) cover_read();
 	if (s_hold && display_app_visible()) { s_hold = false; if (!s_menu_on) display_menu_off(); }
 	if (s_asking && s_due && !s_menu_on && s_under == s_volscr) { if (now >= s_vol_until) ask_vol_done(); else if (s_vol_until < next) next = s_vol_until; }
 	if (s_held && mine() && now >= s_repeat_at) { s_repeat_at = now + (picking() ? 60 : REPEAT) * 1000; press(s_held); }
@@ -1825,6 +1875,7 @@ int ui_tick(void)
 		}
 	}
 	if (s_save_at && s_save_at < next) next = s_save_at;
+	if (s_cv_at && !s_cv_pid && s_cv_at < next) next = s_cv_at;
 	if (idle && s_scan_at && s_scan_at < next) next = s_scan_at;
 	if (idle && s_status_at < next) next = s_status_at;
 	if (s_held && mine() && s_repeat_at < next) next = s_repeat_at;
@@ -1839,6 +1890,7 @@ static void tell(lv_obj_t *o, char *b, size_t n)
 	size_t k = strlen(b);
 	if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) || k + 80 > n) return;
 	bool sel = picking() && s_nview && o == s_pk_row[s_sel - s_top];
+	if (o == s_cv) { snprintf(b + k, n - k, "(cover %s %dx%d%s)\n", s_cv_reads, (int)s_cv_img.header.w, (int)s_cv_img.header.h, lv_obj_get_style_opa(o, 0) == LV_OPA_COVER ? "" : " old"); return; }
 	if (o == s_focus || sel) { strcat(b, "> "); k += 2; }
 	for (int i = 0; i < ROWS; i++) if (o == s_pk_row[i]) { snprintf(b + k, n - k, "%s%s%.70s\n", lv_obj_has_flag(s_pk_fav[i], LV_OBJ_FLAG_HIDDEN) ? "" : "(favorite) ", lv_obj_has_flag(s_pk_save[i], LV_OBJ_FLAG_HIDDEN) ? "" : "(save) ", lv_label_get_text(s_pk_name[i])); return; }
 	if (lv_obj_has_flag(o, GOAL) && (lv_obj_get_parent(o) == s_grid || lv_obj_get_parent(o) == s_find_grid)) { if ((int)(intptr_t)lv_obj_get_user_data(o) == STORE_TILE) { int u = st_updates(); if (u) snprintf(b + k, n - k, "Store\n(%d)\n", u); else strcat(b, "Store\n"); } else snprintf(b + k, n - k, "%s%s\n", s_app[(int)(intptr_t)lv_obj_get_user_data(o)].folder ? "folder " : "", s_app[(int)(intptr_t)lv_obj_get_user_data(o)].name); return; }
@@ -2000,6 +2052,7 @@ static void build_ask(void)
 		lv_obj_set_pos(s_pk_fav[i] = label(b, F(28), C(0xFAD23C), "*"), 12, 8); lv_obj_set_pos(s_pk_save[i] = label(b, F(20), C_GREEN, LV_SYMBOL_SAVE), 32, 10);
 		s_pk_name[i] = label(b, F(24), C_TEXT, ""); lv_obj_set_pos(s_pk_name[i], 64, 7); lv_label_set_long_mode(s_pk_name[i], LV_LABEL_LONG_DOT); lv_obj_set_size(s_pk_name[i], UI_W - 2 * EDGE - 60, 30);
 	}
+	s_cv = lv_image_create(s_pk); lv_obj_add_flag(s_cv, LV_OBJ_FLAG_HIDDEN);
 	s_pk_foot = box(s_pk, 0, 664, UI_W, 52); s_pk_pos = label(s_pk_foot, F(20), C_DIM, ""); lv_obj_set_pos(s_pk_pos, EDGE, 16);
 	static const struct { const char *t; int a, w; } f[] = { { "A  Open", A_PK_OK, 120 }, { "START  Run", A_PK_RUN, 150 }, { "X  Favorite", A_PK_FAV, 150 }, { "Y  Search", A_PK_FIND, 140 }, { "B  Back", A_PK_BACK, 120 } };
 	for (int i = 0, x = UI_W - EDGE - 712; i < 5; x += f[i].w + 8, i++) { b = button(s_pk_foot, x, 6, f[i].w, 40, C_FIELD, f[i].t, f[i].a); lv_obj_remove_flag(b, GOAL); }

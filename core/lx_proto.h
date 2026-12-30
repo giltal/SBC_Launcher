@@ -66,10 +66,11 @@ enum { LX_ASK_KEEP = 1, LX_ASK_STORE = 2 };      /* flags. LIST: the same list a
 enum { LX_IT_DIR = 1, LX_IT_FAV = 2, LX_IT_SAVE = 4 };
 enum { LX_LIST_OK = 1, LX_LIST_RUN, LX_LIST_FAV, LX_LIST_BACK, LX_LIST_TAB };     /* answer.what; index: the entry (-1 = none), or the tab */
 #define LX_ASK_MAX 8192
-typedef struct { char name[124]; uint32_t flags; } lx_ask_item_t;
+typedef struct { char name[124]; uint32_t flags; char cover[124]; } lx_ask_item_t;     /* cover: the name of its picture in <card>/covers/<q.covers>, without .jpg or .png; "" = none */
 typedef struct {
 	uint32_t kind, n, flags, tab;        /* n items follow */
 	int32_t sel;
+	char covers[40];             /* LIST: the folder of the covers, "nes"; "" = there are none */
 	char title[256], text[2048], arg[256];     /* LIST: text if it is empty. OPEN: id or path, argument, argument for coming back.
 	                                      MENU: answer.index, -1 = back. VOLUME: answer.index = percent. OPEN: PAPP_E_* */
 } lx_ask_t;
