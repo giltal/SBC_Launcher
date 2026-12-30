@@ -1,12 +1,12 @@
 /*
- * Gorgewing HD: a jet fighter run down a canyon, drawn by the GPU at 640 x 480. A fork of Gorgewing (see gw.h).
+ * Gorgewing HD: a jet fighter run down a canyon, drawn by the GPU at 640 x 480 or more. A fork of Gorgewing (see gw.h).
  *
  * Controls, as in the original: the stick (or D-pad) steers, up climbs; X or R2 = more throttle, Y or L2 = less; A or R1 = cannon,
  * B or L1 = missile; START = pause.
  *
  * Settings and records: /sd/data/gorgewing_hd.
  *
- * Arguments: auto = the computer flies (no records); fly = straight into a game; god = nothing hurts; evening; fps; nosound; log; secs N;
+ * Arguments: size N = N lines (480, 600, 768, 960), also more than the board offers; auto = the computer flies (no records); fly = straight into a game; god = nothing hurts; evening; fps; nosound; log; secs N;
  *            for pictures: skip N = N seconds have been flown at the start, still = and time stands; over
  */
 #include "hd.h"
@@ -22,8 +22,8 @@ static void settings_io(bool save)
 {
     if (save) { mkdir("/sd/data", 0777); mkdir(DATA, 0777); }
     FILE *f = fopen(DATA "/settings.txt", save ? "w" : "r"); if (!f) return;
-    if (save) fprintf(f, "invert=%d\nsound=%d\nmusic=%d\nevening=%d\nfps=%d\n", s_invert, g_sound_on, g_music_on, s_evening, g_show_fps);
-    else { char l[64], k[24]; int v; while (fgets(l, sizeof l, f)) if (sscanf(l, "%23[a-z]=%d", k, &v) == 2) { if (!strcmp(k, "invert")) s_invert = v; else if (!strcmp(k, "sound")) g_sound_on = v; else if (!strcmp(k, "music")) g_music_on = v; else if (!strcmp(k, "evening")) s_evening = v; else if (!strcmp(k, "fps")) g_show_fps = v; } }
+    if (save) fprintf(f, "invert=%d\nsound=%d\nmusic=%d\nevening=%d\nfps=%d\nlines=%d\n", s_invert, g_sound_on, g_music_on, s_evening, g_show_fps, g_size < 0 ? 0 : k_size[g_size].h);
+    else { char l[64], k[24]; int v; while (fgets(l, sizeof l, f)) if (sscanf(l, "%23[a-z]=%d", k, &v) == 2) { if (!strcmp(k, "invert")) s_invert = v; else if (!strcmp(k, "sound")) g_sound_on = v; else if (!strcmp(k, "music")) g_music_on = v; else if (!strcmp(k, "evening")) s_evening = v; else if (!strcmp(k, "fps")) g_show_fps = v; else if (!strcmp(k, "lines")) g_size = gl_size_of(v); } }
     fclose(f);
 }
 void records_io(bool save)
@@ -46,7 +46,7 @@ static in_t input(float dt)
     a.g.gun = h & (PAPP_BTN_A | PAPP_BTN_R1); a.g.msl = pr & (PAPP_BTN_B | PAPP_BTN_L1); a.g.start = a.ok = pr & PAPP_BTN_A; a.back = pr & PAPP_BTN_B; a.g.pause = pr & (PAPP_BTN_START | PAPP_BTN_SELECT); return a;
 }
 
-static void loading(const char *s, float k) { glViewport(0, 0, W, H); glClearColor(0.05f, 0.03f, 0.02f, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); if (g_tex[T_FX]) { ui_begin(); ui_text(320, 210, 24, s, 0xFFE8D0, 1, 0, true); ui_skew(170, 250, 300, 8, 3, 0x3A2A20, 1); ui_skew(170, 250, 300 * k, 8, 3, 0xFF8C28, 1); ui_end(); } gl_show(); }
+static void loading(const char *s, float k) { glClearColor(0.05f, 0.03f, 0.02f, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); if (g_tex[T_FX]) { ui_begin(); ui_text(320, 210, 24, s, 0xFFE8D0, 1, 0, true); ui_skew(170, 250, 300, 8, 3, 0x3A2A20, 1); ui_skew(170, 250, 300 * k, 8, 3, 0xFF8C28, 1); ui_end(); } gl_show(); }
 static bool build(void)                                /* the sun is in the stone: another time of day is another canyon */
 {
     if (s_built == s_evening) return true;
@@ -58,9 +58,9 @@ static void game(void) { new_game(); render_cam_reset(); papp_log("gorgewing: a 
 /* ── settings and pause ── */
 static void menu(const in_t *in, bool *run)
 {
-    enum { RESUME, RESTART, PITCH, LIGHT, SOUND, MUSIC, FPS, EXIT, N }; bool t = g_state == ST_TITLE; static const char *const onoff[2] = { "OFF", "ON" }; const char *const rows[N] = { t ? "BACK" : "RESUME", t ? "FLY" : "START AGAIN", "PITCH", "LIGHT", "SOUND", "MUSIC", "SHOW FPS", "EXIT GAME" }; if (in->dy) { s_sel = (s_sel + in->dy + N) % N; sfx(520, 520, 45, WAVE_SQUARE, 0.08f); } int s = s_sel;
-    if ((in->dx || in->ok) && s >= PITCH && s <= FPS) { bool *const v[] = { &s_invert, &s_evening, &g_sound_on, &g_music_on, &g_show_fps }; *v[s - PITCH] = !*v[s - PITCH]; sfx(660, 660, 50, WAVE_SQUARE, 0.08f); settings_io(true); }
-    const char *const vals[N] = { NULL, NULL, s_invert ? "UP DIVES" : "UP CLIMBS", s_evening ? "EVENING" : "DAY", onoff[g_sound_on], onoff[g_music_on], onoff[g_show_fps], NULL }; ui_begin(); ui_menu(t ? "SETTINGS" : "PAUSED", rows, vals, N, s, s_st); ui_end();
+    enum { RESUME, RESTART, PITCH, LIGHT, SOUND, MUSIC, FPS, SIZE, EXIT, N }; bool t = g_state == ST_TITLE; static const char *const onoff[2] = { "OFF", "ON" }; const char *const rows[N] = { t ? "BACK" : "RESUME", t ? "FLY" : "START AGAIN", "PITCH", "LIGHT", "SOUND", "MUSIC", "SHOW FPS", "RESOLUTION", "EXIT GAME" }; const bool one = g_nsizes < 2; if (in->dy) { do s_sel = (s_sel + in->dy + N) % N; while (one && s_sel == SIZE); sfx(520, 520, 45, WAVE_SQUARE, 0.08f); } int s = s_sel;
+    if ((in->dx || in->ok) && s >= PITCH && s <= SIZE) { bool *const v[] = { &s_invert, &s_evening, &g_sound_on, &g_music_on, &g_show_fps }; if (s == SIZE) g_size = (g_size + (in->dx ? in->dx : 1) + g_nsizes) % g_nsizes; else *v[s - PITCH] = !*v[s - PITCH]; sfx(660, 660, 50, WAVE_SQUARE, 0.08f); settings_io(true); }
+    const char *const vals[N] = { NULL, NULL, s_invert ? "UP DIVES" : "UP CLIMBS", s_evening ? "EVENING" : "DAY", onoff[g_sound_on], onoff[g_music_on], onoff[g_show_fps], k_size[g_size].name, NULL }; const char *r[N], *v[N]; int n = 0, on = 0; for (int i = 0; i < N; i++) { if (one && i == SIZE) continue; if (i == s) on = n; r[n] = rows[i]; v[n++] = vals[i]; } ui_begin(); ui_menu(t ? "SETTINGS" : "PAUSED", r, v, n, on, s_st); ui_end();
     bool close = in->back || in->g.pause || (in->ok && s == RESUME), again = in->ok && s == RESTART; if (in->ok && s == EXIT) *run = false; if (close || again) { s_pause = false; if (s_built != s_evening) { gl_show(); build(); } if (again) game(); }
 }
 static void engine(void)
@@ -73,8 +73,8 @@ int main(int argc, char **argv)
     settings_io(false); records_io(false); int secs = 0, skip = 0, at = 40; bool nosound = false, fly = false, still = false, parts = false, over = false; srand((unsigned)papp_time_us());
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i]; int n = i + 1 < argc ? atoi(argv[i + 1]) : 0;
-        if (!strcmp(a, "auto")) g_auto = fly = true; else if (!strcmp(a, "fly")) fly = true; else if (!strcmp(a, "god")) g_god = true; else if (!strcmp(a, "evening")) s_evening = true; else if (!strcmp(a, "day")) s_evening = false; else if (!strcmp(a, "fps")) g_show_fps = true; else if (!strcmp(a, "log")) s_log = true; else if (!strcmp(a, "nosound")) nosound = true; else if (!strcmp(a, "still")) still = true; else if (!strcmp(a, "over")) over = true; else if (!strcmp(a, "nocull")) g_cull = false; else if (!strcmp(a, "parts")) { parts = still = true; g_swap = 0; }
-        else if (!strcmp(a, "samples")) { g_samples = n; i++; } else if (!strcmp(a, "aniso")) { g_aniso = (float)n; i++; } else if (!strcmp(a, "near")) { g_near = n; i++; } else if (!strcmp(a, "fine")) { g_fine = n; i++; } else if (!strcmp(a, "mid")) { g_mid = n; i++; } else if (!strcmp(a, "secs")) { secs = n; i++; } else if (!strcmp(a, "skip")) { skip = n; i++; } else if (!strcmp(a, "at")) { at = n; i++; } else if (!strcmp(a, "seed")) { srand((unsigned)n); i++; }
+        if (!strcmp(a, "auto")) g_auto = fly = true; else if (!strcmp(a, "pausemenu")) { fly = s_pause = true; } else if (!strcmp(a, "fly")) fly = true; else if (!strcmp(a, "god")) g_god = true; else if (!strcmp(a, "evening")) s_evening = true; else if (!strcmp(a, "day")) s_evening = false; else if (!strcmp(a, "fps")) g_show_fps = true; else if (!strcmp(a, "log")) s_log = true; else if (!strcmp(a, "nosound")) nosound = true; else if (!strcmp(a, "still")) still = true; else if (!strcmp(a, "over")) over = true; else if (!strcmp(a, "nocull")) g_cull = false; else if (!strcmp(a, "parts")) { parts = still = true; g_swap = 0; }
+        else if (!strcmp(a, "samples")) { g_samples = n; i++; } else if (!strcmp(a, "size")) { g_try = gl_size_of(n) > 0 ? gl_size_of(n) : 0; if (n == 480) g_size = 0; i++; } else if (!strcmp(a, "aniso")) { g_aniso = (float)n; i++; } else if (!strcmp(a, "near")) { g_near = n; i++; } else if (!strcmp(a, "fine")) { g_fine = n; i++; } else if (!strcmp(a, "mid")) { g_mid = n; i++; } else if (!strcmp(a, "secs")) { secs = n; i++; } else if (!strcmp(a, "skip")) { skip = n; i++; } else if (!strcmp(a, "at")) { at = n; i++; } else if (!strcmp(a, "seed")) { srand((unsigned)n); i++; }
     }
     int64_t t0 = papp_time_us(); if (!gl_open()) { papp_log("gorgewing: no OpenGL ES 2.0 here\n"); return 1; }
     loading("", 0); models_make(); int64_t t1 = papp_time_us(); tex_fixed(); papp_log("gorgewing: models %d ms, pictures %d ms\n", (int)((t1 - t0) / 1000), (int)((papp_time_us() - t1) / 1000)); if (!build()) { papp_log("gorgewing: out of memory\n"); gl_close(); return 1; } loading("READY", 1);
@@ -83,7 +83,7 @@ int main(int argc, char **argv)
     if (!nosound) audio_start();
     int64_t start = papp_time_us(), last = start, st = start; int fr = 0, slow = 0; double sum = 0, wait = 0; int worst = 0; bool run = true;
     while (run && !papp_exit_requested()) {
-        int64_t t = papp_time_us(); float dt = fminf((float)(t - last) * 1e-6f, 0.05f); last = t; if (secs > 0 && t - start > (int64_t)secs * 1000000) break;
+        gl_size(); int64_t t = papp_time_us(); float dt = fminf((float)(t - last) * 1e-6f, 0.05f); last = t; if (secs > 0 && t - start > (int64_t)secs * 1000000) break;
         if (fabsf(dt - 1 / 60.f) < 0.003f) dt = 1 / 60.f; if (still) dt = 0;
         s_st += dt; in_t in = input(fmaxf(dt, 0.001f)); bool was = s_pause;
         if (!s_pause) {

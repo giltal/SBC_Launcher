@@ -90,7 +90,7 @@ void hud_race(const hud_t *hu)
     for (int n = 0; n < MAX_OBJ; n++) { const obj_t *o = &g_w.obj[n]; if (o->on && o->type == OB_SEEKER && o->target == hu->view) { float a = 0.5f + 0.5f * sinf(hu->t * 18); ui_skew(222, 52, 196, 24, 6, 0xC01010, 0.35f + 0.45f * a); ui_text(320, 53, 20, "SEEKER BEHIND YOU", 0xFFFFFF, 1, 0, true); break; } }
     if (k->phase_t > 0) ui_text(320, 82, 22, "PHASE", 0xB0FFF0, 1, 0, true); else if (k->stall_t > 0) ui_text(320, 82, 24, "ENGINE STALLED", 0xFFA020, 1, 0, true);
     if (hu->msg_t > 0) { float in = clampf((hu->msg_t0 - hu->msg_t) * 7, 0, 1), s = 34 + 26 * (1 - in); ui_text(320, 124 - s * 0.5f, s, hu->msg, hu->msg_col, fminf(in, clampf(hu->msg_t * 4, 0, 1)), 0, true); }
-    if (hu->show_fps) { snprintf(b, sizeof b, "%.0f fps  %d ms  %dk tri  %d calls", (double)hu->fps, hu->ms_draw, g_tris / 1000, g_calls); ui_text(320, H - 20, 14, b, 0x80FF80, 1, 0, false); }
+    if (hu->show_fps) { snprintf(b, sizeof b, "%.0f fps  %s  %d ms  %dk tri  %d calls", (double)hu->fps, k_size[g_size].name, hu->ms_draw, g_tris / 1000, g_calls); ui_text(320, H - 20, 14, b, 0x80FF80, 1, 0, false); }
 }
 static void logo(float y, float w, float a) { float h = w / 4; fv_t *v = quad(T_LOGO); float x = 320 - w * 0.5f; corner(v, x, y, 0, 0, 0xFFFFFF, a, 0); corner(v + 1, x + w, y, 1, 0, 0xFFFFFF, a, 0); corner(v + 2, x + w, y + h, 1, 1, 0xFFFFFF, a, 0); corner(v + 3, x, y + h, 0, 1, 0xFFFFFF, a, 0); }
 void ui_title(float t, const char *r1, const char *r2)
@@ -101,7 +101,7 @@ void ui_title(float t, const char *r1, const char *r2)
 }
 int ui_menu(const char *title, const char *const *rows, const char *const *vals, int n, int sel, float t)
 {
-    float in = stepf(0, 0.25f, t), x = -260 + 292 * in, rh = n > 10 ? 29 : n > 9 ? 31 : 35, y = 92; ui_grad(0, 0, 400, H, 0x03060E, 0.82f, 0); ui_text(x, 34, 40, title, 0xFFFFFF, 1, -1, true); ui_skew(x - 2, 80, 250, 3, 1, 0x30D0FF, 1);
+    float in = stepf(0, 0.25f, t), x = -260 + 292 * in, rh = n > 12 ? 27 : n > 10 ? 29 : n > 9 ? 31 : 35, y = 92; ui_grad(0, 0, 400, H, 0x03060E, 0.82f, 0); ui_text(x, 34, 40, title, 0xFFFFFF, 1, -1, true); ui_skew(x - 2, 80, 250, 3, 1, 0x30D0FF, 1);
     for (int i = 0; i < n; i++) { bool on = i == sel; float yy = y + rh * (float)i, xx = x + (on ? 8 : 0); ui_skew(xx - 6, yy, 268, rh - 5, 7, on ? 0x1C8CD8 : 0x101828, on ? 0.85f : 0.60f); if (on) ui_skew(xx - 12, yy, 4, rh - 5, 7, 0xFFE040, 1); ui_text(xx + 10, yy + (rh - 5) * 0.5f - 11, 20, rows[i], on ? 0xFFFFFF : 0xC4D0E0, 1, -1, true); if (vals[i]) { ui_text(xx + 252, yy + (rh - 5) * 0.5f - 10, 18, vals[i], on ? 0xFFF0A0 : 0x90B8D8, 1, 1, true); } }
     ui_text(x, 452, 15, "A  choose     LEFT RIGHT  change     B  back", 0x98A8BC, 1, -1, false); return 0;
 }

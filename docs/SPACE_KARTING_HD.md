@@ -1,6 +1,6 @@
 # Space Karting HD
 
-A fork of the owner's Space Karting (`game/spacekarting` in ESP32_P4_3D_Engine), drawn anew for this board's GPU at 640x480.
+A fork of the owner's Space Karting (`game/spacekarting` in ESP32_P4_3D_Engine), drawn anew for this board's GPU at 640x480, on faster boards at up to 1024x768.
 
     python3 games/spacekarting_hd/build.py
 
@@ -58,3 +58,9 @@ Measured on the ROCK 2F, 2026-12-27 (`docs/FACTS_ROCK2F.md`). Good for any game 
 
 `auto` the computer drives, `host N` offers a race and starts it with N players, `join` joins the first one found, `track N`, `driver N`, `laps N`, `rivals N`, `level N`, `skip N` starts N seconds into the race, `still` stops time, `secs N` ends after N s, `nosound`, `fps`, `log`,
 `samples 0` without smooth edges, `show N` the driver's choice, `parts` leaves one part of the picture out after the other and says what each costs.
+
+## Resolution
+
+RESOLUTION in the menus: 640x480, 800x600, 1024x768, at once and saved (`lines=` in the settings). Menus and display are laid out in 640x480 always (`W`, `H`).
+What is offered follows the board's `safe_size`; the ROCK 2F has 640x480 only, and no such line in its menus. `size N` on the command line asks for N lines (480, 600, 768, 960) also where they are not offered.
+Zero 3W, 4 samples a point: 59.7 pictures/s, none late after the first two seconds, at 640x480, 1024x768 and 1280x960.

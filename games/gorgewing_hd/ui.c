@@ -92,7 +92,7 @@ void hud_play(float dt)
     if (g_state == ST_PLAY && j->y > CEIL - 1.f && fmodf(g_t, 0.66f) < 0.33f) ui_text(320, 74, 20, "CEILING", 0xFFA020, 1, 0, true);
     if (g_state == ST_PLAY && j->fuel < 20.f && j->fuel > 0 && g_msg_t <= 0 && fmodf(g_t, 1.f) < 0.5f) ui_text(320, 102, 34, "LOW FUEL", 0xFF4028, 1, 0, true);
     if (g_msg_t > 0) { float in = clampf((1.8f - g_msg_t) * 7, 0, 1), s = 32 + 24 * (1 - in); ui_text(320, 118 - s * 0.5f, s, g_msg, g_msg_col, fminf(in, clampf(g_msg_t * 3, 0, 1)), 0, true); }
-    if (g_show_fps) { snprintf(b, sizeof b, "%.0f fps  %d ms  %dk tri  %d calls", (double)g_fps, g_ms_draw, g_tris / 1000, g_calls); ui_text(320, H - 58, 13, b, 0x80FF80, 1, 0, false); }
+    if (g_show_fps) { snprintf(b, sizeof b, "%.0f fps  %s  %d ms  %dk tri", (double)g_fps, k_size[g_size].name, g_ms_draw, g_tris / 1000); ui_text(320, H - 58, 13, b, 0x80FF80, 1, 0, false); }
 }
 void ui_title(float t)
 {

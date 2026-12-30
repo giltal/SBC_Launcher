@@ -39,6 +39,10 @@ enum { TX_RGB, TX_RGBA, TX_LA };
 GLuint gl_tex(int kind, int w, int h, const uint8_t *px, bool repeat, bool mips);
 GLuint gl_cube(int n, uint8_t *const face[6]);
 void gl_bind(int unit, GLenum kind, GLuint tex);
+/* How many points are drawn; everything is laid out in W x H. g_size: the chosen one, -1 = none yet; g_nsizes: how many this board offers; g_try: asked for on the command line */
+typedef struct { short w, h; const char *name; } size_wh_t; enum { NSIZES = 4 }; extern const size_wh_t k_size[NSIZES]; extern int g_size, g_nsizes, g_try;
+void gl_size(void);                                    /* g_size may have changed: only between two pictures */
+int gl_size_of(int lines);                             /* -1: none */
 extern int g_tris, g_calls, g_samples; extern bool g_cull, g_hud; extern float g_aniso; extern int g_by[PR_COUNT], g_near, g_fine, g_mid, g_off, g_swap, g_view_d;   /* g_off: programs left out (1 << PR_*), 64 the display, 128 no pixels; to measure */
 
 /* ── geo.c: shapes. Normals point away from each shape's middle, or from `inside`. ── */
