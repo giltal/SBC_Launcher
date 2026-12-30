@@ -32,6 +32,21 @@ slower() {
 	echo "sbc: $2 goes to USB 2 speed, for the radio's sake" > /dev/kmsg
 	echo 1 > "$d"; sleep 4; echo 0 > "$d"
 }
+# The name servers of a network whose cable or adapter was pulled out must not be asked: each name would wait 5 s for them, and apps give up
+# before. They come back with the cable: the client then asks for its address again.
+names() {
+	for x in $(sed -n 's/^nameserver .* # //p' /etc/resolv.conf | sort -u); do
+		case "$x" in wl*) continue;; esac                # Wi-Fi has its own (sbc-wifi-event)
+		[ "$(cat "/sys/class/net/$x/carrier" 2>/dev/null)" = 1 ] && continue
+		grep -v " # $x\$" /etc/resolv.conf > /run/net-names.new; cat /run/net-names.new > /etc/resolv.conf
+		: > "/run/net-$x.unasked"
+	done
+	for q in /run/net-*.unasked; do
+		x=${q#/run/net-}; x=${x%.unasked}
+		[ -f "$q" ] && [ "$(cat "/sys/class/net/$x/carrier" 2>/dev/null)" = 1 ] || continue
+		rm -f "$q"; [ ! -f "/run/udhcpc-$x.pid" ] || kill -USR1 "$(cat "/run/udhcpc-$x.pid")" 2>/dev/null
+	done
+}
 [ ! -f /etc/sbc-board.conf ] || . /etc/sbc-board.conf
 while :; do
 	for n in /sys/class/net/*; do
@@ -51,5 +66,6 @@ while :; do
 		i=${pid#/run/udhcpc-}; i=${i%.pid}
 		[ -f "$pid" ] && [ ! -e "/sys/class/net/$i" ] && { kill "$(cat "$pid")" 2>/dev/null; rm -f "$pid"; }
 	done
+	names
 	sleep 2
 done

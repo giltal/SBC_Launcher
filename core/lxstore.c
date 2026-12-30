@@ -104,7 +104,7 @@ static const char *get(const char *name, sink_t *s)          /* NULL = all of it
 	if (bad) return "This libcurl is too old.";
 	CURLcode r = curl_easy_perform(s_c); curl_easy_getinfo(s_c, CURLINFO_RESPONSE_CODE, &code);
 	if (!r) return NULL;
-	fprintf(stderr, "lx-store: %s: %s (%ld)\n", u, curl_easy_strerror(r), code);
+	fprintf(stderr, "lx-store: %s: curl %d, %s (%ld)\n", u, (int)r, curl_easy_strerror(r), code);
 	if (r == CURLE_ABORTED_BY_CALLBACK) return "Stopped.";
 	if (r == CURLE_WRITE_ERROR) return s->full ? "The card is full." : s->big ? "The file is larger than the Store said." : "The card cannot be written to.";
 	if (r == CURLE_COULDNT_RESOLVE_HOST || r == CURLE_COULDNT_CONNECT) return "The Store cannot be reached. Is the board connected to the internet?";

@@ -1,5 +1,6 @@
 #!/bin/sh
 # From wpa_cli: a network was joined or left. A new network means a new address.
+umask 022                                              # sbc-wifi, which starts this, keeps its files secret. The list of name servers is for all: apps read it
 pid=/run/wifi-dhcp.pid
 [ -f $pid ] && kill "$(cat $pid)" 2>/dev/null; rm -f $pid
 case "$2" in
