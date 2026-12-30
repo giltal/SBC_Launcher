@@ -734,3 +734,11 @@ apps and comes back after them, a steady push and a shake on top of it reach the
 That driver is in system 2026.12.28 and later; `check-image.sh` looks for it. With system 2030 a G25 has no force.
 
 A joystick or wheel without a driver's name (uinput) lost its counted buttons: it was taken for a gamepad whose driver names them. Fixed in `core/pad.c`, test in `pad_test.c`.
+
+## System 2026.12.30-1748, 2026-12-30
+
+- Before (2026.12.29-2058): Wi-Fi had its address first (17.8 s, cable 24.3 s), `/run/resolv.conf` was `rw-------`, the Store failed three times with "Error (0)":
+  the fault of `docs/A733.md`, "Apps and the Store found no address".
+- After: the cable was first at the restart, so Wi-Fi first was made by hand: list `rw-r--r--`, and names, TLS and HTTP work in the app `net_test`.
+- The USB network adapter is at 480 Mbit/s here by itself (it is on `2-1.2`), as is the radio (`2-1.4`): `ETHERNET_USB2` is not needed.
+- Installed over the network, back after 17 s, confirmed as good after its restart.
