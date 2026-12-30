@@ -341,7 +341,7 @@ int main(int argc, char **argv)
 	if (!two_places()) fail("This board cannot install a system by itself yet: put the new one on the card with a PC. Apps and games stay.");
 	if (s_mbr && keeps() == 1) fail("Restart the board once, then try again. It finds out whether it could go back to this system.");
 	if (s_mbr && keeps() < 2) fail("This board's firmware does not count how often a system was started, so it could not go back if a new system does not start. Put the new one on the card with a PC. Apps and games stay.");
-	if (access(s_mbr ? "/boot/grub.cfg" : s_try ? "/boot/autoboot.txt" : "/boot/boot.scr", R_OK)) fail("The board is still starting. Try again in a moment.");
+	if (access(s_mbr ? "/boot/grub.cfg" : s_try ? "/boot/config.txt" : "/boot/boot.scr", R_OK)) fail("The board is still starting. Try again in a moment.");
 	if (proving) fail("This system was installed just now and is still being checked. Try again in a minute.");
 	if (!strcmp(what, "back")) {
 		char d[80], m[4] = ""; off_t at = place(other, false, d, sizeof d); int fd = open(d, O_RDONLY | O_CLOEXEC); if (fd < 0 || pread(fd, m, 4, at) != 4 || memcmp(m, "hsqs", 4)) fail("There is no other system on this card.");
