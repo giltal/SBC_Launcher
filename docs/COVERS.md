@@ -10,3 +10,4 @@ How it works: lx-run puts the name of the folder and of each picture into the li
 reads the file and writes the pixels, made to fit, into a file in memory. lx-core never opens a picture itself, and does not wait. The cover before stays, dimmed, until the new one is there.
 Test: `tests/ui_ask.py --part covers`, in `tests/host/run.sh`.
 Zero 3W, 2026-12-30, from memory, not installed: SNES, Genesis and Nintendo 64 with the owner's covers; 22 ms a cover, lx-core at 29.8 MB after three lists, 29.8 MB without covers.
+Installed 2026-12-31 (2026.12.31-0051): the first game's cover was read but not drawn until a button. Fixed from 2026.12.31-1104 on; seen on the Zero 3W from memory, SNES and NES.
