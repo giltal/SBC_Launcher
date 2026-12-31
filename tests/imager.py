@@ -182,6 +182,13 @@ def layouts(n):
     f.__name__ = f"any_layout_{n}"; return f
 tests += [layouts(n) for n in range(4)]
 @test
+def a_retroarch_pi_card(t):                                           # its games are inside an extended partition that fills the card, so they cannot stay
+    c = new(t + "c", CARD, [(0, mbr([(1, 0x0C, 8192, 131072), (2, 0x83, 139264, 2097152), (3, 0x83, 2236416, 131072), (4, 0x0F, 2367488, CARD - 2367488)]))]); i = rock(t + "i", "new"); before = get(c, 0, 4096)
+    r = run("write", "keep", i, c); yield "refused, nothing written", "refused" in r and get(c, 0, 4096) == before, r
+    r = run("write", "games", i, c); size = (CARD - 34 - GAMES) // 2048 * 2048; yield "erased, with a place for the games", "done" in r and f"new 4 {GAMES} {size}" in r and sound(c, ROCK + [(4, BASIC, GAMES, size, "sd")]), r
+    yield "that place is empty", get(c, GAMES, 2048) == bytes(MB * S), r
+
+@test
 def the_window(t):
     c, n = a733_card(t + "c"); i = a733(t + "i.img", "new"); shots = os.path.join(exe, "shots"); r = run(i, c, shots, prog="imager-ui-test.exe")
     for l in r.splitlines():

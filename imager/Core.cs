@@ -238,7 +238,7 @@ namespace SbcImager
 			return l.OrderBy(p => p.Start).ToList();
 		}
 
-		public static Plan Make(Image im, Card c, bool keep, bool settings)
+		public static Plan Make(Image im, Card c, bool keep, bool settings, bool games = false)      // games: an erased card gets its games partition named at once, for files put there before the first start; Windows has to format it
 		{
 			Plan q = new Plan { Keep = keep, Image = im, CardSectors = c.Sectors, CardFirst = c.Get(0, 1) }; Table old; List<Part> parts;
 			try { parts = Look(c, out old); }
@@ -268,7 +268,10 @@ namespace SbcImager
 			if (settings && !q.CanKeepSettings) throw new UserError("The settings cannot be kept: they are in another place in this image.");
 
 			foreach (Part p in im.Table.Parts) q.After.Add(p);
-			if (im.Table.Kind == Kind.Mbr) q.MakeMbr(kept, c); else if (im.Table.Kind == Kind.Gpt) q.MakeGpt(kept);
+			if (im.Table.Kind == Kind.Mbr) q.MakeMbr(kept, c); else if (im.Table.Kind == Kind.Gpt) {
+				if (games && !keep) { long n = (c.Sectors - 34 - Games) / 2048 * 2048; if (n < 1048576) throw new UserError("The card is too small for games."); kept.Add(new Part { Number = 4, Start = Games, Size = n, Fs = "exFAT", Name = "sd" }); }
+				q.MakeGpt(kept);
+			}
 			foreach (Part p in q.After) if (p.Fs == "" && im.Table.Parts.Contains(p)) { Part w = q.Card.Where(o => o.Fate == Fate.KeepSettings && o.Part.Start == p.Start).Select(o => o.Part).FirstOrDefault(); if (w != null) p.Fs = w.Fs; Old l = q.Card.FirstOrDefault(o => o.Part.Start == p.Start); if (l != null && p.Name == "") p.Label = l.Part.Label; }      // the same place has the same name
 
 			// What must not be found again. In a removed place an old kernel would be started with the new system (boot.cmd looks there first).

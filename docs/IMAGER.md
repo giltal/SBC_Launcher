@@ -31,6 +31,9 @@ Start it, choose the image (`.img`, `.img.gz`, `.zip`) and the card, look at the
 
 Refused: a card from an Orange Pi for a ROCK 2F image. There the games fill the card to its very end, where the ROCK's kind of table (GPT) needs its copy. The other way round works.
 
+A RetroArch-PI card is refused too: its games are inside an extended partition and fill the card to the end, and the space before them is too small for a second system. Copy the files to the PC, erase, copy them back.
+For that `imager-cli.exe write games <image> disk:<number>/<bytes>`, as administrator, erases the card and gives it the games' place at once (GPT images only). Format it as exFAT in Windows, label `SBC`, and fill it before the first start; `sbc-sd` keeps it. `imager-cli.exe list` shows the cards.
+
 ## Files
 
 `Core.cs` tables, plan, writing. `Disks.cs` Windows' disks. `Ui.cs`, `Window.xaml` the window. `Cli.cs` the same without a window, for the tests. C# 5, because the compiler in Windows knows no newer one.
