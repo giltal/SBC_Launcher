@@ -115,7 +115,7 @@ Decided: only apps that were played on a board, and no community apps at first. 
 
 Dreamcast, PSP (1.3.0), Atari 800 (0.2.2), Lynx and Spectrum (0.2.1): since 2026-12-30 (list 1798591609).
 
-**Prepared, not published:** list 1798751503 in `build/store-out-hd4`, on top of that one: Space Karting HD 1.2.0, Dustline HD 1.1.0, Gorgewing HD 1.1.0 (a choice of resolution), Skyrift HD 1.0.0 and Board Benchmark 1.0.1. It takes the place of `build/store-out-bench`.
+Since 2027-01-01 (list 1798751503, `build/store-out-hd4`): Space Karting HD 1.2.0, Dustline HD 1.1.0, Gorgewing HD 1.1.0 (a choice of resolution), Skyrift HD 1.0.0 and Board Benchmark 1.0.1. It takes the place of `build/store-out-bench`.
 CoreMark's name may be used only with its unchanged program; its licence is inside the app.
 
 Open:

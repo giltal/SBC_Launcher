@@ -15,11 +15,15 @@ int main(int c, char **v)
 	}
 	static const char flashed[] = "# lx-slots-1 a=1\n[all]\ntryboot_a_b=1\n[tryboot]\nboot_partition=1\n\n\n";
 	OK(tb_read(flashed, sizeof flashed - 1, &a) && a.a == 1 && a.normal == 1 && a.once == 1);
-	for (int x = 1; x < 8; x += 2) for (int y = 1; y < 8; y += 2) {
+	for (int x = 1; x < 8; x += 2) for (int y = 1; y < 8; y += 2) if (x != 3 && y != 3) {      /* 3 is no kernel's */
 		tb_make(b, (tb_auto_t){ x < 5 ? 1 : 5, x, y });
 		OK(tb_read(b, TB_LEN, &a) && a.a == (x < 5 ? 1 : 5) && a.normal == x && a.once == y);
 		OK(strstr(b, "[all]\ntryboot_a_b=1\nboot_partition=") && strlen(b) == TB_LEN && !b[511]);
 	}
+	uint8_t f[512] = { 0 }; OK(!tb_fat(f)); f[510] = 0x55; f[511] = 0xAA; f[12] = 2; f[13] = 4; OK(tb_fat(f));
+	/* the firmware counts only partitions of the kinds it knows: 7 is its fourth */
+	tb_make(b, (tb_auto_t){ 5, 5, 7 }); OK(strstr(b, "[all]\ntryboot_a_b=1\nboot_partition=3\n[tryboot]\nboot_partition=4\n"));
+	static const char before[] = "# lx-slots-1 a=1\n[all]\ntryboot_a_b=1\nboot_partition=1\n[tryboot]\nboot_partition=7\n"; OK(tb_read(before, sizeof before - 1, &a) && a.normal == 1 && a.once == 7);
 	OK(!tb_read("[all]\ntryboot_a_b=1\n", 20, &a) && !tb_read("", 0, &a) && !tb_read("# lx-slots-1 a=3\n", 17, &a));
 
 	strcpy(b, "root=/dev/mmcblk0p2 lx.slot=a rootfstype=squashfs"); strcpy(d, b);

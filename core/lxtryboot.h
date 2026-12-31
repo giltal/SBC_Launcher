@@ -38,16 +38,22 @@ static off_t tb_find(int fd, off_t fs, const char *name, uint32_t *size)
 	}
 	return -1;
 }
+/* On a GPT boot_partition=N is not the partition's number: the firmware counts only those of the kinds it looks for FAT in ("Microsoft basic data", "EFI system").
+ * On our card these are 1 boot, 4 sd (exFAT, but of that kind), 5 and 7, so N is 1, 2, 3 and 4. Seen on a Pi 4: with N = 7 it started partition 1.
+ * And one of them without a sound first sector makes all after it impossible to start: 4 did not work while 5 was empty. */
+static bool tb_fat(const uint8_t *b) { return b[510] == 0x55 && b[511] == 0xAA && tb_le(b + 11, 2) == 512 && b[13]; }
+static int tb_number(int part) { return part == 5 ? 3 : part == 7 ? 4 : part; }
+static int tb_part(int number) { return number == 3 ? 5 : number == 4 ? 7 : number; }      /* 5 and 7 stay: written by a system before 2027 */
 static void tb_make(char t[512], tb_auto_t a)
 {
-	char x[300]; int n = snprintf(x, sizeof x, "# lx-slots-1 a=%d\n[all]\ntryboot_a_b=1\nboot_partition=%d\n[tryboot]\nboot_partition=%d\n", a.a, a.normal, a.once);
+	char x[300]; int n = snprintf(x, sizeof x, "# lx-slots-1 a=%d\n[all]\ntryboot_a_b=1\nboot_partition=%d\n[tryboot]\nboot_partition=%d\n", a.a, tb_number(a.normal), tb_number(a.once));
 	memset(t, 0, 512); memset(t, '\n', TB_LEN); memcpy(t, x, n);
 }
 static bool tb_read(const char *b, uint32_t size, tb_auto_t *a)
 {
 	char t[513]; if (size > 512) size = 512; memcpy(t, b, size); t[size] = 0; *a = (tb_auto_t){ 1, 1, 1 };
 	if (sscanf(t, "# lx-slots-1 a=%d", &a->a) != 1) return false;
-	int *to = &a->normal; char *at = t, *l; while ((l = strsep(&at, "\n"))) { if (*l == '[') to = !strncmp(l, "[tryboot]", 9) ? &a->once : &a->normal; else if (!strncmp(l, "boot_partition=", 15)) *to = atoi(l + 15); }
+	int *to = &a->normal; char *at = t, *l; while ((l = strsep(&at, "\n"))) { if (*l == '[') to = !strncmp(l, "[tryboot]", 9) ? &a->once : &a->normal; else if (!strncmp(l, "boot_partition=", 15)) *to = tb_part(atoi(l + 15)); }
 	return (a->a == 1 || a->a == 5) && a->normal > 0 && a->once > 0;
 }
 /* The first words of cmdline.txt say which system the kernel goes on with. false: they are not ours */

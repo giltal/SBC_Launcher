@@ -307,6 +307,17 @@ static void put_file(const file_t *f, char slot, bool kernel)
 	while (m < n) { ssize_t r = read(in2, b, BUF); if (r <= 0) fail("The card cannot be read."); if (r > n - m) r = n - m; EVP_DigestUpdate(c, b, r); m += r; step(r); }
 	close(in2); EVP_DigestFinal_ex(c, sha, NULL); EVP_MD_CTX_free(c); if (memcmp(sha, f->sha, 32)) fail("The card does not keep what is written to it. The running system was not changed.");
 }
+static void counted(char slot)                                    /* the other kernel's place may never have been written: the firmware needs a first sector there to count past it (lxtryboot.h) */
+{
+	char from[80], to[80]; uint8_t b[SEC], h[SEC]; static uint8_t z[1 << 20]; place(slot, true, from, sizeof from); place(slot == 'a' ? 'b' : 'a', true, to, sizeof to);
+	int in = open(from, O_RDONLY | O_CLOEXEC), out = open(to, O_RDWR | O_CLOEXEC); if (in < 0 || out < 0 || pread(in, h, SEC, 0) != SEC || !tb_fat(h) || pread(out, b, SEC, 0) != SEC) fail("The card cannot be read.");
+	if (!tb_fat(b)) {                                             /* an empty file system: nothing of an older use of the card is left in its tables */
+		for (int i = 0; i < 4; i++) if (pwrite(out, z, sizeof z, (off_t)i << 20) != sizeof z) fail("The card cannot be written to: %s", strerror(errno));
+		if (pwrite(out, h, SEC, 0) != SEC) fail("The card cannot be written to: %s", strerror(errno));
+	}
+	if (fsync(out)) fail("The card cannot be written to: %s", strerror(errno));
+	close(in); close(out);
+}
 static bool knows_slots(const char *path) { static char b[8192]; FILE *f = fopen(path, "r"); if (!f) return false; size_t n = fread(b, 1, sizeof b, f); fclose(f); return memmem(b, n, "lx-slots-1", 10); }
 static void boot_script(const char *from)                         /* a card from before there were two systems gets the script that can start both */
 {
@@ -355,7 +366,7 @@ int main(int argc, char **argv)
 	parts(); s_all = 2 * (s_new.root.size + s_new.kernel.size);
 	rec_write(s_run, 0);                                              /* from here on the other place holds half a system */
 	put_file(&s_new.kernel, other, true); put_file(&s_new.root, other, false);
-	if (s_try) { slot_files(other); auto_write(s_run, other, true); } else if (!s_mbr) boot_script(boot);
+	if (s_try) { slot_files(other); counted(other); auto_write(s_run, other, true); } else if (!s_mbr) boot_script(boot);
 	rec_write(s_run, other); say("D");
 	return 0;
 }

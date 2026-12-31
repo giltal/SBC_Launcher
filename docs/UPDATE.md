@@ -39,6 +39,9 @@ restarts, then the `lx-update` of the new image from `/tmp`. Tried in the emulat
 **Not started on a board yet** (`docs/RPI4.md`); what follows is tried in the emulator with a stand-in for the firmware. The partitions are those of the table above, with one difference: 1, 5 and 7 are FAT
 partitions with everything the firmware needs (its own files, kernel, device tree, command line), and the firmware itself chooses. There is no boot script.
 
+- **`boot_partition=N` is not the partition's number.** On a GPT the firmware counts only partitions of the kinds "Microsoft basic data" and "EFI system": 1 boot, 4 `sd` (exFAT, counted all the same), 5 and 7 are its 1, 2, 3 and 4.
+  And it does not get past one whose first sector is empty. Measured on a Pi 4 on 2027-01-01 (its boot chip's program of September 2026): 7 started partition 1; 4 did nothing while partition 5 was empty, and started partition 7 once 5 had
+  a first sector. So `lx-update` writes 3 and 4, and gives the unused one of 5 and 7 an empty file system.
 - `autoboot.txt` on partition 1 names the partition that starts, and under `[tryboot]` the one to try. The firmware reads `[tryboot]` only after a restart that asked for it, and forgets that wish at once.
 - `lx-update last` is init's last step before a restart. If a new system waits, it sets that wish (mailbox tag 0x00038064). So there is **one** try, not three: any other restart, a hang with
   the plug pulled, or a panic gives the old system. Shutting down is not a try; the new one waits for the next restart.

@@ -87,9 +87,11 @@ Bluetooth firmware too (`/lib/firmware/brcm/LICENSE`: unchanged, only for their 
 - init tried the serial port of a USB cable every second, on a board that has none, and filled the system log.
 - FB Alpha: 137 of the owner's 141 files play, at 59 to 60 pictures/s, the largest after 6 s of loading. Three lack a part, one is no game. Many Neo Geo games had failed because of an incomplete `neogeo.zip` beside them.
 - Space Karting, Dustline, Gorgewing and Skyrift HD: 60.0 pictures/s at 1024x768. Benchmark: `docs/BENCHMARKS.md`.
+- **The first update over the network did not start** (2248): the firmware does not number partitions as we did. The old system stayed, as meant. `docs/UPDATE.md` has the rule. Corrected in 2027.01.01-0032, which was installed over the network, tried,
+  kept, and started again after an ordinary restart. A Pi 4 with an older system needs the new `lx-update` for this one step, or a card written anew.
 - First picture 1.4 s after the kernel starts, `userspace ready` after 2.1 s; what the Pi's firmware needs before that was not timed.
 
 ## Not proven
 
-- Anything the board's firmware does: `config.txt`, the overlays, `autoboot.txt` with partitions above 4 on a GPT, the one-time try. The emulator has only a stand-in for it, written from the documentation.
+- An update of system a (its kernel then goes to partition 5), and a new system that breaks in the middle of its try, on the board itself. In the emulator both work; its stand-in for the firmware now counts partitions as the real one does.
 - Wi-Fi with traffic, Bluetooth controllers, ESP-NOW, the button, the picture on HDMI 0, memory with the largest games. That the sound is clean: the device takes it without a gap, nobody listened yet.

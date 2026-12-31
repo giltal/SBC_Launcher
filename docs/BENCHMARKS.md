@@ -56,7 +56,7 @@ One program, `apps/boardbench/`, measures every board in the same way: the same 
 
 **These are results of version 1, and its interpreter test was not what it was called.** It jumped in an order no core can guess, which no real program does, and that made the A72 look no better than an A53 (found on
 2027-01-01, after the owner doubted the numbers). It is now "jumps nobody can guess". Version 2 (`version.txt` 2.0.0) has a program with loops as the interpreter, and its points do not count the jumps. The points above still do.
-Version 2 is measured on the Pi 4 only so far (processor part): **124 million instructions/s on one core, 499 on all four**, with loops; 62 without. The other two boards have to be measured again before they can stand side by side.
+Version 2 is measured on the Pi 4 only so far (`apps/boardbench/results/v2/rpi4.json`): **124 million instructions/s on one core, 497 on all four**, with loops; 62 without. The other two boards have to be measured again before they can stand side by side.
 
 ## What it says about the Zero 3W
 
