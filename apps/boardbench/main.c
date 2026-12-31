@@ -108,7 +108,7 @@ static void page_cpu(void)
 {
 	static const struct { const char *l, *k, *u; } r[] = { { "Clock, measured", "cpu.%s.mhz", "MHz" }, { "CoreMark", "cpu.%s.coremark", "iterations/s" }, { "Interpreter", "cpu.%s.interp", "M instructions/s" }, { "n-body, double", "cpu.%s.nbody", "M steps/s" }, { "Vector unit", "cpu.%s.simd", "GFLOPS" } }; char a[32], b[32], c[32], t[100];
 	cols("one fast core", "one small core", "all cores"); for (int i = 0; i < 5; i++) row(185 + i * 62, r[i].l, R(a, r[i].k, "fast"), g_small < 0 ? "-" : R(b, r[i].k, "small"), R(c, r[i].k, "all"), r[i].u);
-	int f = __builtin_popcount(g_cpu.performance_mask), e = __builtin_popcount(g_cpu.efficiency_mask); if (e) snprintf(t, sizeof t, "%d fast cores and %d small ones", f, e); else snprintf(t, sizeof t, "%d cores, all of one kind", f); ui_text_l(ui_small, 80, 520, t, UI_C_DIM); ui_text_l(ui_small, 80, 560, "CoreMark gives every core the same amount of work: with two kinds of cores the fast ones wait at the end.", UI_C_DIM);
+	int f = __builtin_popcount(g_cpu.performance_mask), e = __builtin_popcount(g_cpu.efficiency_mask); if (e) snprintf(t, sizeof t, "%d fast cores and %d small ones", f, e); else snprintf(t, sizeof t, "%d cores, all of one kind", f); ui_text_l(ui_small, 80, 520, t, UI_C_DIM); ui_text_l(ui_small, 80, 600, "CoreMark is a registered trademark of EEMBC.", UI_C_DIM); ui_text_l(ui_small, 80, 560, "CoreMark gives every core the same amount of work: with two kinds of cores the fast ones wait at the end.", UI_C_DIM);
 }
 static void page_mem(void)
 {

@@ -4,6 +4,7 @@ import uikit
 from uikit import *
 uikit.wrap[:] = ['unshare', '-rm', 'sh', here + '/with-sd.sh', sd]
 def run(*w, t=100): return subprocess.run([a.bin + '/lx-ctl', '-s', tmp + '/s', 'run', a.apps + '/boardbench.papp', *map(str, w)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', timeout=t).stdout
+b = open(a.apps + '/boardbench.papp', 'rb').read(); check('the licences go along: CoreMark and the letters', all(t in b for t in (b'ACCEPTABLE USE AGREEMENT', b'TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION', b'SIL OPEN FONT LICENSE')))
 start()
 try:
     f = sd + '/data/boardbench/brief.json'; o = run('auto', 'brief', 'cpu', 'mem', 'gpu', 'card', 'heat', 'secs', 4); print(o if a.keep else '', end='')
