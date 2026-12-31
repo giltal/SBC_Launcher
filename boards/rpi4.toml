@@ -24,7 +24,7 @@ steady_mhz = 1500             # the processor's least for apps that ask for a st
 espnow = "/sys/module/brcmfmac/parameters/espnow"          # our patch of the Wi-Fi driver; docs/ESPNOW.md
 
 [sound]
-device = "hdmi:CARD=vc4hdmi0,DEV=0"      # HDMI 0, beside the USB-C socket. It takes IEC958 frames only: alsa-lib's own file for this card makes them. HDMI 1 is vc4hdmi1
+device = "hdmi:CARD=vc4hdmi0,DEV=0 hdmi:CARD=vc4hdmi1,DEV=0"      # HDMI 0, beside the USB-C socket, then HDMI 1: the one with the TV opens. They take IEC958 frames only: alsa-lib's own file for this card makes them
 
 [memory]
 app_mb = 704                  # the most one app may use; from the budget for a 1 GB board

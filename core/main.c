@@ -45,7 +45,7 @@ static int load_profile(const char *path)
 		if (!strcmp(sec, "display") && !strcmp(k, "menu_plane")) snprintf(g_profile.menu_plane, sizeof g_profile.menu_plane, "%.31s", v);
 		if (!strcmp(sec, "display") && !strcmp(k, "mode")) snprintf(g_profile.mode, sizeof g_profile.mode, "%.31s", v);
 		if (!strcmp(sec, "display") && !strcmp(k, "max_upscale")) g_profile.max_upscale = atoi(v);
-		if (!strcmp(sec, "sound") && !strcmp(k, "device")) snprintf(g_profile.sound, sizeof g_profile.sound, "%.63s", v);
+		if (!strcmp(sec, "sound") && !strcmp(k, "device")) snprintf(g_profile.sound, sizeof g_profile.sound, "%.127s", v);
 		if (!*sec && !strcmp(k, "tier")) g_profile.tier = atoi(v);
 		if (!strcmp(sec, "gpu") && !strcmp(k, "safe_size")) sscanf(l, " safe_size = [%d , %d", &g_profile.safe_w, &g_profile.safe_h);
 		if (!strcmp(sec, "gpu") && !strcmp(k, "env") && strchr(v, '=')) snprintf(g_profile.gpu_env, sizeof g_profile.gpu_env, "%.159s", v);

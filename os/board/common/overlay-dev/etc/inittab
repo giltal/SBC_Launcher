@@ -8,7 +8,8 @@
 null::respawn:/usr/bin/sbc-launch
 # The last console= of the kernel command line: the serial header (ttyFIQ0)
 console::respawn:/sbin/getty -L 0 console vt100
-ttyGS0::respawn:/usr/bin/sbc-usb-getty
+# not "ttyGS0::": init would open that first, and try every second on a board without it
+null::respawn:/usr/bin/sbc-usb-getty
 # Where the firmware itself tries a new system (docs/UPDATE.md), it is asked now; elsewhere this does nothing
 ::shutdown:/usr/sbin/lx-update last
 ::shutdown:/etc/init.d/rcK

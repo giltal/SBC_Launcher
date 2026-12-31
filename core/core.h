@@ -11,7 +11,7 @@ void logf_(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int64_t now_us(void);
 
 typedef struct {                             /* boards/<name>.toml */
-	char board[32], name[48], app_plane[32], menu_plane[32], mode[32], sound[64];
+	char board[32], name[48], app_plane[32], menu_plane[32], mode[32], sound[128];
 	int max_upscale, app_mem_mb, safe_w, safe_h, tier, steady_mhz;
 	bool bt_stops_24ghz;                 /* beside a connected Bluetooth pad Wi-Fi on 2.4 GHz is slow or stops; sbc-wifi-band reads it too */
 	char gpu_clock[48];                  /* its name in /sys/class/devfreq */

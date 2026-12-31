@@ -28,6 +28,13 @@ static uint32_t prop(uint32_t obj, uint32_t type, const char *name, uint64_t *va
 	drmModeFreeObjectProperties(p);
 	return id;
 }
+/* The plane's place in the pile, 0 if the chip does not let it be changed: a Raspberry Pi's lowest one. One such value in it, and the whole commit is refused */
+static uint32_t zpos(uint32_t id)
+{
+	uint32_t pid = prop(id, DRM_MODE_OBJECT_PLANE, "zpos", NULL); drmModePropertyRes *r = pid ? drmModeGetProperty(fd, pid) : NULL;
+	if (!r || r->flags & DRM_MODE_PROP_IMMUTABLE) pid = 0;
+	drmModeFreeProperty(r); return pid;
+}
 static bool plane_named(uint32_t id, const char *want)          /* "Esmart0" fits the plane "Esmart0-win0" */
 {
 	uint64_t v; uint32_t pid = *want ? prop(id, DRM_MODE_OBJECT_PLANE, "NAME", &v) : 0; bool hit = false;
@@ -59,6 +66,19 @@ static int open_display(drmModeRes **res, drmModeConnector **con)
 		drmModeFreeResources(*res); close(fd); fd = -1;
 	}
 	return -1;
+}
+
+/* what a commit sets on the two planes; a menu plane that lacks something is not used */
+static int planes_props(void)
+{
+	static const char *names[P_N] = { "FB_ID", "CRTC_ID", "SRC_X", "SRC_Y", "SRC_W", "SRC_H", "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H", "IN_FENCE_FD" };
+	for (int i = 0; i < P_N; i++) if (!(pp[i] = prop(plane, DRM_MODE_OBJECT_PLANE, names[i], NULL)) && i != P_FENCE) { logf_("plane %u has no %s", plane, names[i]); return -1; }
+	for (int i = 0; over && i < P_FENCE; i++) if (!(op[i] = prop(over, DRM_MODE_OBJECT_PLANE, names[i], NULL))) over = 0;
+	zp = zpos(plane); zo = over ? zpos(over) : 0;
+	drmModePropertyRes *zr = zo ? drmModeGetProperty(fd, zo) : NULL;       /* a chip with few planes ends below 5 */
+	if (zr && zr->flags & DRM_MODE_PROP_RANGE && zr->count_values > 1 && zr->values[1] < z_top) z_top = zr->values[1];
+	drmModeFreeProperty(zr);
+	return 0;
 }
 
 static int init(int *w, int *h, int *hz)
@@ -106,13 +126,7 @@ static int init(int *w, int *h, int *hz)
 	if (!best) { logf_("no plane for the app's picture"); return -1; }
 	if (best < 2 && *g_profile.app_plane) logf_("warning: no plane named %s, using plane %u", g_profile.app_plane, plane);
 
-	static const char *names[P_N] = { "FB_ID", "CRTC_ID", "SRC_X", "SRC_Y", "SRC_W", "SRC_H", "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H", "IN_FENCE_FD" };
-	for (int i = 0; i < P_N; i++) if (!(pp[i] = prop(plane, DRM_MODE_OBJECT_PLANE, names[i], NULL)) && i != P_FENCE) { logf_("plane %u has no %s", plane, names[i]); return -1; }
-	for (int i = 0; over && i < P_FENCE; i++) if (!(op[i] = prop(over, DRM_MODE_OBJECT_PLANE, names[i], NULL))) over = 0;
-	zp = prop(plane, DRM_MODE_OBJECT_PLANE, "zpos", NULL); zo = over ? prop(over, DRM_MODE_OBJECT_PLANE, "zpos", NULL) : 0;
-	drmModePropertyRes *zr = zo ? drmModeGetProperty(fd, zo) : NULL;       /* a chip with few planes ends below 5 */
-	if (zr && zr->flags & DRM_MODE_PROP_RANGE && zr->count_values > 1 && zr->values[1] < z_top) z_top = zr->values[1];
-	drmModeFreeProperty(zr);
+	if (planes_props()) return -1;
 	if (drmModeCreatePropertyBlob(fd, m, sizeof *m, &mode_blob)) return -1;
 	*w = m->hdisplay; *h = m->vdisplay; *hz = m->vrefresh;
 	logf_("%s: %dx%d at %d Hz, plane %u, menu on plane %u, CRTC %u", node, *w, *h, *hz, plane, over, crtc);
@@ -145,7 +159,8 @@ static int commit(fb_t *b, rect_t to, int fence, fb_t *menu)
 			memcpy(o, m, sizeof m);
 		}
 		for (int i = 0; i < P_FENCE; i++) drmModeAtomicAddProperty(q, over, op[i], o[i]);
-		if (menu && !menu_on && zp && zo) { drmModeAtomicAddProperty(q, plane, zp, 0); drmModeAtomicAddProperty(q, over, zo, z_top); }
+		if (menu && !menu_on && zp) drmModeAtomicAddProperty(q, plane, zp, 0);
+		if (menu && !menu_on && zo) drmModeAtomicAddProperty(q, over, zo, z_top);
 	}
 	int r = drmModeAtomicCommit(fd, q, flags, NULL), e = errno;
 	drmModeAtomicFree(q);

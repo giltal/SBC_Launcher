@@ -54,6 +54,7 @@ gcc -Wall -Wextra -Wno-unused-parameter -g -fsanitize=address,undefined -Itests/
 echo "PASS P4 games that keep addresses in 32 bits: their memory, and Duke's pad"
 gcc -Wall -Wextra -g -fsanitize=address,undefined tests/host/tryboot_test.c -o $B/tryboot_test; python3 tests/tryboot.py $B/tryboot_test
 gcc -Wall -Wextra tests/host/panel_test.c -o $B/panel_test; $B/panel_test
+for t in kms sound; do gcc -Wall -Wextra -g -fsanitize=address,undefined -Itests/host/hwfake -Icore -Iabi tests/host/${t}_test.c -o $B/${t}_test; ASAN_OPTIONS=detect_leaks=0 $B/${t}_test; done      # the display and the sound card are made up
 python3 tests/a800_cart.py gcc
 python3 tests/v1_quit.py gcc
 python3 tests/net_guard.py
