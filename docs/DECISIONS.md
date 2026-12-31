@@ -123,7 +123,7 @@ Decided while the owner slept, no board connected; his to change.
   has `lx-scan --cover` read the picture. lx-core skips such a display by its driver's name and its connector type (SPI), on every board.
 - **A power button shuts down**, on every board that has one as a device of its own. The power keys of keyboards and TV remotes do nothing, so that no one ends a game by accident. A running app gets 3 seconds to end.
 - **cma-256 and `hdmi_ignore_hotplug=1`** as RetroArch-PI has them, measured there on the owner's board.
-- **ESP-NOW is left off**: the Wi-Fi chip's firmware does not send such frames. Apps are told "unsupported".
+- **ESP-NOW is left off** for now; apps are told "unsupported". The first reason given here, that the firmware does not send such frames, was wrong: the driver refuses them (`docs/ESPNOW.md`).
 - **`safe_size` 1024x768 is a guess** until measured.
 
 ## Proposed changes to interfaces shared with the P4

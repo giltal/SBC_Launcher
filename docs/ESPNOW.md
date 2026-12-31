@@ -26,6 +26,31 @@ What it needs in the system, both open for ESP-NOW only:
 | Not on a network | The search for known networks stops between `start()` and `stop()` |
 | A packet that comes twice (our acknowledgement was lost) | Given to the app once |
 
+## Raspberry Pi 4: looked into on 2026-12-31, not built, not tried on a board
+
+It can work with the board's own Wi-Fi and the firmware that is in our image (CYW43455, 7.45.265, FWID 01-b677b91b). Two others measured that on boards with the same chip:
+[a Pi 3A+](https://github.com/chrmlinux/RPINOW/issues/1) (kernel 6.18.65, an ESP32-C6 beside it) and [two Pi 3B+](https://github.com/fughilli/splanc/pull/533) (kernel 6.12.87). RPINOW lists the Pi 4 as verified.
+
+| Theirs, not ours | |
+|---|---|
+| Network on the same 2.4 GHz channel | sent to one 100 %, sent to all 90 to 94 % |
+| Network at 5 GHz | about 42 % received: one radio goes to and fro. Our ROCK 2F loses 3 % |
+| One send | about 50 ms in the driver as it is; about 3 ms with the wait taken out (measured on a Zero W) |
+| Wi-Fi's power save on | 3 of 40 received: it must be off |
+| Monitor mode | not in this firmware |
+
+Only the host stops it, in two places: cfg80211 (`os/patches/linux/0002-…` opens that, but the Pi 4 image does not have it) and brcmfmac's `brcmf_p2p_send_action_frame` ("Unknown Frame").
+
+To do:
+1. The Pi 4 gets patch 0002, and one of ours for brcmfmac: let Espressif's packets through; send once, not five times; no 40 ms wait before; "no acknowledgement" ends the wait
+   (else 2 s for each packet sent to all, or to somebody who is away); pass on the signal strength. RPINOW's `src/gate/gate.patch` shows all but the last.
+2. Profile: `[radio] espnow = "none"`. `lx-espnow` turns Wi-Fi's power save off while it is on.
+3. `lx-espnow`: this driver gives every sent packet the number 0 and answers before the call returns; a second stay is not longer while one runs. By reading, both fit already; a test for it.
+4. At a 5 GHz network: a game should use `set_only`, or the board joins at 2.4 GHz. To be measured.
+5. On the board, with a P4: `espnow_test ping|pong|flood`.
+
+Not taken: nexmon (changed firmware: monitor mode, but fragile and outside the radio's approval), a USB Wi-Fi stick or an ESP32 beside it (more to buy).
+
 ## Do not
 
 - remove the Wi-Fi Direct device during a stay, or use monitor mode: either crashes this driver. `lx-espnow` leaves the device there.
