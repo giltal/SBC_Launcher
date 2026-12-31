@@ -771,3 +771,7 @@ A joystick or wheel without a driver's name (uinput) lost its counted buttons: i
   Between two joins of the same day it mostly took 0 to 2 s.
 - The rule since then: `bluetooth_stops_24ghz = true` in `boards/rock2f.toml` lets `sbc-wifi-band` take 5 GHz down to -86 dBm, and the launcher says on the Wi-Fi
   screen, and once per start for 12 s on the home screen, that a Bluetooth pad and 2.4 GHz do not go together. Not when there is a cable. `tests/ui_radio.py`.
+
+## The true clock (2026-12-31)
+
+Under load `scaling_cur_freq` and `cpuinfo_cur_freq` say 2016000; the cores do 1756 to 1778 MHz, counted by `apps/boardbench/` in three runs (`docs/BENCHMARKS.md`). MHz in the speed display and in older notes are the kernel's.
