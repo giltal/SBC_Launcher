@@ -93,6 +93,7 @@ if command -v cmake >/dev/null && [ -d "$P4/apps/hello" ]; then
   if [ -n "$GPU" ]; then
     for t in race menu gone junk; do (timeout 280 python3 tests/karts.py --part $t --bin "$PWD/$B/pc" --apps "$PWD/$B/apps" > $B/karts-$t.log 2>&1 || touch $B/karts-$t.failed) & done; wait
     for t in race menu gone junk; do cat $B/karts-$t.log; done
+    timeout 200 python3 tests/bench.py --bin "$PWD/$B/pc" --apps "$PWD/$B/apps" > $B/bench.log 2>&1 || touch $B/bench.failed; cat $B/bench.log
   fi
   if ls $B/*.failed >/dev/null 2>&1; then echo "FAIL launcher"; exit 1; fi
   echo "PASS launcher and DevLink: P4 apps under lx-core, headless"
