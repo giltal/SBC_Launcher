@@ -775,3 +775,17 @@ A joystick or wheel without a driver's name (uinput) lost its counted buttons: i
 ## The true clock (2026-12-31)
 
 Under load `scaling_cur_freq` and `cpuinfo_cur_freq` say 2016000; the cores do 1756 to 1778 MHz, counted by `apps/boardbench/` in three runs (`docs/BENCHMARKS.md`). MHz in the speed display and in older notes are the kernel's.
+
+Why (same day, system 1414): the kernel only asks the firmware for a speed. The clock comes from an oscillator inside the processor (PVTPLL), and its true speed follows the core's voltage. `cpuinfo_cur_freq` is what was asked for.
+
+| Asked, MHz | Voltage, V | True, MHz |
+|---|---|---|
+| 1008 | 0.873 | 1070 |
+| 1200 | 0.873 | 1199 |
+| 1416 | 0.937 | 1365 |
+| 1608 | 0.987 | 1568 |
+| 1800 | 1.024 | 1644 |
+| 2016 | 1.065 | 1749 |
+
+At start the kernel tests the chip (`pvtm=1395`: 1395 MHz when asked for 1608 at 0.9 V) and picks voltage grade 3 of 0 to 11 (`pvtm-volt-sel=3`), 1.0625 V for the top step. Others with this chip saw 1610 to 1896 MHz at 2016.
+Not tried: the kernel's `rockchip_pvtpll_calibrate_opp` looks for the voltage that gives the asked speed, but needs `rockchip,pvtpll-avg-offset`, `-min-rate` and `-volt-step` in the device tree, which `rk3528.dtsi` lacks. The table's limit is 1.1 V. From 0.9 V -> 1395 and 0.987 V -> 1568 (2 MHz per mV) that would be about 1820 MHz, 4 % more: an estimate.

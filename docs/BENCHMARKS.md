@@ -72,7 +72,7 @@ One program, `apps/boardbench/`, measures every board in the same way: the same 
 Measured 2026-12-31 on a board with 2 GB, system 2026.12.30-1957.
 
 - **Its cores do not run as fast as they say.** The kernel says 2016 MHz under load, `cpuinfo_cur_freq` too; counted additions give 1756 to 1778 MHz, 12 % less, and CoreMark, the vector unit and the
-  first cache's 3 cycles fit that number. Why is not looked into.
+  first cache's 3 cycles fit that number. The true speed follows the voltage this chip gets (`docs/FACTS_ROCK2F.md`), so another ROCK 2F may differ.
 - **One core is about as fast as a small core of the Zero 3W**: a quarter of the Zero 3W's fast core in the interpreter. That is what decides about emulators.
 - **Memory**: one core reads 2.4 GB/s and copies 1.2, a fifth and a quarter of the Zero 3W. Its caches end at 256 KB; then an access takes 143 ns at once.
 - **GPU**: it fills 1.8 to 2.3 times as many points as the Zero 3W's, with simple shaders. Triangles, draw calls and long shaders are its weak side, so the scene, which has 92,000 triangles, runs at less than half
