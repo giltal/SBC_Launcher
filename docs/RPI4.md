@@ -25,7 +25,7 @@ RetroArch-PI, from checks of the finished image and from an emulator. RetroArch-
     sh os/test/rpi4.sh                               # the card in an emulator, with a stand-in for the firmware
     python3 sdk/tools/firmware.py make OUT os/output/dev-rpi4/images --board rpi4 --text "What is new"
 
-Image 2026.12.31-1116, 2026-12-31 (SBC Imager with the one before, 0036): all 180 checks of `check.sh` and all 94 in the emulator pass, and SBC Imager's test writes it over a card and keeps the games. In the emulator the board's own kernel starts the very card:
+Image 2026.12.31-1425, 2026-12-31 (SBC Imager with an earlier one, 0036): all 182 checks of `check.sh` and all 94 in the emulator pass, and SBC Imager's test writes it over a card and keeps the games. In the emulator the board's own kernel starts the very card:
 setup, home screen, `/sd`, SSH, DevLink, a cover read without rights, updates in both directions, a system that does not start, the plug pulled at bad moments.
 
 ## Flash
