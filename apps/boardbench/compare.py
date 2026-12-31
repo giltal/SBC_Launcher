@@ -19,7 +19,7 @@ BEGIN, END = "<!-- results: made by apps/boardbench/compare.py --write -->", "<!
 ROWS = [("**Points** (Zero 3W = 100)", None), ("One core", "score.one"), ("All cores", "score.all"), ("Memory", "score.memory"), ("GPU", "score.gpu"),
         ("**Processor**", None), ("Clock of a fast core, measured, MHz", "cpu.fast.mhz"), ("Clock of a small core, MHz", "cpu.small.mhz"),
         ("CoreMark, one fast core", "cpu.fast.coremark"), ("CoreMark, one small core", "cpu.small.coremark"), ("CoreMark, all cores", "cpu.all.coremark"),
-        ("Interpreter, one fast core, M instructions/s", "cpu.fast.interp"), ("Interpreter, one small core", "cpu.small.interp"), ("Interpreter, all cores", "cpu.all.interp"),
+        ("Interpreter, one fast core, M instructions/s", "cpu.fast.interp"), ("Interpreter, one small core", "cpu.small.interp"), ("Interpreter, all cores", "cpu.all.interp"), ("Interpreter with jumps nobody can guess, one fast core, M instructions/s", "cpu.fast.jumps"),
         ("n-body, one fast core, M steps/s", "cpu.fast.nbody"), ("n-body, all cores", "cpu.all.nbody"), ("Vector unit, one fast core, GFLOPS", "cpu.fast.simd"), ("Vector unit, all cores", "cpu.all.simd"),
         ("**Memory**", None), ("Read, one fast core, GB/s", "mem.fast.read"), ("Write", "mem.fast.write"), ("Copy", "mem.fast.copy"), ("Copy, all cores", "mem.all.copy"),
         ("One access within 16 KB, ns", "cache.fast.ns.16"), ("within 256 KB", "cache.fast.ns.256"), ("within 1 MB", "cache.fast.ns.1024"), ("within 64 MB", "cache.fast.ns.65536"),
@@ -38,6 +38,11 @@ def load(p):
         j = json.load(f)
     if j.get("format") != 1:
         sys.exit(f"{p}: not a result this program knows")
+    if str(j.get("version", "")).startswith("1.") or str(j.get("app", "")).startswith("1."):      # its "interpreter" ran what is called "jumps" since version 2
+        r = j.get("results", j)
+        for k in ("fast", "small", "all"):
+            if f"cpu.{k}.interp" in r:
+                r[f"cpu.{k}.jumps"] = r.pop(f"cpu.{k}.interp")
     return j
 
 

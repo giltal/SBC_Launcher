@@ -19,9 +19,7 @@ One program, `apps/boardbench/`, measures every board in the same way: the same 
 | CoreMark, one fast core | 14,949 | 5,853 | 9,162 |
 | CoreMark, one small core | 6,824 | - | - |
 | CoreMark, all cores | 52,888 | 22,364 | 36,232 |
-| Interpreter, one fast core, M instructions/s | 264 | 66.1 | 60.3 |
-| Interpreter, one small core | 72.4 | - | - |
-| Interpreter, all cores | 911 | 262 | 245 |
+| Interpreter with jumps nobody can guess, one fast core, M instructions/s | 264 | 66.1 | 60.3 |
 | n-body, one fast core, M steps/s | 7.93 | 1.64 | 3.42 |
 | n-body, all cores | 18.7 | 6.38 | 13.1 |
 | Vector unit, one fast core, GFLOPS | 31.7 | 13.8 | 14.0 |
@@ -56,6 +54,10 @@ One program, `apps/boardbench/`, measures every board in the same way: the same 
 | At the start, C | 65.0 | 40.7 | 64.8 |
 <!-- end of results -->
 
+**These are results of version 1, and its interpreter test was not what it was called.** It jumped in an order no core can guess, which no real program does, and that made the A72 look no better than an A53 (found on
+2027-01-01, after the owner doubted the numbers). It is now "jumps nobody can guess". Version 2 (`version.txt` 2.0.0) has a program with loops as the interpreter, and its points do not count the jumps. The points above still do.
+Version 2 is measured on the Pi 4 only so far (processor part): **124 million instructions/s on one core, 499 on all four**, with loops; 62 without. The other two boards have to be measured again before they can stand side by side.
+
 ## What it says about the Zero 3W
 
 - **A fast core is worth 2.2 small ones in CoreMark, 3.6 in the interpreter and 4.3 in double precision.** An emulator belongs on a fast core. One fast core runs at 1999 MHz, a small one at 1768: what the kernel says is true.
@@ -85,9 +87,9 @@ Measured 2026-12-31 on a board with 2 GB, system 2026.12.31-1414.
 Measured 2026-12-31 on a board with 1 GB (Rev 1.5), system 2026.12.31-1425 with the launcher of 2248. Whether the board has a heat sink was not noted.
 
 - **The strongest GPU of the three**: 2.2 times the Zero 3W's points. The scene runs at 328 frames/s at 640x480 and still 80 at 1920x1080; it is first in every GPU test. The four HD games run at 60.0 at 1024x768.
-- **One core is well below the Zero 3W's fast one**: 61 % in CoreMark, 43 % in double precision, but only 23 % in the interpreter, a little less than the ROCK 2F's. So emulators without a recompiler gain nothing here
-  against the ROCK 2F; whatever computes and draws does.
-- **Clock**: 1750 MHz counted, 1800 by the kernel. Not looked into.
+- **One core against the ROCK 2F's A53**, both near 1.75 GHz: 1.6 times in CoreMark, 2.1 in double precision. Jumps that nobody can guess are as slow as on the A53: the A72 guesses 0.92 of them wrong, by its own
+  counters, and pays 29 cycles for each instruction. With loops it is 15 cycles and twice as fast. Against the Zero 3W's fast core it has 61 % in CoreMark and 43 % in double precision.
+- **Clock**: 1799 MHz on a free core, as the kernel says; the first core loses 1 to 3 % of its time to interrupts. The firmware reports no low voltage and no limit by heat. Code tuned for the A72 is not faster (3 to 7 % slower in the interpreter).
 - **Memory** is as slow as the ROCK 2F's by points (39 and 37), and all four cores together read no more than one alone. The second cache reaches 1 MB, four times the ROCK 2F's.
 - **Heat**: 79 C after three minutes with everything busy, and no slower.
 - **How exact**: one full run only. Its heat test was run twice: 99.9 and 100 % kept, 76 and 79 C.
@@ -98,7 +100,8 @@ Measured 2026-12-31 on a board with 1 GB (Rev 1.5), system 2026.12.31-1425 with 
 |---|---|---|
 | Clock | additions that wait for each other: one each cycle. Not what the kernel says, but what the core does | shows a board that promises more than it runs |
 | CoreMark | EEMBC's program, unchanged, 10 s or more, its own check passed | comparing with boards elsewhere |
-| Interpreter | a made-up processor of 16 instructions with a jump for each, 4 KB of memory | emulators without a recompiler |
+| Interpreter | a made-up processor of 16 instructions with a jump for each, 4 KB of memory, running loops of 8 to 20 instructions; since version 2 | emulators without a recompiler |
+| Jumps nobody can guess | the same processor with 1024 instructions in random order | the worst case for a core: its guesses are wrong nearly every time |
 | n-body | five planets, double precision, plain C | physics |
 | Vector unit | independent multiply-adds of 4 numbers: the most the core can do | sound, pictures, codecs |
 | Read, write, copy | 64 MB, in order; with all cores each has a part of its own | large pictures and levels |

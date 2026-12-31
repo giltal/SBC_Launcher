@@ -55,9 +55,21 @@ static double w_clock(void *st)
 #endif
 }
 
-/* ── a small made-up processor, as an emulator has one: a jump for each instruction, small memory, conditions */
-typedef struct { uint8_t mem[4096]; uint32_t r[8]; uint32_t code[1024]; int pc; } vm_t;
+/* ── a small made-up processor, as an emulator has one: a jump for each instruction, small memory, conditions.
+ * Two programs for it. "interp": loops of 8 to 20 instructions, each run 8 to 23 times, as real programs have them. "jumps": 1024 instructions in a random order without loops, so that
+ * no core can guess where the next jump goes; until version 1 this was called the interpreter. Counted by the cores themselves: an A72 guesses 0.92 of these jumps wrong, 0.17 with loops. */
+typedef struct { uint8_t mem[4096]; uint32_t r[8]; uint32_t code[1024]; int pc; uint32_t again; bool loops; } vm_t;
 static void vm_init(vm_t *v) { memset(v, 0, sizeof *v); uint32_t x = 12345; for (int i = 0; i < 1024; i++) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; v->code[i] = x; } for (int i = 0; i < 8; i++) v->r[i] = (uint32_t)i * 77 + 1; }
+static uint32_t rnd(uint32_t *x) { *x ^= *x << 13; *x ^= *x >> 17; *x ^= *x << 5; return *x; }
+static void vm_loops(vm_t *v)
+{
+	vm_init(v); v->loops = true; uint32_t x = 12345;
+	for (int at = 0, len; at < 1024; at += len + 1) {
+		len = 8 + (int)(rnd(&x) % 13); if (at + len + 1 > 1023) len = 1023 - at;
+		for (int i = 0; i < len; i++) { uint32_t c = rnd(&x); if ((c & 15) == 10) c ^= 1; if ((c & 15) == 11 && i > len - 3) c ^= 4; v->code[at + i] = (c & 15) == 11 ? (c & 0xFFFFu) | 1u << 16 : c; }      /* the conditional jump leaves out one */
+		v->code[at + len] = 10 | (uint32_t)(len + 1) << 16 | (8 + rnd(&x) % 16) << 24;
+	}
+}
 static void vm_steps(vm_t *v, int n)
 {
 	uint32_t *r = v->r; int pc = v->pc;
@@ -67,7 +79,7 @@ static void vm_steps(vm_t *v, int n)
 		case 0: r[a] = r[b] + r[d]; break;       case 1: r[a] = r[b] - r[d]; break;       case 2: r[a] = r[b] ^ r[d]; break;       case 3: r[a] = r[b] & (r[d] | k); break;
 		case 4: r[a] = r[b] << (k & 7) | 1; break; case 5: r[a] = r[b] >> (k & 7); break; case 6: r[a] = r[b] * (k | 1); break;    case 7: r[a] = k; break;
 		case 8: r[a] = v->mem[(r[b] + k) & 4095]; break;                                  case 9: v->mem[(r[b] + k) & 4095] = (uint8_t)r[a]; break;
-		case 10: if (r[a] & 1) pc = (pc + (k & 7)) & 1023; break;                        case 11: if (r[a] > r[b]) pc = (pc + (k & 3)) & 1023; break;
+		case 10: if (v->loops) { if (++v->again < k >> 8) pc = (pc - (int)(k & 255)) & 1023; else v->again = 0; } else if (r[a] & 1) pc = (pc + (k & 7)) & 1023; break;                        case 11: if (r[a] > r[b]) pc = (pc + (k & 3)) & 1023; break;
 		case 12: { uint32_t m; memcpy(&m, v->mem + ((r[b] + k) & 4092), 4); r[a] += m; break; } case 13: memcpy(v->mem + ((r[b] + k) & 4092), &r[a], 4); break;
 		case 14: r[a] = (r[a] << 8 | r[a] >> 24) + 1; break;                             default: r[a] = (uint32_t)((int32_t)r[b] < (int32_t)r[d]); break;
 		}
@@ -75,7 +87,8 @@ static void vm_steps(vm_t *v, int n)
 	v->pc = pc;
 }
 static double w_vm(void *st) { vm_steps(st, 20000); return 20000 / 1e6; }
-static bool vm_check(void) { vm_t *v = malloc(sizeof *v); vm_init(v); vm_steps(v, 1000000); uint32_t h = (uint32_t)v->pc; for (int i = 0; i < 8; i++) h = h * 31 + v->r[i]; for (int i = 0; i < 4096; i++) h = h * 31 + v->mem[i]; free(v); papp_log("bench: interpreter check %08x\n", (unsigned)h); return h == 0xDC2E800Eu; }
+static uint32_t vm_sum(void (*init)(vm_t *)) { vm_t *v = malloc(sizeof *v); init(v); vm_steps(v, 1000000); uint32_t h = (uint32_t)v->pc; for (int i = 0; i < 8; i++) h = h * 31 + v->r[i]; for (int i = 0; i < 4096; i++) h = h * 31 + v->mem[i]; free(v); return h; }
+static bool vm_check(void) { uint32_t a = vm_sum(vm_loops), b = vm_sum(vm_init); papp_log("bench: interpreter check %08x %08x\n", (unsigned)a, (unsigned)b); return a == 0x26BC31B0u && b == 0xDC2E800Eu; }
 
 /* ── the sun and four planets, in double precision: the known n-body program, plain C */
 typedef struct { double x[3], v[3], m; } body_t;
@@ -129,7 +142,7 @@ static double coremark(int kind)
 
 void cpu_run(void)
 {
-	nb_t *nb = calloc(MAX_T, sizeof *nb); vm_t *vm = calloc(MAX_T, sizeof *vm); void *sn[MAX_T], *sv[MAX_T]; for (int i = 0; i < MAX_T; i++) { nb_init(sn[i] = &nb[i]); vm_init(sv[i] = &vm[i]); }
+	nb_t *nb = calloc(MAX_T, sizeof *nb); vm_t *vm = calloc(MAX_T, sizeof *vm), *vj = calloc(MAX_T, sizeof *vj); void *sn[MAX_T], *sv[MAX_T], *sj[MAX_T]; for (int i = 0; i < MAX_T; i++) { nb_init(sn[i] = &nb[i]); vm_loops(sv[i] = &vm[i]); vm_init(sj[i] = &vj[i]); }
 	double e0 = nb_energy(nb); for (int i = 0; i < 1000; i++) nb_step(nb, 0.01); papp_log("bench: n-body energy %.9f, then %.9f\n", e0, nb_energy(nb)); if (!vm_check()) res_set("cpu.wrong", 1, "the interpreter calculates wrongly");
 	static const char *const where[3] = { "one fast core", "one small core", "all cores" };
 	for (int k = 0; k < 3; k++) {
@@ -138,15 +151,16 @@ void cpu_run(void)
 		if (k < 2) ONE("mhz", "clock", "MHz", measure(w_clock, NULL, c, n, 300, 200, 3));
 		ONE("coremark", "CoreMark", "iterations/s", coremark(k));
 		ONE("interp", "interpreter", "M instructions/s", measure(w_vm, sv, c, n, 300, 400, 3));
+		ONE("jumps", "jumps that cannot be guessed", "M instructions/s", measure(w_vm, sj, c, n, 300, 400, 3));
 		ONE("nbody", "n-body", "M steps/s", measure(w_nb, sn, c, n, 300, 400, 3));
 		ONE("simd", "vector unit", "GFLOPS", measure(w_fma, NULL, c, n, 300, 400, 3));
 	}
-out: free(nb); free(vm);
+out: free(nb); free(vm); free(vj);
 }
 
 /* ── load for the heat test: the interpreter on every core, until stopped */
 typedef struct { atomic_bool end; atomic_long n; int nt; papp_thread_t *t[MAX_T]; vm_t vm[MAX_T]; struct busy_arg { void *b; int i; } a[MAX_T]; } busy_t;
 static int busy(void *p) { struct busy_arg *a = p; busy_t *b = a->b; while (!atomic_load(&b->end)) { vm_steps(&b->vm[a->i], 100000); atomic_fetch_add(&b->n, 1); } return 0; }
-void *keep_busy_start(void) { busy_t *b = calloc(1, sizeof *b); int8_t c[MAX_T]; b->nt = cores_of(2, c); for (int i = 0; i < b->nt; i++) { vm_init(&b->vm[i]); b->a[i].b = b; b->a[i].i = i; papp_thread_cfg_t t = { .name = "heat", .stack_size = 65536, .prio = PAPP_PRIO_LOW, .core = c[i] }; b->t[i] = papp_thread_create(busy, &b->a[i], &t); } return b; }
+void *keep_busy_start(void) { busy_t *b = calloc(1, sizeof *b); int8_t c[MAX_T]; b->nt = cores_of(2, c); for (int i = 0; i < b->nt; i++) { vm_loops(&b->vm[i]); b->a[i].b = b; b->a[i].i = i; papp_thread_cfg_t t = { .name = "heat", .stack_size = 65536, .prio = PAPP_PRIO_LOW, .core = c[i] }; b->t[i] = papp_thread_create(busy, &b->a[i], &t); } return b; }
 double keep_busy_units(void *p) { return (double)atomic_load(&((busy_t *)p)->n) * 0.1; }
 void keep_busy_stop(void *p) { busy_t *b = p; atomic_store(&b->end, true); for (int i = 0; i < b->nt; i++) if (b->t[i]) papp_thread_join(b->t[i], PAPP_WAIT_FOREVER, NULL); free(b); }
