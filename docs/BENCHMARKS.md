@@ -77,7 +77,7 @@ Measured 2026-12-31 on a board with 2 GB, system 2026.12.31-1414.
 - **Memory**: one core reads 2.4 GB/s and copies 1.2, a fifth and a quarter of the Zero 3W. Its caches end at 256 KB; then an access takes 143 ns at once.
 - **GPU**: it fills 1.8 to 2.3 times as many points as the Zero 3W's, with simple shaders. Triangles and long shaders are its weak side, so the scene, which has 92,000 triangles, runs at less than half
   the Zero 3W's rate: 80 frames/s at 640x480, 39 at 1280x720. Large plain layers are cheap here, fine shapes are not. Draw calls: 227,000 a second, more than the Zero 3W; with system 1957 it was 55,000. The difference is our change to the graphics driver (`os/patches/mesa3d/`), which 1414 has and 1957 had not; a scene with few calls gains nothing from it.
-- **Heat, no fan**: 62 C after three minutes with everything busy, and no slower. It stays much cooler than the Zero 3W (86 C, 88 %).
+- **Heat, no fan**: 63 C after three minutes with everything busy, and no slower. It stays much cooler than the Zero 3W (86 C, 88 %).
 - **How exact**: two runs differ by 1 to 2 %, but triangles are 8.2 or 9.5 million from run to run (four runs, twice each), all cores writing by 7 %, the memory card by up to 37 %.
 
 The Raspberry Pi 4 is not measured yet.
