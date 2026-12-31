@@ -115,6 +115,9 @@ Decided: only apps that were played on a board, and no community apps at first. 
 
 **Prepared, not published:** Dreamcast, PSP (1.3.0), Atari 800 (0.2.2), Lynx and Spectrum (0.2.1), in `build/store-out-five`.
 
+**Prepared, not published:** Board Benchmark 1.0.1, in `build/store-out-bench`, on top of list 1798591609. Two HD games' texts in `store/apps.json` are already those of their next versions, so this list was made with the live texts (`--apps`).
+CoreMark's name may be used only with its unchanged program; its licence is inside the app.
+
 Open:
 
 - **Neo Geo** (the P4's gngeo): GPL with a Z80 part that forbids commercial use; the two do not go together, whoever publishes it. FB Alpha plays Neo Geo.

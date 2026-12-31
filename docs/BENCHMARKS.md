@@ -7,53 +7,53 @@ One program, `apps/boardbench/`, measures every board in the same way: the same 
 |---|---|---|
 | Cores | 2x A76 + 6x A55 | 4x A53 |
 | Memory, MB for the system | 953 | 1979 |
-| Measured | 2026-12-31, 1.0.0 | 2026-12-31, 1.0.0 |
+| Measured | 2026-12-31, 1.0.0 | 2026-12-31, 1.0.1 |
 | **Points** (Zero 3W = 100) | | |
-| One core | 100 | 31.3 |
-| All cores | 100 | 36.0 |
-| Memory | 100 | 38.1 |
-| GPU | 100 | 67.2 |
+| One core | 100 | 30.7 |
+| All cores | 100 | 35.7 |
+| Memory | 100 | 37.3 |
+| GPU | 100 | 80.2 |
 | **Processor** | | |
-| Clock of a fast core, measured, MHz | 1,999 | 1,778 |
+| Clock of a fast core, measured, MHz | 1,999 | 1,747 |
 | Clock of a small core, MHz | 1,768 | - |
-| CoreMark, one fast core | 14,949 | 5,978 |
+| CoreMark, one fast core | 14,949 | 5,853 |
 | CoreMark, one small core | 6,824 | - |
-| CoreMark, all cores | 52,888 | 22,837 |
-| Interpreter, one fast core, M instructions/s | 264 | 67.9 |
+| CoreMark, all cores | 52,888 | 22,364 |
+| Interpreter, one fast core, M instructions/s | 264 | 66.1 |
 | Interpreter, one small core | 72.4 | - |
-| Interpreter, all cores | 911 | 265 |
-| n-body, one fast core, M steps/s | 7.93 | 1.67 |
-| n-body, all cores | 18.7 | 6.35 |
-| Vector unit, one fast core, GFLOPS | 31.7 | 14.1 |
-| Vector unit, all cores | 140 | 55.2 |
+| Interpreter, all cores | 911 | 262 |
+| n-body, one fast core, M steps/s | 7.93 | 1.64 |
+| n-body, all cores | 18.7 | 6.38 |
+| Vector unit, one fast core, GFLOPS | 31.7 | 13.8 |
+| Vector unit, all cores | 140 | 54.9 |
 | **Memory** | | |
-| Read, one fast core, GB/s | 11.8 | 2.36 |
-| Write | 7.54 | 6.08 |
-| Copy | 4.95 | 1.23 |
+| Read, one fast core, GB/s | 11.8 | 2.28 |
+| Write | 7.54 | 5.99 |
+| Copy | 4.95 | 1.19 |
 | Copy, all cores | 4.47 | 2.34 |
-| One access within 16 KB, ns | 2.02 | 1.74 |
-| within 256 KB | 7.72 | 31.5 |
-| within 1 MB | 29.2 | 148 |
-| within 64 MB | 146 | 186 |
+| One access within 16 KB, ns | 2.02 | 1.77 |
+| within 256 KB | 7.72 | 30.5 |
+| within 1 MB | 29.2 | 152 |
+| within 64 MB | 146 | 195 |
 | **GPU** | | |
-| Colour, blended, Mpixel/s | 395 | 697 |
-| Texture, blended, Mpixel/s | 271 | 614 |
+| Colour, blended, Mpixel/s | 395 | 694 |
+| Texture, blended, Mpixel/s | 271 | 613 |
 | Long shader, Mpixel/s | 38.0 | 26.0 |
-| Triangles, million/s | 23.8 | 8.27 |
-| Draw calls, thousand/s | 135 | 55.3 |
+| Triangles, million/s | 23.8 | 8.15 |
+| Draw calls, thousand/s | 135 | 227 |
 | New pictures from memory, MB/s | 205 | 132 |
-| A game's scene at 640x480, frames/s | 175 | 80.4 |
-| at 1280x720 | 107 | 38.7 |
+| A game's scene at 640x480, frames/s | 175 | 81.6 |
+| at 1280x720 | 107 | 39.0 |
 | at 1920x1080 | 66.1 | 19.3 |
 | **Memory card** (the card's speed too) | | |
-| Write, MB/s | 20.2 | 16.7 |
-| Read, MB/s | 23.9 | 67.3 |
-| 4 KB reads a second | 2,020 | 3,001 |
+| Write, MB/s | 20.2 | 10.6 |
+| Read, MB/s | 23.9 | 67.7 |
+| 4 KB reads a second | 2,020 | 2,951 |
 | **All cores and the GPU busy for three minutes** | | |
 | Processor keeps, % | 88.2 | 99.6 |
 | GPU keeps, % | 99.6 | 99.7 |
-| Hottest, C | 86.3 | 62.2 |
-| At the start, C | 65.0 | 33.9 |
+| Hottest, C | 86.3 | 63.3 |
+| At the start, C | 65.0 | 40.7 |
 <!-- end of results -->
 
 ## What it says about the Zero 3W
@@ -69,16 +69,16 @@ One program, `apps/boardbench/`, measures every board in the same way: the same 
 
 ## What it says about the ROCK 2F
 
-Measured 2026-12-31 on a board with 2 GB, system 2026.12.30-1957.
+Measured 2026-12-31 on a board with 2 GB, system 2026.12.31-1414.
 
 - **Its cores do not run as fast as they say.** The kernel says 2016 MHz under load, `cpuinfo_cur_freq` too; counted additions give 1756 to 1778 MHz, 12 % less, and CoreMark, the vector unit and the
   first cache's 3 cycles fit that number. The true speed follows the voltage this chip gets (`docs/FACTS_ROCK2F.md`), so another ROCK 2F may differ.
 - **One core is about as fast as a small core of the Zero 3W**: a quarter of the Zero 3W's fast core in the interpreter. That is what decides about emulators.
 - **Memory**: one core reads 2.4 GB/s and copies 1.2, a fifth and a quarter of the Zero 3W. Its caches end at 256 KB; then an access takes 143 ns at once.
-- **GPU**: it fills 1.8 to 2.3 times as many points as the Zero 3W's, with simple shaders. Triangles, draw calls and long shaders are its weak side, so the scene, which has 92,000 triangles, runs at less than half
-  the Zero 3W's rate: 80 frames/s at 640x480, 39 at 1280x720. Large plain layers are cheap here, many small things are not.
+- **GPU**: it fills 1.8 to 2.3 times as many points as the Zero 3W's, with simple shaders. Triangles and long shaders are its weak side, so the scene, which has 92,000 triangles, runs at less than half
+  the Zero 3W's rate: 80 frames/s at 640x480, 39 at 1280x720. Large plain layers are cheap here, fine shapes are not. Draw calls: 227,000 a second, more than the Zero 3W; with system 1957 it was 55,000. The difference is our change to the graphics driver (`os/patches/mesa3d/`), which 1414 has and 1957 had not; a scene with few calls gains nothing from it.
 - **Heat, no fan**: 62 C after three minutes with everything busy, and no slower. It stays much cooler than the Zero 3W (86 C, 88 %).
-- **How exact**: two runs differ by 1 to 2 %, but triangles are 8.2 or 9.5 million from run to run (four runs, twice each), all cores writing by 7 %.
+- **How exact**: two runs differ by 1 to 2 %, but triangles are 8.2 or 9.5 million from run to run (four runs, twice each), all cores writing by 7 %, the memory card by up to 37 %.
 
 The Raspberry Pi 4 is not measured yet.
 
