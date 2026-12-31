@@ -38,6 +38,9 @@ for m in powervr aic8800_bsp aic8800_fdrv cfg80211 r8152 ax88179_178a cdc_ether 
 for c in BLK_DEV_DM DM_INIT SQUASHFS SQUASHFS_LZ4 EXFAT_FS VFAT_FS EXT4_FS MMC_SUNXI UHID BT_HIDP BT_HCIUART HID_LOGITECH LOGIWHEELS_FF HID_PLAYSTATION HID_NINTENDO HID_MICROSOFT JOYSTICK_XPAD INPUT_UINPUT MEMCG USER_NS SECCOMP_FILTER; do t "kernel has $c" grep -q "^CONFIG_$c=y" "$K/.config"; done
 t "GPU firmware" test -s "$R/lib/firmware/powervr/rogue_36.56.104.183_v1.fw"
 t "Wi-Fi firmware comes from the boot partition" test "$(readlink "$R/lib/firmware/aic8800D80")" = /boot/aic8800d80
+t "ESP-NOW: the kernel lets a Wi-Fi Direct device send it" sh -c "grep -q 'x18.xfe.x34' '$K/net/wireless/mlme.c' && [ '$K/net/wireless/mlme.o' -nt '$K/net/wireless/mlme.c' ]"
+t "ESP-NOW: no waiting in the driver's timer (the board restarted 200 seconds after the first use)" sh -c "find '$R/lib/modules/$KV' -name aic8800_fdrv.ko -exec grep -aq aicwf_p2p_alive_work {} \; -print | grep -q ."
+t "ESP-NOW: the driver has the setting that the profile names" sh -c "grep -q '^espnow = \"/sys/module/aic8800_fdrv/parameters/espnow\"' '$R/usr/share/lx/board.toml' && find '$R/lib/modules/$KV' -name aic8800_fdrv.ko -exec grep -aq parmtype=espnow:bool {} \; -print | grep -q ."
 t "and the driver looks there" sh -c "find '$R/lib/modules/$KV' -name aic8800_bsp.ko -exec grep -aPq '/lib/firmware\\x00' {} \; -print | grep -q ."
 t "the GPU is opened to apps" sh -c "grep -q '^GPU=powervr ' '$R/etc/sbc-board.conf' && grep -q '|| chmod 666' '$R/etc/init.d/S45drivers'"
 t "Vulkan driver of the GPU" sh -c "ls '$R'/usr/lib/libvulkan_powervr_mesa.so '$R'/usr/share/vulkan/icd.d/powervr*.json"

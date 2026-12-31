@@ -1,0 +1,147 @@
+ESP-NOW with the Raspberry Pi 4's own Wi-Fi (CYW43455). The firmware sends any action frame; the driver refused all but
+Wi-Fi Direct's ("Unknown Frame"). ESP-NOW's go out now, once and without the 40 ms wait, and the sender hears at once what
+became of them. While the module's parameter espnow is 1 (lx-espnow sets it), Wi-Fi's power save is off, from the next stay on
+a channel on; with 0 again, the next stay puts it back. Received action frames carry their signal strength.
+From what RPINOW (https://github.com/chrmlinux/RPINOW, src/gate) and splanc (https://github.com/fughilli/splanc/pull/533)
+found and measured on this chip. Nothing but ESP-NOW is sent differently.
+
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/p2p.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/p2p.h
+@@ -138,6 +138,8 @@
+ 	bool block_gon_req_tx;
+ 	bool p2pdev_dynamically;
+ 	bool wait_for_offchan_complete;
++	bool espnow_tx;
++	bool espnow_set;
+ };
+ 
+ s32 brcmf_p2p_attach(struct brcmf_cfg80211_info *cfg, bool p2pdev_forced);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/p2p.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/p2p.c
+@@ -51,6 +51,14 @@
+ #define P2P_OUI			"\x50\x6F\x9A"	/* P2P OUI */
+ #define P2P_OUI_LEN		3		/* P2P OUI length */
+ 
++/* ESP-NOW: vendor specific action frames with Espressif's number */
++#define ESPNOW_OUI		"\x18\xFE\x34"
++#define ESPNOW_MAX_WAIT_TIME	msecs_to_jiffies(300)
++
++static bool espnow;
++module_param(espnow, bool, 0644);
++MODULE_PARM_DESC(espnow, "ESP-NOW is in use: no power save (from the next stay on a channel on)");
++
+ /* Action Frame Constants */
+ #define DOT11_ACTION_HDR_LEN	2	/* action frame category + action */
+ #define DOT11_ACTION_CAT_OFF	0	/* category offset */
+@@ -295,6 +303,14 @@
+ 	return false;
+ }
+ 
++static bool brcmf_p2p_is_espnow(const u8 *f, u32 len)
++{
++	return len >= 15 && f[0] == P2P_AF_CATEGORY &&
++	       !memcmp(f + 1, ESPNOW_OUI, P2P_OUI_LEN) &&
++	       f[8] == WLAN_EID_VENDOR_SPECIFIC &&
++	       !memcmp(f + 10, ESPNOW_OUI, P2P_OUI_LEN) && f[13] == 4;
++}
++
+ /**
+  * brcmf_p2p_print_actframe() - debug print routine.
+  *
+@@ -987,6 +1003,12 @@
+ 	err = brcmf_p2p_enable_discovery(p2p);
+ 	if (err)
+ 		goto exit;
++	if (espnow != p2p->espnow_set) {
++		/* asleep between beacons the chip hears next to nothing */
++		p2p->espnow_set = espnow;
++		brcmf_fil_cmd_int_set(p2p->bss_idx[P2PAPI_BSSCFG_PRIMARY].vif->ifp,
++				      BRCMF_C_SET_PM, !p2p->espnow_set && cfg->pwr_save ? PM_FAST : PM_OFF);
++	}
+ 	err = brcmf_p2p_discover_listen(p2p, channel_nr, duration);
+ 	if (err)
+ 		goto exit;
+@@ -1478,7 +1500,8 @@
+ 					      NL80211_BAND_5GHZ);
+ 
+ 	wdev = &ifp->vif->wdev;
+-	cfg80211_rx_mgmt(wdev, freq, 0, (u8 *)mgmt_frame, mgmt_frame_len, 0);
++	cfg80211_rx_mgmt(wdev, freq, (s32)be32_to_cpu(rxframe->rssi),
++			 (u8 *)mgmt_frame, mgmt_frame_len, 0);
+ 
+ 	kfree(mgmt_frame);
+ 	return 0;
+@@ -1508,6 +1531,21 @@
+ 	if (!test_bit(BRCMF_P2P_STATUS_SENDING_ACT_FRAME, &p2p->status))
+ 		return 0;
+ 
++	if (p2p->espnow_tx) {
++		/* Without a dwell time this is the only event. A packet to all
++		 * is never acknowledged: NO_ACK says that it was sent.
++		 */
++		if (e->event_code != BRCMF_E_ACTION_FRAME_COMPLETE)
++			return 0;
++		set_bit(e->status == BRCMF_E_STATUS_SUCCESS ||
++			(e->status == BRCMF_E_STATUS_NO_ACK &&
++			 is_multicast_ether_addr(p2p->afx_hdl.tx_dst_addr)) ?
++			BRCMF_P2P_STATUS_ACTION_TX_COMPLETED :
++			BRCMF_P2P_STATUS_ACTION_TX_NOACK, &p2p->status);
++		complete(&p2p->send_af_done);
++		return 0;
++	}
++
+ 	if (e->event_code == BRCMF_E_ACTION_FRAME_COMPLETE) {
+ 		if (e->status == BRCMF_E_STATUS_SUCCESS) {
+ 			set_bit(BRCMF_P2P_STATUS_ACTION_TX_COMPLETED,
+@@ -1576,7 +1614,8 @@
+ 		  (p2p->wait_for_offchan_complete) ?
+ 		   "off-channel" : "on-channel");
+ 
+-	wait_for_completion_timeout(&p2p->send_af_done, P2P_AF_MAX_WAIT_TIME);
++	wait_for_completion_timeout(&p2p->send_af_done, p2p->espnow_tx ?
++				    ESPNOW_MAX_WAIT_TIME : P2P_AF_MAX_WAIT_TIME);
+ 
+ 	if (test_bit(BRCMF_P2P_STATUS_ACTION_TX_COMPLETED, &p2p->status)) {
+ 		brcmf_dbg(TRACE, "TX action frame operation is success\n");
+@@ -1786,6 +1825,12 @@
+ 					   action_frame_len)) {
+ 		/* do not configure anything. it will be */
+ 		/* sent with a default configuration     */
++	} else if (brcmf_p2p_is_espnow(action_frame->data, action_frame_len)) {
++		/* nothing follows it: the chip need not stay for an answer,
++		 * and while it does it refuses the next one
++		 */
++		af_params->dwell_time = 0;
++		p2p->espnow_tx = true;
+ 	} else {
+ 		bphy_err(drvr, "Unknown Frame: category 0x%x, action 0x%x\n",
+ 			 category, action);
+@@ -1847,9 +1892,9 @@
+ 
+ 	tx_retry = 0;
+ 	while (!p2p->block_gon_req_tx &&
+-	       (!ack) && (tx_retry < P2P_AF_TX_MAX_RETRY) &&
++	       (!ack) && (tx_retry < (p2p->espnow_tx ? 1 : P2P_AF_TX_MAX_RETRY)) &&
+ 		!dwell_overflow) {
+-		if (af_params->channel)
++		if (af_params->channel && !p2p->espnow_tx)
+ 			msleep(P2P_AF_RETRY_DELAY_TIME);
+ 
+ 		ack = !brcmf_p2p_tx_action_frame(ifp, p2p, af_params);
+@@ -1857,7 +1902,7 @@
+ 		dwell_overflow = brcmf_p2p_check_dwell_overflow(requested_dwell,
+ 								dwell_jiffies);
+ 	}
+-	if (!ack) {
++	if (!ack && !p2p->espnow_tx) {
+ 		bphy_err(drvr, "Failed to send Action Frame(retry %d)\n",
+ 			 tx_retry);
+ 		clear_bit(BRCMF_P2P_STATUS_GO_NEG_PHASE, &p2p->status);
+@@ -1865,6 +1910,7 @@
+ 
+ exit:
+ 	clear_bit(BRCMF_P2P_STATUS_SENDING_ACT_FRAME, &p2p->status);
++	p2p->espnow_tx = false;
+ 
+ 	/* WAR: sometimes dongle does not keep the dwell time of 'actframe'.
+ 	 * if we coundn't get the next action response frame and dongle does

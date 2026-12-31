@@ -23,6 +23,7 @@ define AIC8800_SDIO_APPLY_DEBIAN_SERIES
 		[ -n "$$p" ] || continue; \
 		patch -p1 -s --no-backup-if-mismatch < debian/patches/$$p || exit 1; \
 	done < debian/patches/series
+	cd $(@D) && patch -p1 -s --no-backup-if-mismatch < $(AIC8800_SDIO_PKGDIR)/after/espnow.patch
 endef
 AIC8800_SDIO_POST_PATCH_HOOKS += AIC8800_SDIO_APPLY_DEBIAN_SERIES
 

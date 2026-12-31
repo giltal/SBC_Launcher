@@ -22,6 +22,10 @@ env = "PVR_GEOM_AFTER_FRAG_BARRIERS=0 MESA_EXTENSION_OVERRIDE=-GL_EXT_multisampl
 [clocks]
 steady_mhz = 1400             # the fast cores' least for apps that ask for a steady clock
 
+[radio]
+espnow = "/sys/module/aic8800_fdrv/parameters/espnow"      # our patch of the Wi-Fi driver; docs/ESPNOW.md
+espnow_max = 1420             # the chip loses larger packets: 1440 bytes never arrived, 1420 did
+
 [sound]
 device = "hw:allwinnerhdmi"   # HDMI. "allwinner-hdmi" in the device tree; the kernel drops the dash
 

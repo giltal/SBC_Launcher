@@ -40,6 +40,8 @@ t "the start-up commands of the status LCD have its first name" grep -aq '^dtpar
 R=$W/root; unsquashfs -n -d "$R" "$I/rootfs.squashfs" > /dev/null 2>&1 || true
 KV=$(ls "$R/lib/modules" | head -n 1); K=$O/build/linux-custom; M=$R/lib/modules/$KV
 for m in brcmfmac brcmfmac-wcc cfg80211 hci_uart spi-bcm2835 panel-mipi-dbi gpio_backlight; do t "module $m" sh -c "find '$M' -name '$m.ko' | grep -q ."; done
+t "ESP-NOW: the kernel lets a Wi-Fi Direct device send it" sh -c "grep -q 'x18.xfe.x34' '$K/net/wireless/mlme.c' && [ '$K/net/wireless/mlme.o' -nt '$K/net/wireless/mlme.c' ]"
+t "ESP-NOW: the driver has the setting that the profile names" sh -c "grep -q '^espnow = \"/sys/module/brcmfmac/parameters/espnow\"' '$R/usr/share/lx/board.toml' && find '$M' -name brcmfmac.ko -exec grep -aq parmtype=espnow:bool {} \; -print | grep -q ."
 t "module index" grep -q brcmfmac "$M/modules.dep"
 t "the panel's driver answers to the second name" sh -c "find '$M' -name panel-mipi-dbi.ko -exec strings {} \; | grep -q panel-mipi-dbi-spi"
 for c in SQUASHFS SQUASHFS_LZ4 EXFAT_FS VFAT_FS EXT4_FS MMC_SDHCI_IPROC DRM DRM_VC4 DRM_VC4_HDMI_CEC DRM_V3D I2C_BRCMSTB BCMGENET BROADCOM_PHY PCIE_BRCMSTB RESET_RASPBERRYPI USB_XHCI_PCI USB_RTL8152 SOUND SND SND_SOC SND_USB_AUDIO RASPBERRYPI_FIRMWARE BCM_VCIO \

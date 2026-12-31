@@ -48,6 +48,7 @@ for v in 1 2; do for n in 0 1 250 251 500 1470; do
   [ "$r" = "$n $v" ] || { [ $v = 1 ] && [ $n -gt 250 ] && [ "${r%% *}" = -1 ]; } || { echo "FAIL ESP-NOW frame: version $v, $n bytes: $r"; exit 1; }
 done; done
 echo "PASS ESP-NOW packets, made and read"
+gcc -std=gnu11 -Wall -Wextra -Icore tests/host/espnow_brcm.c -o $B/espnow_brcm && $B/espnow_brcm
 
 gcc -Wall -Wextra -Wno-unused-parameter -g -fsanitize=address,undefined -Itests/host/v1stub tests/host/v1_test.c sdk/v1compat/v1_low.c sdk/v1compat/v1_duke3d_pad.c -lpthread -o $B/v1_test && $B/v1_test > $B/log 2>&1 || { cat $B/log; exit 1; }
 echo "PASS P4 games that keep addresses in 32 bits: their memory, and Duke's pad"

@@ -20,6 +20,9 @@ safe_size = [1024, 768]       # NOT measured
 [clocks]
 steady_mhz = 1500             # the processor's least for apps that ask for a steady clock
 
+[radio]
+espnow = "/sys/module/brcmfmac/parameters/espnow"          # our patch of the Wi-Fi driver; docs/ESPNOW.md
+
 [sound]
 device = "hdmi:CARD=vc4hdmi0,DEV=0"      # HDMI 0, beside the USB-C socket. It takes IEC958 frames only: alsa-lib's own file for this card makes them. HDMI 1 is vc4hdmi1
 

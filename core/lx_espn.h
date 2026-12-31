@@ -18,5 +18,5 @@ typedef struct {
 	int8_t   rssi;
 	uint8_t  only;
 	uint16_t len;                /* of the data that follows */
-	uint32_t id;
+	uint32_t id;                 /* in INFO: the largest packet, 0 = PAPP_ESPN_MAX_LEN */
 } espn_msg_t;

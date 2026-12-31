@@ -16,7 +16,7 @@ RetroArch-PI, from checks of the finished image and from an emulator. RetroArch-
 | Start | the Pi's own firmware, then the kernel. No U-Boot |
 | Two systems, update over the network | yes, `docs/UPDATE.md` |
 | Status LCD, power button | yes, both may be missing |
-| ESP-NOW | not built in yet, but the chip can, with the firmware we have: `docs/ESPNOW.md` |
+| ESP-NOW | built in, with a patch of ours for the Wi-Fi driver; not tried on a board: `docs/ESPNOW.md` |
 
 ## Build and check
 

@@ -32,6 +32,10 @@ int main(int argc, char **argv)
 		for (r = 0; r < 150 && !(E->info(&i) == PAPP_E_OK && i.joined); r++) papp_delay_ms(100);
 		papp_log("back on the network after %d ms\n", r * 100); CHECK(i.joined); return bad;
 	}
+	if (argc > 1 && !strcmp(argv[1], "small")) {
+		CHECK(E->info(&i) == PAPP_E_OK && i.present && i.max_len == 1420); CHECK(E->start(3) == PAPP_E_OK); CHECK(E->send(A, out, 1421) == PAPP_E_ARG && E->send(NULL, out, 1470) == PAPP_E_ARG);
+		CHECK((id = E->send(A, out, 1420)) > 0); CHECK(E->sent(&s, 2000) == 1 && (int)s.id == id && s.status == PAPP_ESPN_SENT_OK); CHECK(E->recv(&rx, in, sizeof in, 2000) == 1420); return bad;
+	}
 	for (int k = 0; k < (int)sizeof out; k++) out[k] = k * 7;
 	CHECK(E->send(NULL, out, 1) == PAPP_E_UNSUPPORTED); CHECK(E->recv(&rx, in, 9, 0) == PAPP_E_UNSUPPORTED); CHECK(E->set_rate(NULL, 0) == PAPP_E_UNSUPPORTED); CHECK(E->start(14) == PAPP_E_ARG);
 	CHECK(E->info(&i) == PAPP_E_OK && i.present && !i.started && i.max_len == 1470 && !memcmp(i.mac, "\2\0\0\0\0\1", 6));

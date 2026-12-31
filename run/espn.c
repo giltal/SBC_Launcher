@@ -8,7 +8,8 @@
 enum { RXQ = 64, SENTQ = 32, SENDING = 16 };
 static pthread_mutex_t s_mx = PTHREAD_MUTEX_INITIALIZER, s_call = PTHREAD_MUTEX_INITIALIZER;     /* s_call: one question at a time */
 static pthread_cond_t s_cv;
-static int s_fd = -1; static enum { NO, ASKED, YES, GONE } s_radio;      /* GONE: this board has none, or lx-espnow has ended */
+static int s_fd = -1; static uint32_t s_max = PAPP_ESPN_MAX_LEN;     /* what this Wi-Fi chip sends at most */
+static enum { NO, ASKED, YES, GONE } s_radio;      /* GONE: this board has none, or lx-espnow has ended */
 static espn_msg_t s_info; static bool s_answered, s_started;
 static struct { papp_espn_rx_t r; uint8_t d[PAPP_ESPN_MAX_LEN]; } *s_rx; static unsigned s_rh, s_rt, s_sh, s_st;
 static papp_espn_sent_t s_sent[SENTQ]; static papp_espn_stats_t s_stats; static uint32_t s_id; static int s_sending;
@@ -26,7 +27,7 @@ static void *reader(void *arg)
 		if (n < (ssize_t)sizeof m) continue;
 		memcpy(&m, b, sizeof m); if (n != (ssize_t)sizeof m + m.len) continue;
 		pthread_mutex_lock(&s_mx);
-		if (m.type == ESPN_INFO) { s_info = m; s_answered = true; }
+		if (m.type == ESPN_INFO) { s_info = m; s_answered = true; if (m.id && m.id < PAPP_ESPN_MAX_LEN) s_max = m.id; }
 		else if (m.type == ESPN_RX && s_started) {
 			s_stats.received++;
 			if (s_rh - s_rt == RXQ) s_stats.rx_dropped++;
@@ -78,9 +79,9 @@ static bool ask(espn_msg_t m, uint32_t ms, espn_msg_t *o)
 static int info(papp_espn_info_t *o)
 {
 	espn_msg_t a; if (!o) return PAPP_E_ARG;
-	memset(o, 0, sizeof *o); o->max_len = PAPP_ESPN_MAX_LEN;
-	CALL;
+	memset(o, 0, sizeof *o); CALL;
 	if (ask((espn_msg_t){ .type = ESPN_INFO }, 8000, &a) && a.ok) { o->present = 1; o->started = s_started; o->channel = a.channel; o->joined = a.joined; memcpy(o->mac, a.mac, 6); o->peers = s_peers; }
+	o->max_len = (uint16_t)s_max;
 	DONE;
 	return PAPP_E_OK;
 }
@@ -126,7 +127,7 @@ static int send_(const uint8_t *mac, const void *data, size_t len)
 	espn_msg_t m = { .type = ESPN_SEND, .len = len }; struct timespec t = deadline(100); int r = 0;
 	if (!data || !len || len > PAPP_ESPN_MAX_LEN) return PAPP_E_ARG;
 	memcpy(m.mac, mac ? mac : ALL, 6);
-	pthread_mutex_lock(&s_mx);
+	pthread_mutex_lock(&s_mx); if (len > s_max) { pthread_mutex_unlock(&s_mx); return PAPP_E_ARG; }
 	while (s_started && !exiting() && s_sending >= SENDING) if (!wait_until(&t)) break;
 	if (exiting()) r = PAPP_E_EXIT; else if (!s_started) r = PAPP_E_UNSUPPORTED; else if (s_sending >= SENDING) r = PAPP_E_LIMIT; else if (!(m.mac[0] & 1)) r = add(m.mac);
 	if (!r) {

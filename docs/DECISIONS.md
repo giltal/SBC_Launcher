@@ -99,6 +99,7 @@
 | 2026-12-30 | Wi-Fi: good 5 GHz (-70 dBm) always; weak 5 GHz (to -86) only on boards with `bluetooth_stops_24ghz`; there a note for 2.4 GHz with a Bluetooth pad | The owner's rule, adjusted: the ROCK 2F's Wi-Fi stops on 2.4 GHz beside a pad and runs on weak 5 GHz; the Zero 3W's runs on 2.4 GHz. Not tied to the pad: each move costs seconds. -70 is a first value, not measured |
 | 2026-12-30 | A game with a choice of resolution offers what `safe_size` of the board's profile allows, and starts with the most | Owner's wish, for faster boards to come. No game needs to know a board: Dustline HD has 1024x768 on the Zero 3W and stays at 640x480 on the ROCK 2F |
 | 2026-12-30 | Covers in the file picker: from `covers/<system>/` on the card, read by `lx-scan --cover` without rights, one at a time, once the bar rests; nothing is downloaded by the board | A bad picture must not hurt the launcher, which is one thread; the pictures are the owner's |
+| 2026-12-31 | ESP-NOW on all three kinds of board. A board's profile says the largest packet its chip sends (`espnow_max`), and `send()` refuses more | Owner's word. The Zero 3W's chip loses packets over 1420 bytes without a word; P4 apps have `max_len` to ask, so the ABI stays as it is |
 
 ## A second chip: Allwinner A733 (2026-12-28)
 
@@ -123,7 +124,7 @@ Decided while the owner slept, no board connected; his to change.
   has `lx-scan --cover` read the picture. lx-core skips such a display by its driver's name and its connector type (SPI), on every board.
 - **A power button shuts down**, on every board that has one as a device of its own. The power keys of keyboards and TV remotes do nothing, so that no one ends a game by accident. A running app gets 3 seconds to end.
 - **cma-256 and `hdmi_ignore_hotplug=1`** as RetroArch-PI has them, measured there on the owner's board.
-- **ESP-NOW is left off** for now; apps are told "unsupported". The first reason given here, that the firmware does not send such frames, was wrong: the driver refuses them (`docs/ESPNOW.md`).
+- **ESP-NOW is on** since 2026-12-31, on the owner's word, with a patch of ours for brcmfmac. It was left off first because "the firmware does not send such frames". That was wrong: only the driver refused them (`docs/ESPNOW.md`).
 - **`safe_size` 1024x768 is a guess** until measured.
 
 ## Proposed changes to interfaces shared with the P4

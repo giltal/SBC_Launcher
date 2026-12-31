@@ -32,8 +32,8 @@ kernel() {
 		cp "$L/dts/sun60i-a733-$b.dts" arch/arm64/boot/dts/allwinner/
 		grep -q "+= sun60i-a733-$b.dtb" arch/arm64/boot/dts/allwinner/Makefile || echo "dtb-\$(CONFIG_ARCH_SUNXI) += sun60i-a733-$b.dtb" >> arch/arm64/boot/dts/allwinner/Makefile
 	done
-	# Not os/patches/linux: this kernel has that guard already
-	for p in "$D"/linux-patches/*.patch; do echo "kernel: $(basename "$p")"; patch -s -p1 < "$p"; done
+	# Of os/patches/linux only this one: the kernel has the other guard already
+	for p in "$OS"/patches/linux/0002-*.patch "$D"/linux-patches/*.patch; do echo "kernel: $(basename "$p")"; patch -s -p1 < "$p"; done
 	rm -rf "$W/linux"; mv "$K" "$W/linux"; echo "kernel ready"
 }
 mesa() {

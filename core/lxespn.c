@@ -1,6 +1,7 @@
 /* lx-espnow: ESP-NOW for one app, with the board's own Wi-Fi. lx-core starts it when an app first asks, with a socket to the app on
  * descriptor 0; it ends with the app. It alone may use the radio, so the app needs no rights for that.
- *   lx-espnow [--knob file] [--wpa folder of wpa_supplicant's sockets] [-i interface]
+ *   lx-espnow [--max bytes] [--knob file] [--wpa folder of wpa_supplicant's sockets] [-i interface]
+ * --max: the largest packet this Wi-Fi chip sends; 0 = as ESP-NOW's.
  * --knob: a setting of the Wi-Fi driver, 1 while ESP-NOW is on. Without that file the driver cannot do it.
  *
  * As in RPINOW (https://github.com/chrmlinux/RPINOW), packets go through a Wi-Fi Direct device (nl80211) that is kept on the channel in
@@ -27,10 +28,11 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { APP = 0, STAY_MS = 400, SENT_MS = 1000, PEND = 32, SENDERS = 32 };       /* the AIC8800's driver allows stays up to 500 ms */
+enum { APP = 0, STAY_MS = 400, SENT_MS = 1000, PEND = 32, SENDERS = 32,
+	WINDOW = 4 };   /* packets in the chip at once. The AIC8800 on SDIO stops now and then until the next stay, and what is in it then counts as lost: 4 are as fast as 16 */       /* the AIC8800's driver allows stays up to 500 ms */
 enum { SENT_OK, SENT_NO_ACK, SENT_FAILED };                                      /* PAPP_ESPN_SENT_* */
 
-static int s_nl = -1, s_fam, s_if; static char s_ifname[IFNAMSIZ]; static const char *s_knob, *s_wpa = "/run/wpa_supplicant";
+static int s_nl = -1, s_fam, s_if, s_max = EN_MAX_LEN; static char s_ifname[IFNAMSIZ]; static const char *s_knob, *s_wpa = "/run/wpa_supplicant";
 static uint32_t s_seq, s_wiphy; static uint64_t s_wdev, s_cookie; static uint8_t s_mac[6];
 static bool s_have, s_open, s_started, s_only, s_paused, s_joined, s_look, s_no_off, s_said; static int s_chan, s_want; static uint32_t s_net;      /* s_net: MHz of the network it is on, 0 = none */
 static int64_t s_stay_end; static uint16_t s_fseq;
@@ -294,12 +296,12 @@ static void send_packet(const espn_msg_t *q, const uint8_t *d)
 
 static void info(int ok)
 {
-	espn_msg_t m = { .type = ESPN_INFO, .ok = ok, .channel = s_joined ? ((int)s_net - 2407) / 5 : s_chan, .joined = s_joined, .started = s_started, .only = s_only }; memcpy(m.mac, s_mac, 6); tell(&m, NULL);
+	espn_msg_t m = { .type = ESPN_INFO, .ok = ok, .channel = s_joined ? ((int)s_net - 2407) / 5 : s_chan, .joined = s_joined, .started = s_started, .only = s_only, .id = (uint32_t)s_max }; memcpy(m.mac, s_mac, 6); tell(&m, NULL);
 }
 static void from_app(uint8_t *b, ssize_t n)
 {
 	espn_msg_t m; if (n < (ssize_t)sizeof m) return;
-	memcpy(&m, b, sizeof m); if (n != (ssize_t)sizeof m + m.len || m.len > EN_MAX_LEN) return;
+	memcpy(&m, b, sizeof m); if (n != (ssize_t)sizeof m + m.len || m.len > s_max) return;
 	switch (m.type) {
 	case ESPN_INFO: if (!open_radio()) { if (!s_started) look(); info(1); } else info(0); break;
 	case ESPN_START: info(m.channel > 13 ? 2 : start(m.channel)); break;
@@ -316,6 +318,7 @@ int main(int argc, char **argv)
 {
 	for (int i = 1; i + 1 < argc; i += 2) {
 		if (!strcmp(argv[i], "--knob")) s_knob = argv[i + 1];
+		else if (!strcmp(argv[i], "--max")) { int v = atoi(argv[i + 1]); if (v > 0 && v < EN_MAX_LEN) s_max = v; }
 		else if (!strcmp(argv[i], "--wpa")) s_wpa = argv[i + 1];
 		else if (!strcmp(argv[i], "-i")) snprintf(s_ifname, sizeof s_ifname, "%s", argv[i + 1]);
 		else { fprintf(stderr, "lx-espnow: started by lx-core, not by hand\n"); return 2; }
@@ -328,7 +331,8 @@ int main(int argc, char **argv)
 		static uint8_t b[sizeof(espn_msg_t) + EN_MAX_LEN + 1]; int64_t now = ms(), next = now + 60000;
 		if (s_started) { if (s_look) { look(); if (s_only && s_net) wpa("DISCONNECT"); set_channel(); } if (now >= s_stay_end) stay(STAY_MS); next = s_stay_end; }
 		for (int i = 0; i < PEND; i++) if (s_p[i].id) { if (now >= s_p[i].end) { tell_sent(s_p[i].id, s_p[i].mac, SENT_NO_ACK); s_p[i].id = 0; } else if (s_p[i].end < next) next = s_p[i].end; }
-		struct pollfd p[2] = { { APP, POLLIN, 0 }, { s_nl, POLLIN, 0 } }; now = ms();
+		int out = 0; for (int i = 0; i < PEND; i++) out += s_p[i].id != 0;
+		struct pollfd p[2] = { { APP, out < WINDOW ? POLLIN : 0, 0 }, { s_nl, POLLIN, 0 } }; now = ms();
 		if (poll(p, 2, next > now ? next - now : 0) < 0 && errno != EINTR) break;
 		if (p[1].revents) drain();
 		if (p[0].revents) { ssize_t n = recv(APP, b, sizeof b, MSG_DONTWAIT); if (n > 0) from_app(b, n); else if (n == 0 || (errno != EAGAIN && errno != EINTR)) break; }

@@ -15,6 +15,7 @@ typedef struct {                             /* boards/<name>.toml */
 	int max_upscale, app_mem_mb, safe_w, safe_h, tier, steady_mhz;
 	bool bt_stops_24ghz;                 /* beside a connected Bluetooth pad Wi-Fi on 2.4 GHz is slow or stops; sbc-wifi-band reads it too */
 	char gpu_clock[48];                  /* its name in /sys/class/devfreq */
+	int  espnow_max;                     /* the largest ESP-NOW packet the Wi-Fi chip sends, 0 = all of ESP-NOW's 1470 bytes */
 	char espnow[96];                     /* the Wi-Fi driver's setting for ESP-NOW, a file in /sys; "none" = it needs none; empty = no ESP-NOW */
 	char gpu_env[160];                   /* more variables for apps: settings of the GPU driver, NAME=value NAME=value */
 } profile_t;

@@ -219,7 +219,8 @@ static void radio(void)
 		if (!(p = fork())) {
 			sigset_t none; sigemptyset(&none); sigprocmask(SIG_SETMASK, &none, NULL);
 			dup2(s[1], 0); close_range(3, ~0u, 0); bool set = strcmp(g_profile.espnow, "none");
-			execl(s_espn, "lx-espnow", "--wpa", s_wifi, set ? "--knob" : NULL, g_profile.espnow, (char *)NULL);
+			char max[12]; snprintf(max, sizeof max, "%d", g_profile.espnow_max);
+			execl(s_espn, "lx-espnow", "--wpa", s_wifi, "--max", max, set ? "--knob" : NULL, g_profile.espnow, (char *)NULL);
 			dprintf(2, "lx-core: %s: %s\n", s_espn, strerror(errno)); _exit(127);
 		}
 		close(s[1]);
