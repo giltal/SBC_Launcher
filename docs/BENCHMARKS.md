@@ -3,57 +3,57 @@
 One program, `apps/boardbench/`, measures every board in the same way: the same file, started by the launcher as any app. Owner's wish, 2026-12-31.
 
 <!-- results: made by apps/boardbench/compare.py --write -->
-| | Orange Pi Zero 3W | Radxa ROCK 2F |
-|---|---|---|
-| Cores | 2x A76 + 6x A55 | 4x A53 |
-| Memory, MB for the system | 953 | 1979 |
-| Measured | 2026-12-31, 1.0.0 | 2026-12-31, 1.0.1 |
-| **Points** (Zero 3W = 100) | | |
-| One core | 100 | 30.7 |
-| All cores | 100 | 35.7 |
-| Memory | 100 | 37.3 |
-| GPU | 100 | 80.2 |
-| **Processor** | | |
-| Clock of a fast core, measured, MHz | 1,999 | 1,747 |
-| Clock of a small core, MHz | 1,768 | - |
-| CoreMark, one fast core | 14,949 | 5,853 |
-| CoreMark, one small core | 6,824 | - |
-| CoreMark, all cores | 52,888 | 22,364 |
-| Interpreter, one fast core, M instructions/s | 264 | 66.1 |
-| Interpreter, one small core | 72.4 | - |
-| Interpreter, all cores | 911 | 262 |
-| n-body, one fast core, M steps/s | 7.93 | 1.64 |
-| n-body, all cores | 18.7 | 6.38 |
-| Vector unit, one fast core, GFLOPS | 31.7 | 13.8 |
-| Vector unit, all cores | 140 | 54.9 |
-| **Memory** | | |
-| Read, one fast core, GB/s | 11.8 | 2.28 |
-| Write | 7.54 | 5.99 |
-| Copy | 4.95 | 1.19 |
-| Copy, all cores | 4.47 | 2.34 |
-| One access within 16 KB, ns | 2.02 | 1.77 |
-| within 256 KB | 7.72 | 30.5 |
-| within 1 MB | 29.2 | 152 |
-| within 64 MB | 146 | 195 |
-| **GPU** | | |
-| Colour, blended, Mpixel/s | 395 | 694 |
-| Texture, blended, Mpixel/s | 271 | 613 |
-| Long shader, Mpixel/s | 38.0 | 26.0 |
-| Triangles, million/s | 23.8 | 8.15 |
-| Draw calls, thousand/s | 135 | 227 |
-| New pictures from memory, MB/s | 205 | 132 |
-| A game's scene at 640x480, frames/s | 175 | 81.6 |
-| at 1280x720 | 107 | 39.0 |
-| at 1920x1080 | 66.1 | 19.3 |
-| **Memory card** (the card's speed too) | | |
-| Write, MB/s | 20.2 | 10.6 |
-| Read, MB/s | 23.9 | 67.7 |
-| 4 KB reads a second | 2,020 | 2,951 |
-| **All cores and the GPU busy for three minutes** | | |
-| Processor keeps, % | 88.2 | 99.6 |
-| GPU keeps, % | 99.6 | 99.7 |
-| Hottest, C | 86.3 | 63.3 |
-| At the start, C | 65.0 | 40.7 |
+| | Orange Pi Zero 3W | Radxa ROCK 2F | Raspberry Pi 4 Model B Rev 1.5 |
+|---|---|---|---|
+| Cores | 2x A76 + 6x A55 | 4x A53 | 4x A72 |
+| Memory, MB for the system | 953 | 1979 | 906 |
+| Measured | 2026-12-31, 1.0.0 | 2026-12-31, 1.0.1 | 2026-12-31, 1.0.1 |
+| **Points** (Zero 3W = 100) | | | |
+| One core | 100 | 30.7 | 40.4 |
+| All cores | 100 | 35.7 | 47.9 |
+| Memory | 100 | 37.3 | 38.7 |
+| GPU | 100 | 80.2 | 222 |
+| **Processor** | | | |
+| Clock of a fast core, measured, MHz | 1,999 | 1,747 | 1,750 |
+| Clock of a small core, MHz | 1,768 | - | - |
+| CoreMark, one fast core | 14,949 | 5,853 | 9,162 |
+| CoreMark, one small core | 6,824 | - | - |
+| CoreMark, all cores | 52,888 | 22,364 | 36,232 |
+| Interpreter, one fast core, M instructions/s | 264 | 66.1 | 60.3 |
+| Interpreter, one small core | 72.4 | - | - |
+| Interpreter, all cores | 911 | 262 | 245 |
+| n-body, one fast core, M steps/s | 7.93 | 1.64 | 3.42 |
+| n-body, all cores | 18.7 | 6.38 | 13.1 |
+| Vector unit, one fast core, GFLOPS | 31.7 | 13.8 | 14.0 |
+| Vector unit, all cores | 140 | 54.9 | 56.9 |
+| **Memory** | | | |
+| Read, one fast core, GB/s | 11.8 | 2.28 | 3.96 |
+| Write | 7.54 | 5.99 | 2.96 |
+| Copy | 4.95 | 1.19 | 2.25 |
+| Copy, all cores | 4.47 | 2.34 | 1.67 |
+| One access within 16 KB, ns | 2.02 | 1.77 | 2.32 |
+| within 256 KB | 7.72 | 30.5 | 14.0 |
+| within 1 MB | 29.2 | 152 | 62.0 |
+| within 64 MB | 146 | 195 | 161 |
+| **GPU** | | | |
+| Colour, blended, Mpixel/s | 395 | 694 | 1,770 |
+| Texture, blended, Mpixel/s | 271 | 613 | 900 |
+| Long shader, Mpixel/s | 38.0 | 26.0 | 90.1 |
+| Triangles, million/s | 23.8 | 8.15 | 35.4 |
+| Draw calls, thousand/s | 135 | 227 | 464 |
+| New pictures from memory, MB/s | 205 | 132 | 248 |
+| A game's scene at 640x480, frames/s | 175 | 81.6 | 328 |
+| at 1280x720 | 107 | 39.0 | 153 |
+| at 1920x1080 | 66.1 | 19.3 | 80.3 |
+| **Memory card** (the card's speed too) | | | |
+| Write, MB/s | 20.2 | 10.6 | 12.2 |
+| Read, MB/s | 23.9 | 67.7 | 44.2 |
+| 4 KB reads a second | 2,020 | 2,951 | 1,758 |
+| **All cores and the GPU busy for three minutes** | | | |
+| Processor keeps, % | 88.2 | 99.6 | 100 |
+| GPU keeps, % | 99.6 | 99.7 | 99.6 |
+| Hottest, C | 86.3 | 63.3 | 78.9 |
+| At the start, C | 65.0 | 40.7 | 64.8 |
 <!-- end of results -->
 
 ## What it says about the Zero 3W
@@ -80,7 +80,17 @@ Measured 2026-12-31 on a board with 2 GB, system 2026.12.31-1414.
 - **Heat, no fan**: 63 C after three minutes with everything busy, and no slower. It stays much cooler than the Zero 3W (86 C, 88 %).
 - **How exact**: two runs differ by 1 to 2 %, but triangles are 8.2 or 9.5 million from run to run (four runs, twice each), all cores writing by 7 %, the memory card by up to 37 %.
 
-The Raspberry Pi 4 is not measured yet.
+## What it says about the Raspberry Pi 4
+
+Measured 2026-12-31 on a board with 1 GB (Rev 1.5), system 2026.12.31-1425 with the launcher of 2248. Whether the board has a heat sink was not noted.
+
+- **The strongest GPU of the three**: 2.2 times the Zero 3W's points. The scene runs at 328 frames/s at 640x480 and still 80 at 1920x1080; it is first in every GPU test. The four HD games run at 60.0 at 1024x768.
+- **One core is well below the Zero 3W's fast one**: 61 % in CoreMark, 43 % in double precision, but only 23 % in the interpreter, a little less than the ROCK 2F's. So emulators without a recompiler gain nothing here
+  against the ROCK 2F; whatever computes and draws does.
+- **Clock**: 1750 MHz counted, 1800 by the kernel. Not looked into.
+- **Memory** is as slow as the ROCK 2F's by points (39 and 37), and all four cores together read no more than one alone. The second cache reaches 1 MB, four times the ROCK 2F's.
+- **Heat**: 79 C after three minutes with everything busy, and no slower.
+- **How exact**: one full run only. Its heat test was run twice: 99.9 and 100 % kept, 76 and 79 C.
 
 ## What the numbers mean
 

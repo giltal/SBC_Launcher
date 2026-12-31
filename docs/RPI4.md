@@ -85,9 +85,11 @@ Bluetooth firmware too (`/lib/firmware/brcm/LICENSE`: unchanged, only for their 
   commit with "Invalid argument". lx-core leaves such a `zpos` alone now. `tests/host/kms_test.c` has a made-up display that refuses as the kernel does.
 - **No sound with the TV on HDMI 1**: each socket is a sound card of its own, and one without a TV answers "Unknown error 524". `[sound] device` in the board profile may name several now; the first that opens is used.
 - init tried the serial port of a USB cable every second, on a board that has none, and filled the system log.
+- FB Alpha: 137 of the owner's 141 files play, at 59 to 60 pictures/s, the largest after 6 s of loading. Three lack a part, one is no game. Many Neo Geo games had failed because of an incomplete `neogeo.zip` beside them.
+- Space Karting, Dustline, Gorgewing and Skyrift HD: 60.0 pictures/s at 1024x768. Benchmark: `docs/BENCHMARKS.md`.
 - First picture 1.4 s after the kernel starts, `userspace ready` after 2.1 s; what the Pi's firmware needs before that was not timed.
 
 ## Not proven
 
 - Anything the board's firmware does: `config.txt`, the overlays, `autoboot.txt` with partitions above 4 on a GPT, the one-time try. The emulator has only a stand-in for it, written from the documentation.
-- HDMI, GPU, sound, Wi-Fi, Bluetooth, the status LCD, its light, the button, the time to start, heat, memory with a large game.
+- Wi-Fi with traffic, Bluetooth controllers, ESP-NOW, the button, the picture on HDMI 0, memory with the largest games. That the sound is clean: the device takes it without a gap, nobody listened yet.

@@ -1,5 +1,5 @@
 # Raspberry Pi 4 Model B. Written from the kernel's and Mesa's source and from what RetroArch-PI measured on the owner's board (1 GB).
-# This launcher was not started on a Pi 4 yet: docs/RPI4.md says what to confirm.
+# First started on it on 2026-12-31: docs/RPI4.md says what was found and what is still to confirm.
 name = "Raspberry Pi 4"
 id = "rpi4"                   # what papp_board_id() tells apps
 soc = "BCM2711"
@@ -15,7 +15,7 @@ mode = "1920x1080@60"
 driver = "v3d"                # draws; the display is another device, vc4. Mesa's kmsro joins the two
 apis = ["es2", "es3", "gl21"]
 gl21_provider = "mesa"
-safe_size = [1024, 768]       # NOT measured
+safe_size = [1024, 768]       # the four HD games: 60.0 pictures/s, 2 to 5 ms of processor each; 2026-12-31
 
 [clocks]
 steady_mhz = 1500             # the processor's least for apps that ask for a steady clock
