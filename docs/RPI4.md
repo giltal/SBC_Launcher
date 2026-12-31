@@ -1,7 +1,7 @@
 # Raspberry Pi 4 Model B
 
-The third chip. **Not started on a board yet** (2026-12-30): no Raspberry Pi was connected. What stands here comes from the sources of kernel, Mesa and
-RetroArch-PI, from checks of the finished image and from an emulator. RetroArch-PI's settings were measured on the owner's 1 GB board; this launcher was not.
+The third chip. **Started on the owner's board on 2026-12-31** (Pi 4 Model B Rev 1.5, 1 GB, system 2026.12.31-1425): picture, setup, games, emulators, a USB controller, Ethernet and the status LCD work.
+What the first evening found is under "Found on the board"; what nobody tried yet under "Not proven".
 
 ## What is built
 
@@ -10,8 +10,8 @@ RetroArch-PI, from checks of the finished image and from an emulator. RetroArch-
 | Boards | Pi 4 Model B, 1 GB and more. Not the Pi 400 or Compute Module 4: their device trees are not on the card |
 | Kernel | 6.18.57, Raspberry Pi's, with our two patches for controllers and exFAT |
 | GPU | V3D 4.2 with Mesa: OpenGL ES 3.1 and OpenGL 2.1 |
-| Picture | HDMI 0, the socket beside USB-C, 1920x1080 at 60 Hz |
-| Sound | HDMI |
+| Picture | HDMI, either socket (seen on the second one, HDMI 1), 1920x1080 at 60 Hz |
+| Sound | HDMI, the socket with the TV |
 | Network | Ethernet, Wi-Fi 2.4 and 5 GHz, Bluetooth, all on the board |
 | Start | the Pi's own firmware, then the kernel. No U-Boot |
 | Two systems, update over the network | yes, `docs/UPDATE.md` |
@@ -36,7 +36,7 @@ Raspberry Pi Imager's "Bootloader" card brings an old one up to date.
 
 ## The first start
 
-1. Card in, TV on **HDMI 0**, a controller or keyboard on USB, network cable if there is one. Then power: a 5 V, 3 A supply.
+1. Card in, TV on either HDMI socket, a controller or keyboard on USB, network cable if there is one. Then power: a 5 V, 3 A supply.
 2. The setup should be on the TV after some seconds. It finds a controller, asks for Wi-Fi, and makes the games' partition from the rest of the card.
 3. Look at these, in this order. Settings and `/data/log` tell most of it; over SSH `dmesg`, `/run/lx-core.log`, `/run/drivers.log`, `/run/panel.log`.
 
@@ -78,6 +78,14 @@ Between GPIO3 (pin 5) and ground (pin 6). It ends a running app, shuts down, and
 
 By our reading of the licences, yes, for use on a Raspberry Pi, with the licence texts that are on it: the start-up files are Broadcom's (`LICENCE.broadcom` beside them), the Wi-Fi and
 Bluetooth firmware too (`/lib/firmware/brcm/LICENSE`: unchanged, only for their chips). Not an image with somebody's `authorized_keys` on it, such as the owner's own. Nothing was published.
+
+## Found on the board
+
+- **The picture stood still once a menu, a question or a file list came up** (system 1425). The chip's lowest plane has a `zpos` that cannot be changed, and lx-core set it: the kernel then refuses the whole
+  commit with "Invalid argument". lx-core leaves such a `zpos` alone now. `tests/host/kms_test.c` has a made-up display that refuses as the kernel does.
+- **No sound with the TV on HDMI 1**: each socket is a sound card of its own, and one without a TV answers "Unknown error 524". `[sound] device` in the board profile may name several now; the first that opens is used.
+- init tried the serial port of a USB cable every second, on a board that has none, and filled the system log.
+- First picture 1.4 s after the kernel starts, `userspace ready` after 2.1 s; what the Pi's firmware needs before that was not timed.
 
 ## Not proven
 
