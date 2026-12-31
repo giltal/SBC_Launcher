@@ -54,7 +54,9 @@ def install(app, to, icon=None):
 extra = []; tail = []; wrap = []; card = sd                                    # how the launcher is started, and where it sees the card
 def start():
     global core
-    core = subprocess.Popen([*wrap, a.bin + '/lx-core', *extra, '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', tmp + '/s', '--maps', here + '/../core', '--profile', here + '/../boards/rock2f.toml', '--scan', a.bin + '/lx-scan', '--icons', here + '/../core/icons', '--store', a.bin + '/lx-store', '--store-conf', here + '/../store/store.conf', '--sd', card, '--data', data, '--home-text', tmp + '/home.txt', '--once', tmp + '/once', '--wifi', tmp + '/wpa', '--bt', a.bin + '/lx-bt', *tail],
+    with open(tmp + '/scan', 'w') as f: f.write(f'#!/bin/sh\n[ "$1" != --cover ] || sleep 0.1\nexec {a.bin}/lx-scan "$@"\n')      # a cover comes after the list was drawn, as on a board
+    os.chmod(tmp + '/scan', 0o755)
+    core = subprocess.Popen([*wrap, a.bin + '/lx-core', *extra, '--headless', '--no-cgroup', '--run', a.bin + '/lx-run', '--socket', tmp + '/s', '--maps', here + '/../core', '--profile', here + '/../boards/rock2f.toml', '--scan', tmp + '/scan', '--icons', here + '/../core/icons', '--store', a.bin + '/lx-store', '--store-conf', here + '/../store/store.conf', '--sd', card, '--data', data, '--home-text', tmp + '/home.txt', '--once', tmp + '/once', '--wifi', tmp + '/wpa', '--bt', a.bin + '/lx-bt', *tail],
         stderr=open(tmp + '/log', 'a'))
     wait(lambda: os.path.exists(tmp + '/s') and re.search('installed|^Starting', screen(), re.M))
 def stop(): ctl('quit'); core.wait(10); os.path.exists(tmp + '/s') and os.unlink(tmp + '/s')

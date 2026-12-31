@@ -1421,6 +1421,7 @@ static void cover_came(int status)
 			s_cv_img = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_XRGB8888, .w = t.w, .h = t.h, .stride = t.w * 4 }, .data_size = t.w * t.h * 4, .data = (const uint8_t *)s_cv_map + sizeof t };
 			lv_image_set_src(s_cv, &s_cv_img); lv_obj_set_pos(s_cv, COVER_X + (COVER_W - (int)t.w) / 2, 84 + (LIST_END - 96 - (int)t.h) / 2);
 			lv_obj_set_style_opa(s_cv, LV_OPA_COVER, 0); hide(s_cv, s_typing);
+			lv_obj_update_layout(s_cv); lv_obj_invalidate(s_cv);       /* the first one had no size when it was shown: nothing else would have it drawn */
 		} else s_cv_map = NULL;
 	}
 	close(fd);
