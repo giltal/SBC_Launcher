@@ -131,3 +131,15 @@ Measured 2026-12-31 on a board with 1 GB (Rev 1.5), system 2026.12.31-1425 with 
 `tests/bench.py` runs all of it for a moment on a PC and looks at the result file and the five pages.
 
 If a test is changed so that its number changes, the main version goes up: `compare.py` refuses to put different main versions side by side.
+
+## glmark2, to compare with others
+
+Our GPU test is our own, so nobody else has numbers for it. `apps/boardbench/glmark2.sh` builds glmark2 2023.01 so that it draws at any size without the display. Results: `apps/boardbench/results/glmark2/`.
+
+| Score, more is better | 800x600 | 1920x1080 |
+|---|---|---|
+| Raspberry Pi 4, Mesa 26.2.8, 2027-01-01, 3 s a scene | 897 | 295 |
+| RK3528 (the ROCK 2F's chip), published, Mesa 25.0.4, GPU clock not stated | 399 | - |
+| ROCK 2F, Zero 3W | not measured yet | not measured yet |
+
+The published one: https://www.mail-archive.com/dri-devel@lists.freedesktop.org/msg545769.html. The 63 in `docs/FACTS_ROCK2F.md` came from the "drm" variant off-screen, which is slower by itself: do not put it beside these.
