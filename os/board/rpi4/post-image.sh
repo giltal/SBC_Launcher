@@ -1,7 +1,7 @@
 #!/bin/sh
-# Runs after the images are made: assembles the card. $1 = images directory.
+# Runs after the images are made: assembles the card, for the Raspberry Pi 4 and (BOARD_DIR) 5. $1 = images directory.
 set -eu
-D=$(dirname "$0"); F=$BINARIES_DIR/rpi-firmware
+D=${BOARD_DIR:-$(dirname "$0")}
 cp "$TARGET_DIR/usr/share/lx/system.txt" "$BINARIES_DIR/"
 # Copied here and not by the package rpi-firmware: that one copies them once, and an edited file would not reach the card
 cp "$D/config.txt" "$D/cmdline.txt" "$D/shell.txt" "$D/README.txt" "$BINARIES_DIR/"; cp "$D/config.txt" "$BINARIES_DIR/tryboot.txt"

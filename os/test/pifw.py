@@ -31,7 +31,8 @@ def start(img, work, env, once=False):
         for i in k[:k.index(n)]:
             f.seek(p[i] + 510)
             if f.read(2) != b"\x55\xaa": n = 1; break
-    if read(img, p[n], "start4.elf", env) is None: n = 1                         # not a partition to start from
+    PI5 = "bcm2712-rpi-5-b.dtb"                                  # a Pi 5 has its start4.elf on the board, and chooses the device tree itself
+    if read(img, p[n], "start4.elf", env) is None and read(img, p[n], PI5, env) is None: n = 1                         # not a partition to start from
     conf = read(img, p[n], "config.txt", env).decode(); conf = re.sub(r"(?m)^include (\S+)$", lambda m: (read(img, p[n], m[1], env) or b"").decode(), conf); c = settings(conf)
-    k = f"{work}/kernel"; data = read(img, p[n], c["kernel"], env); open(k, "wb").write(data); assert read(img, p[n], c["device_tree"], env)
-    return n, k, read(img, p[n], c.get("cmdline", "cmdline.txt"), env).decode().split("\n")[0]
+    k = f"{work}/kernel"; data = read(img, p[n], c["kernel"], env); open(k, "wb").write(data); assert read(img, p[n], c.get("device_tree", PI5), env)
+    return n, k, read(img, p[n], c.get("cmdline", "cmdline.txt"), env).decode().split("\n")[0].replace("console=ttyAMA10,115200 ", "")      # the Pi 5's serial port: QEMU has only ttyAMA0, and Linux gives up on all of that kind when one is not there

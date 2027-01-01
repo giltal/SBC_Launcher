@@ -93,7 +93,7 @@ launcher is missing, the plug pulled while installing, a damaged record, wrong k
 For the A733 the same parts, without the old card, with the real GRUB and the board's own kernel, and QEMU's UEFI, once with settings that it forgets: `os/test/a733.sh`.
 That UEFI writes to the card, the board's does not: what is only tried here is not yet true there.
 
-For the Raspberry Pi 4 `os/test/rpi4.sh`, with the board's own kernel and `pifw.py` in place of the firmware; `tests/tryboot.py` for the files alone.
+For the Raspberry Pi 4 (and 5, with `BOARD=rpi5`) `os/test/rpi4.sh`, with the board's own kernel and `pifw.py` in place of the firmware; `tests/tryboot.py` for the files alone.
 
 ## Why not RAUC
 

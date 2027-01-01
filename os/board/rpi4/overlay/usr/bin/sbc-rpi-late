@@ -1,7 +1,8 @@
 #!/bin/sh
+. /etc/sbc-board.conf
 # What may come last: Bluetooth, and the status LCD if the device tree has one (config.txt; it is there also when nothing is wired).
 modprobe hci_uart
-modprobe -a spi_bcm2835 gpio_backlight
+modprobe -a $LCD_MODULES
 # By name: the kernel's message for an SPI device carries only its first name (sbc-st7789v), the driver answers to the second one
 i=0; while [ $i -lt 20 ]; do
 	grep -qa panel-mipi-dbi-spi /sys/bus/spi/devices/*/of_node/compatible 2>/dev/null && { modprobe panel_mipi_dbi; break; }

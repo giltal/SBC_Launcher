@@ -12,13 +12,13 @@ import base64, functools, http.server, os, re, shutil, socket, subprocess, sys, 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sdk", "tools"))
 import firmware, pifw, store
 from cryptography.hazmat.primitives import serialization
-qemu, kernel, uboot, images, tools = sys.argv[1:6]; only = sys.argv[6:]
+qemu, kernel, uboot, images, tools = sys.argv[1:6]; only = sys.argv[6:]; pi_board = only.pop(0) if only and only[0].startswith("rpi") else "rpi4"
 env = dict(os.environ, PATH=tools + ":" + tools.replace("/bin", "/sbin") + ":" + os.environ["PATH"], MTOOLS_SKIP_CHECK="1")
 tmp = tempfile.mkdtemp(dir=os.environ.get("SLOTS_TMP")); DTB = "rk3528-rock-2f.dtb"; lock = threading.Lock(); bad = []
-uefi = uboot.endswith(".fd"); pi = uboot == "pifw"; board = "a733" if uefi else "rpi4" if pi else "rock2f"; tries = 1 if pi else 3; card = images + ("/sdcard-zero3w.img" if uefi else "/sdcard.img"); REC = 262144 + 2359296 if uefi else 0x7000
+uefi = uboot.endswith(".fd"); pi = uboot == "pifw"; board = "a733" if uefi else pi_board if pi else "rock2f"; tries = 1 if pi else 3; card = images + ("/sdcard-zero3w.img" if uefi else "/sdcard.img"); REC = 262144 + 2359296 if uefi else 0x7000
 def sys_(x): return f"lx.slot={x}" if uefi or pi else f"starting system {x}"      # what is on the console when a system is started
 def run(*w): return subprocess.run(w, check=True, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-MACHINE = [qemu, "-M", "virt,acpi=off" if uefi else "virt,virtualization=on", "-cpu", "cortex-a76" if uefi else "cortex-a72" if pi else "cortex-a53", "-smp", "2", "-m", "1024", "-nographic"]
+MACHINE = [qemu, "-M", "virt,acpi=off" if uefi else "virt,virtualization=on", "-cpu", "cortex-a76" if uefi or pi and pi_board == "rpi5" else "cortex-a72" if pi else "cortex-a53", "-smp", "2", "-m", "1024", "-nographic"]
 if not uefi and not pi: run(*MACHINE[:2], MACHINE[2] + f",dumpdtb={tmp}/{DTB}", *MACHINE[3:], "-bios", uboot)          # with -bios: that changes the machine
 
 # -- the update server: a good system, and broken ones --

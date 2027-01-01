@@ -39,7 +39,7 @@ def start(*screen):
   if pi: _, kernel, line = pifw.start(img, tmp, env); line += " console=ttyAMA0 loglevel=6"
   out = bytearray()
   q = subprocess.Popen(
-    [qemu, "-M", "virt,acpi=off" if uefi else "virt,virtualization=on", "-cpu", "cortex-a76" if uefi else "cortex-a72" if pi else "cortex-a53", "-smp", "4", "-m", "1024", "-nographic", "-monitor", f"unix:{tmp}/mon,server,nowait", "-serial", "stdio", "-no-reboot",
+    [qemu, "-M", "virt,acpi=off" if uefi else "virt,virtualization=on", "-cpu", "cortex-a76" if uefi or "rpi5" in card else "cortex-a72" if pi else "cortex-a53", "-smp", "4", "-m", "1024", "-nographic", "-monitor", f"unix:{tmp}/mon,server,nowait", "-serial", "stdio", "-no-reboot",
      *(["-bios", kernel, "-device", "nvme,drive=sd,serial=1,bootindex=0"] if uefi else ["-kernel", kernel, "-append",
      line if pi else "root=/dev/mmcblk0p2 rootfstype=squashfs ro rootwait console=ttyAMA0 loglevel=6 cgroup_enable=memory",
      "-device", "sdhci-pci", "-device", "sd-card,drive=sd"]), "-drive", f"if=none,id=sd,format=raw,file={img}",

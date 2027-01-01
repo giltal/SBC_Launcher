@@ -1,0 +1,32 @@
+# Raspberry Pi 5. Not started on a board yet: written from the Pi 4's, the kernel's source, and the owner's Speed Dreams Console, which runs on one. docs/RPI5.md
+name = "Raspberry Pi 5"
+id = "rpi5"                   # what papp_board_id() tells apps
+soc = "BCM2712"
+tier = 2
+
+[display]
+app_plane = ""                # the planes have no NAME: the primary one, and an overlay for the menu
+menu_plane = ""
+max_upscale = 8
+mode = "1920x1080@60"
+
+[gpu]
+driver = "v3d"                # draws; the display is another device, vc4. Mesa's kmsro joins the two
+apis = ["es2", "es3", "gl21"]
+gl21_provider = "mesa"
+safe_size = [1024, 768]       # the Pi 4's, not measured here
+
+[clocks]
+steady_mhz = 1800             # the processor's least for apps that ask for a steady clock
+
+[radio]
+espnow = "/sys/module/brcmfmac/parameters/espnow"          # our patch of the Wi-Fi driver; docs/ESPNOW.md
+
+[sound]
+device = "hdmi:CARD=vc4hdmi0,DEV=0 hdmi:CARD=vc4hdmi1,DEV=0"      # HDMI 0, then HDMI 1: the one with the TV opens. They take IEC958 frames only: alsa-lib's own file for this card makes them
+
+[memory]
+app_mb = 704                  # the most one app may use; from the budget for a 1 GB board
+
+[update]
+tryboot = true                # which system starts is in autoboot.txt, and the firmware tries a new one once: docs/UPDATE.md
