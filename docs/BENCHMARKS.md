@@ -56,7 +56,31 @@ One program, `apps/boardbench/`, measures every board in the same way: the same 
 
 **These are results of version 1, and its interpreter test was not what it was called.** It jumped in an order no core can guess, which no real program does, and that made the A72 look no better than an A53 (found on
 2027-01-01, after the owner doubted the numbers). It is now "jumps nobody can guess". Version 2 (`version.txt` 2.0.0) has a program with loops as the interpreter, and its points do not count the jumps. The points above still do.
-Version 2 is measured on the Pi 4 only so far (`apps/boardbench/results/v2/rpi4.json`): **124 million instructions/s on one core, 497 on all four**, with loops; 62 without. The other two boards have to be measured again before they can stand side by side.
+Version 2 is measured on the Pi 4 and the Pi 5 so far (`apps/boardbench/results/v2/`), below. The other two boards have to be measured again before they can stand side by side.
+
+## Raspberry Pi 5 beside the Pi 4, version 2
+
+Both 1 GB, 2027-01-01. Pi 5: system 2027.01.01-1027, no fan found by the firmware.
+
+| | Pi 5 | Pi 4 | |
+|---|---|---|---|
+| Clock, measured, MHz | 2,387 | 1,771 | 1.3 |
+| CoreMark, one core | 17,970 | 9,281 | 1.9 |
+| CoreMark, all cores | 71,010 | 36,700 | 1.9 |
+| Interpreter, one core, M instructions/s | 357 | 124 | 2.9 |
+| Interpreter, all cores | 1,409 | 497 | 2.8 |
+| n-body, one core, M steps/s | 9.39 | 3.45 | 2.7 |
+| Vector unit, one core, GFLOPS | 38.0 | 14.1 | 2.7 |
+| Memory, points | 66.6 | 34.9 | 1.9 |
+| GPU, points | 568 | 222 | 2.6 |
+| A game's scene at 1920x1080, frames/s | 227 | 80.3 (version 1, the same test) | 2.8 |
+| glmark2 at 800x600 | 1,786 | 897 | 2.0 |
+| Processor kept after three minutes of everything, % | 83 | 100 | |
+| Hottest, C | 85 | 77 | |
+
+- **Heat**: from 40 s on, at 82 C, the chip slows itself down. At the end it ran about 1.97 GHz. That is without a fan, with all cores and the GPU busy: no game here does that. After the emulator and game tests it had 53 to 56 C.
+- "Jumps nobody can guess" are as fast as the loops here (356): this core learns the 1024 instructions by heart. The test says nothing about a core this good.
+- Copying with all cores is slower than with one (1.7 and 3.3 GB/s), as on the Pi 4. One run only.
 
 ## What it says about the Zero 3W
 
@@ -139,6 +163,7 @@ Our GPU test is our own, so nobody else has numbers for it. `apps/boardbench/glm
 | Score, more is better | 800x600 | 1920x1080 |
 |---|---|---|
 | Raspberry Pi 4, Mesa 26.2.8, 2027-01-01, 3 s a scene | 897 | 295 |
+| Raspberry Pi 5, the same Mesa, day and length | 1786 | 497 |
 | RK3528 (the ROCK 2F's chip), published, Mesa 25.0.4, GPU clock not stated | 399 | - |
 | ROCK 2F, Zero 3W | not measured yet | not measured yet |
 

@@ -1,6 +1,6 @@
 # Raspberry Pi 5
 
-The fourth chip. **Not started on a board yet.** Made on 2027-01-01 from the Pi 4's system (`docs/RPI4.md`, which also holds for everything not said here), the kernel's source, and the owner's
+The fourth chip. **Runs** on the owner's Pi 5 (Rev 1.1, 1 GB) since 2027-01-01, from the first start on. Made on 2027-01-01 from the Pi 4's system (`docs/RPI4.md`, which also holds for everything not said here), the kernel's source, and the owner's
 Speed Dreams Console, which runs on a Pi 5 with the same kernel.
 
 ## What is built
@@ -35,9 +35,25 @@ Speed Dreams Console, which runs on a Pi 5 with the same kernel.
     python3 sdk/tools/firmware.py make OUT os/output/dev-rpi5/images --board rpi5 --text "What is new"
 
 Image 2027.01.01-1027: all 189 checks of `check.sh` and all 94 in the emulator pass. There the board's own kernel starts the very card: setup, home screen, `/sd`, SSH, DevLink, updates in both directions.
-The emulator has none of the chip's own parts: display, GPU, sound, RP1, Wi-Fi and the firmware are not tested.
+The emulator has none of the chip's own parts: display, GPU, sound, RP1, Wi-Fi and the firmware are tested only on the board.
 
 Flash it with SBC Imager (`docs/IMAGER.md`) or as in `docs/RPI4.md`.
+
+## Measured on the board, 2027-01-01
+
+- The owner flashed 1027, went through setup, installed the emulators from the Store, and played Dustline and an FB Alpha game.
+- **First picture 0.72 s after the kernel, everything started 1.31 s** (Pi 4: 1.49 and 2.16). Ethernet has an address at 5.1 s.
+- GPU "V3D 7.1.10.2", OpenGL by Mesa 26.2.8. Picture 1920x1080 at 60 Hz. Sound opens on `vc4hdmi0`.
+- Space Karting, Dustline, Gorgewing and Skyrift HD: 60.0 pictures/s, 0 late, at 1024x768. One picture's scene takes the GPU about 2 to 3 ms of the 16.7, so 1920x1080 is in reach; the games have no size above 1024x768 yet.
+- Emulators at the game's speed: Dreamcast, N64, PSP, PlayStation, FB Alpha, SNES, GBA. As fast as they can, in the first 12 to 25 s of one game each: Dreamcast 11 times, N64 7.5, PSP 8.9, PlayStation 10, FB Alpha 27, SNES 10, GBA 77. Those are
+  intros and menus, not play: a race in the same game asks for more.
+- Numbers of the chip: `docs/BENCHMARKS.md`. About 1.9 times a Pi 4 in CoreMark, 2.9 in an interpreter, 2.6 in the GPU.
+- Wi-Fi finds networks (2.4 GHz; no 5 GHz one was seen), Bluetooth starts. Neither was used yet.
+- The boot log has one warning with a call trace at 0.29 s (`__request_module`, from `macb_probe`): the Ethernet driver asks for a module while it starts in parallel. Its driver is built in, and Ethernet runs at 1 Gbit/s.
+
+**The fan**: the device tree says `cooling_fan` "disabled", and there is no `fan1_input`. The firmware switches that entry on when it finds a fan on the board's own socket. Whether one is connected is not known yet.
+
+Not tried: an update over the network, Wi-Fi with traffic, Bluetooth pads, the second HDMI socket, the power button, the status LCD, ESP-NOW.
 
 ## The first start
 

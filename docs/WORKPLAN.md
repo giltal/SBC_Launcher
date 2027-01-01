@@ -154,7 +154,7 @@ The test of the whole idea.
 
 **An image for Orange Pi boards with the A733 came first (2026-12-29, `docs/A733.md`): a Zero 3W with 1 GB runs it: menu, Store, games on the GPU. Wi-Fi, Bluetooth and the speed of smooth edges are fixed for the next image.**
 **The Raspberry Pi 4 runs since 2026-12-31 (`docs/RPI4.md`).** Next there: "Not proven" in that page: Wi-Fi, Bluetooth, ESP-NOW. Its updates work since 2027-01-01.
-**A Raspberry Pi 5 system is made (`docs/RPI5.md`), not started on a board.**
+**The Raspberry Pi 5 runs (`docs/RPI5.md`), started and measured on 2027-01-01; an update over the network, Wi-Fi and Bluetooth in use are not tried yet.**
 The rest of this phase is not begun.
 
 ### Build
