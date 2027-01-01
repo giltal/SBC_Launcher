@@ -229,7 +229,8 @@ GLuint gl_cube(int n, uint8_t *const face[6])
 /* ── the scene's own picture ──
    A display with 4 samples makes this driver store all four and join them in a pass of its own, 5 ms at 640x480 on the ROCK 2F.
    Drawn into a texture with EXT_multisampled_render_to_texture, the GPU joins them in its tile memory. */
-const size_wh_t k_size[NSIZES] = { { 640, 480, "640 X 480" }, { 800, 600, "800 X 600" }, { 1024, 768, "1024 X 768" }, { 1280, 960, "1280 X 960" } };
+const size_wh_t k_size[NSIZES] = { { 640, 480, "640 X 480" }, { 800, 600, "800 X 600" }, { 1024, 768, "1024 X 768" }, { 1280, 720, "1280 X 720" }, { 1280, 960, "1280 X 960" }, { 1920, 1080, "1920 X 1080" } };      /* by the number of points; each with its own number of lines */
+float g_wide = 1;
 int g_size = -1, g_nsizes = 1, g_try; static int s_w = W, s_h = H;      /* what is drawn now */
 int gl_size_of(int lines) { for (int i = 0; i < NSIZES; i++) if (k_size[i].h == lines) return i; return -1; }
 static GLuint s_fb, s_ftex, s_frb; static void (*s_discard)(GLenum, GLsizei, const GLenum *);
@@ -259,13 +260,14 @@ void gl_scene(bool on)
     glClear(GL_COLOR_BUFFER_BIT); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(GL_TRUE); s_now = -1; gl_use(PR_POST); gl_bind(0, GL_TEXTURE_2D, s_ftex); int o = g_off; g_off = 0; gl_fx(q, 1); g_off = o;
 }
 
+void gl_whole(void) { glViewport(0, 0, s_w, s_h); }
 bool gl_open(void)
 {
     const papp_if_gpu_t *G = papp_gpu(); papp_gpu_info_t info;
     if (!G || G->info(&info) != PAPP_E_OK) return false;
     /* no more than the board's profile thinks good for it; "size" on the command line may ask for more */
-    while (g_nsizes < NSIZES && k_size[g_nsizes].w * k_size[g_nsizes].h <= info.safe_w * info.safe_h) g_nsizes++;
-    if (g_try) { g_size = g_try; if (g_nsizes <= g_size) g_nsizes = g_size + 1; } if (g_size < 0 || g_size >= g_nsizes) g_size = g_nsizes - 1; s_w = k_size[g_size].w; s_h = k_size[g_size].h;
+    while (g_nsizes < NSIZES && k_size[g_nsizes].w * k_size[g_nsizes].h <= info.safe_w * info.safe_h * 6 / 5) g_nsizes++;      /* a little more, for 1280x720 where 1024x768 is good; it has to be chosen */
+    if (g_try) { g_size = g_try; if (g_nsizes <= g_size) g_nsizes = g_size + 1; } if (g_size < 0 || g_size >= g_nsizes) for (g_size = g_nsizes - 1; g_size && k_size[g_size].w * k_size[g_size].h > info.safe_w * info.safe_h;) g_size--; s_w = k_size[g_size].w; s_h = k_size[g_size].h; g_wide = (float)(s_w * H) / (float)(s_h * W);
     papp_gpu_cfg_t c = { .width = (uint16_t)s_w, .height = (uint16_t)s_h, .api = PAPP_GL_ES2, .format = PAPP_PIXFMT_XRGB8888, .depth_bits = (uint8_t)(g_samples == 5 ? 24 : 0), .samples = (uint8_t)(g_samples == 5 ? 4 : 0), .scale = PAPP_SCALE_FIT_ASPECT, .swap_interval = (int8_t)g_swap };
     if (G->create(&c, NULL, &s_gl) != PAPP_E_OK) return false;
     papp_log("spacekarting: %s, %dx%d, %d samples\n", info.renderer, s_w, s_h, g_samples); scene_open();
@@ -276,7 +278,7 @@ void gl_size(void)
 {
     const size_wh_t *z = &k_size[g_size]; if (z->w == s_w && z->h == s_h) return;
     if (papp_gpu()->resize(s_gl, (uint16_t)z->w, (uint16_t)z->h) != PAPP_E_OK) { papp_log("spacekarting: no %dx%d here\n", z->w, z->h); g_size = gl_size_of(s_h); return; }
-    s_w = z->w; s_h = z->h; scene_close(); scene_open(); glViewport(0, 0, s_w, s_h); papp_log("spacekarting: now %dx%d\n", s_w, s_h);
+    s_w = z->w; s_h = z->h; g_wide = (float)(s_w * H) / (float)(s_h * W); scene_close(); scene_open(); glViewport(0, 0, s_w, s_h); papp_log("spacekarting: now %dx%d\n", s_w, s_h);
 }
 void gl_close(void) { if (s_gl) papp_gpu()->destroy(s_gl); s_gl = NULL; }
 bool gl_show(void) { return papp_gpu()->present(s_gl, 0) == PAPP_E_OK; }

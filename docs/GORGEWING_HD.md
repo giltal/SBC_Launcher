@@ -33,6 +33,7 @@ Its id is `giltal.gorgewing_hd` and its data is in `/sd/data/gorgewing_hd`, so i
 
 ## Resolution
 
-RESOLUTION in the menus: 640x480, 800x600, 1024x768, at once and saved (`lines=` in the settings). Menus and display are laid out in 640x480 always (`W`, `H`).
-What is offered follows the board's `safe_size`; the ROCK 2F has 640x480 only, and no such line in its menus. `size N` on the command line asks for N lines (480, 600, 768, 960) also where they are not offered.
+Since 1.2.0 up to the whole screen: at 1280x720 and 1920x1080 the view is wider (`g_wide`), what stood in a corner of the display goes to the corner of the picture (`ui_side`), menus stay in the middle.
+RESOLUTION in the menus: 640x480, 800x600, 1024x768, 1280x720, 1280x960, 1920x1080, at once and saved (`lines=` in the settings). Menus and display are laid out in 640x480 always (`W`, `H`).
+What is offered follows the board's `safe_size`; the ROCK 2F has 640x480 only, and no such line in its menus. `size N` on the command line asks for N lines (480, 600, 768, 720, 960, 1080) also where they are not offered.
 Zero 3W, 4 samples a point: 59.7 pictures/s, none late after the first two seconds, at 640x480, 1024x768 and 1280x960.

@@ -177,7 +177,7 @@ enum { PR_ROAD, PR_ROADFAR, PR_KIT, PR_KITFAR, PR_LAND, PR_MIRROR, PR_MODEL, PR_
 enum { U_VP, U_M, U_CAM, U_SUN, U_SUNC, U_SKY, U_GND, U_LAMP, U_SCALE, U_FOG, U_FOGC, U_EMIS, U_TINT, U_VIS, U_TIME, U_ALPHA, U_MORPH, U_GLOSS, U_T0, U_T1, U_T2, U_T3, U_COUNT };
 extern GLint g_u[PR_COUNT][U_COUNT];
 /* How many points are drawn; everything is laid out in W x H. g_size: the chosen one, -1 = none yet; g_nsizes: how many this board offers; g_try: asked for on the command line */
-typedef struct { short w, h; const char *name; } size_wh_t; enum { NSIZES = 4 }; extern const size_wh_t k_size[NSIZES]; extern int g_size, g_nsizes, g_try;
+typedef struct { short w, h; const char *name; } size_wh_t; enum { NSIZES = 6 }; extern const size_wh_t k_size[NSIZES]; extern int g_size, g_nsizes, g_try;
 bool gl_open(void);
 void gl_size(void);                                    /* g_size may have changed: only between two pictures */
 int  gl_size_of(int lines);                            /* -1: none */
@@ -305,6 +305,10 @@ extern int g_icon, g_garage; extern float g_angle, g_dist;      /* for pictures 
 
 /* ── ui.c ───────────────────────────────────────────────────────────────── */
 void ui_begin(void);
+extern float g_wide;            /* how much wider than 4:3 the picture is: 1, or 1.333 at 16:9. The display stays 640 x 480, in the middle of it */
+void gl_whole(void);             /* draw over the whole picture */
+static inline float ui_edge(void) { return W * 0.5f * (g_wide - 1); }      /* how far the picture goes on beyond 0 and W */
+void ui_side(int s);             /* what follows belongs to the left (-1) or right (1) edge of the picture, or to its middle */
 void ui_end(void);
 void ui_rect(float x, float y, float w, float h, uint32_t rgb, float a);
 void ui_grad(float x, float y, float w, float h, uint32_t rgb, float a0, float a1);        /* alpha from left to right */

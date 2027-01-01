@@ -21,7 +21,7 @@ static void frame(const float cam[3], float yaw, float pitch, float roll, float 
     float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch), r[3] = { -sy, 0, cy }, u[3] = { -sp * cy, cp, -sp * sy }, f[3] = { cp * cy, sp, cp * sy }, cr = cosf(roll), sr = sinf(roll);
     for (int k = 0; k < 3; k++) { s_right[k] = r[k] * cr + u[k] * sr; s_up[k] = u[k] * cr - r[k] * sr; s_fwd[k] = f[k]; s_cam[k] = cam[k]; }
     m4 v = m4_id(), p = { { 0 } }, mv = m4_move(-cam[0], -cam[1], -cam[2]); for (int k = 0; k < 3; k++) { v.m[k * 4] = s_right[k]; v.m[k * 4 + 1] = s_up[k]; v.m[k * 4 + 2] = -s_fwd[k]; }
-    const float n = 0.35f, z = 1200; p.m[0] = 2 * focal / W; p.m[5] = 2 * focal / H; p.m[10] = -(z + n) / (z - n); p.m[11] = -1; p.m[14] = -2 * z * n / (z - n); s_vp = m4_mul(&v, &mv); s_vp = m4_mul(&p, &s_vp);
+    const float n = 0.35f, z = 1200; p.m[0] = 2 * focal / (W * g_wide); p.m[5] = 2 * focal / H; p.m[10] = -(z + n) / (z - n); p.m[11] = -1; p.m[14] = -2 * z * n / (z - n); s_vp = m4_mul(&v, &mv); s_vp = m4_mul(&p, &s_vp);
     for (int i = 0; i < PR_COUNT; i++) {
         if (i == PR_SKY || i == PR_TEX || i == PR_POST) continue;
         gl_use(i); glUniformMatrix4fv(UN(i, U_VP), 1, GL_FALSE, s_vp.m); glUniform3fv(UN(i, U_CAM), 1, cam); glUniform2f(UN(i, U_FOG), g_look.dens, 3.5e-4f); glUniform3fv(UN(i, U_FOGC), 1, g_look.fog); if (i > PR_MODEL && i != PR_TUNNEL && i != PR_FAR) continue;

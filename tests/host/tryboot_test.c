@@ -33,6 +33,8 @@ int main(int c, char **v)
 
 	OK(tb_user(b, "cmdline=shell.txt", 17) && !strncmp(b, "cmdline=shell.txt\n\n", 19) && strlen(b) == TB_LEN);
 	OK(tb_user(b, "", 0) && b[0] == '\n' && b[TB_LEN - 1] == '\n' && !b[TB_LEN]);
+	char w[1024]; memset(w, '\n', sizeof w); memcpy(w, "# mine\r\n", 8); memcpy(w + TB_LEN, "dtparam=cooling_fan\n", 20);      /* added behind the empty lines: it was lost on the Pi 5, 2027-01-01 */
+	OK(tb_user(b, w, TB_LEN + 20) && !strncmp(b, "# mine\ndtparam=cooling_fan\n\n", 28) && strlen(b) == TB_LEN);
 	char l[600]; memset(l, 'x', sizeof l); l[100] = '\n'; OK(!tb_user(b, l, 512) && b[99] == 'x' && b[101] == '\n' && b[TB_LEN - 1] == '\n');
 	puts("ok"); return 0;
 }

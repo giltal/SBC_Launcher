@@ -40,7 +40,7 @@ GLuint gl_tex(int kind, int w, int h, const uint8_t *px, bool repeat, bool mips)
 GLuint gl_cube(int n, uint8_t *const face[6]);
 void gl_bind(int unit, GLenum kind, GLuint tex);
 /* How many points are drawn; everything is laid out in W x H. g_size: the chosen one, -1 = none yet; g_nsizes: how many this board offers; g_try: asked for on the command line */
-typedef struct { short w, h; const char *name; } size_wh_t; enum { NSIZES = 4 }; extern const size_wh_t k_size[NSIZES]; extern int g_size, g_nsizes, g_try;
+typedef struct { short w, h; const char *name; } size_wh_t; enum { NSIZES = 6 }; extern const size_wh_t k_size[NSIZES]; extern int g_size, g_nsizes, g_try;
 void gl_size(void);                                    /* g_size may have changed: only between two pictures */
 int gl_size_of(int lines);                             /* -1: none */
 extern int g_tris, g_calls, g_samples; extern bool g_cull, g_hud; extern float g_aniso; extern int g_by[PR_COUNT], g_near, g_fine, g_mid, g_off, g_swap;   /* g_off: programs left out (1 << PR_*), 64 the display, 128 no pixels; to measure */
@@ -133,6 +133,10 @@ void render_shake(float k);
 /* ── ui.c ───────────────────────────────────────────────────────────────── */
 enum { F_S, F_L };
 void ui_begin(void);
+extern float g_wide;            /* how much wider than 4:3 the picture is: 1, or 1.333 at 16:9. The display stays 640 x 480, in the middle of it */
+void gl_whole(void);             /* draw over the whole picture */
+static inline float ui_edge(void) { return W * 0.5f * (g_wide - 1); }      /* how far the picture goes on beyond 0 and W */
+void ui_side(int s);             /* what follows belongs to the left (-1) or right (1) edge of the picture, or to its middle */
 void ui_end(void);
 void ui_rect(float x, float y, float w, float h, uint32_t rgb, float a);
 void ui_grad(float x, float y, float w, float h, uint32_t rgb, float a0, float a1);        /* alpha from left to right */

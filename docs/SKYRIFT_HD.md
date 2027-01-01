@@ -53,3 +53,5 @@ Its speed on the ROCK 2F is NOT measured yet: the board was off. There is `safe_
 `auto` the computer flies (no records), `race` straight into a race, `track N`, `class N`, `laps N`, `team N`, `seed N`, `at N` starts at that metre, `skip N` starts N seconds in, `still` stops time, `secs N` ends after N s,
 `nosound`, `fps`, `samples 0` without smooth edges, `size N` with N lines (480, 600, 768, 960) also where they are not offered, `title`, `menu` and `pausemenu` with `row N`, `icon` with `angle N` the ship from that side,
 `savetest` saves after 10 s and ends, `continue` goes on with it, `parts` leaves one part of the picture out after the other and says what each costs.
+
+Since 1.1.0 up to 1920x1080 where the board can, with a wider view at 1280x720 and 1920x1080, as in `docs/DUSTLINE_HD.md`. Raspberry Pi 5: 60 pictures/s at 1920x1080.

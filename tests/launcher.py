@@ -239,6 +239,8 @@ try:
             o, e = run(A + '/dustline_hd.papp', 'auto', 'stage', st, *(('laps', 1, 'skip', 92) if st == 2 else ('skip', 12)), 'secs', 3, 'nosound', timeout=60); n = [int(x) for x in re.findall(r'(\d+) triangles, \d+ calls', o)]
             check(f'Dustline HD, stage {st}: {n[-1] if n else 0} triangles a picture, no more than the board can draw', e.get('code') == 0 and n and 8000 < max(n) < 60000 and 'shader:' not in o, o)
             if st == 2: check('Dustline HD: the race is driven to its end', 'finished in' in o, o)
+        for g, how in (('dustline_hd', ('stage', 1)), ('spacekarting_hd', ()), ('gorgewing_hd', ()), ('skyrift_hd', ())):
+            o, e = run(A + f'/{g}.papp', 'auto', *how, 'size', 1080, 'secs', 2, 'nosound', timeout=90); check(f'{g}: the whole screen, 1920x1080', e.get('code') == 0 and '1920x1080' in o, (o[-300:], e))
         o, e = run(A + '/dustline_hd.papp', 'auto', 'stage', 1, 'size', 768, 'skip', 5, 'secs', 2, 'nosound', timeout=60); check('Dustline HD: more points, 1024x768', e.get('code') == 0 and '1024x768' in o and 'pictures/s' in o and 'shader:' not in o, o)
         o, e = run(A + '/spacekarting_hd.papp', 'auto', 'size', 768, 'skip', 5, 'secs', 2, 'nosound', timeout=60); check('Space Karting HD: more points, 1024x768', e.get('code') == 0 and '1024x768' in o and 'pictures/s' in o and 'shader:' not in o, o)
         o, e = run(A + '/gorgewing_hd.papp', 'auto', 'size', 768, 'skip', 5, 'secs', 2, 'nosound', timeout=60); check('Gorgewing HD: more points, 1024x768', e.get('code') == 0 and '1024x768' in o and 'pictures/s' in o and 'shader:' not in o, o)

@@ -20,7 +20,7 @@ static void frame(const float cam[3], const float f0[3], float roll, float focal
     float l = 1.f / sqrtf(f0[0] * f0[0] + f0[1] * f0[1] + f0[2] * f0[2]), f[3] = { f0[0] * l, f0[1] * l, f0[2] * l }, h = 1.f / hypotf(f[0], f[2]), r[3] = { -f[2] * h, 0, f[0] * h }, u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] }, cr = cosf(roll), sr = sinf(roll);
     for (int k = 0; k < 3; k++) { s_right[k] = r[k] * cr + u[k] * sr; s_up[k] = u[k] * cr - r[k] * sr; s_fwd[k] = f[k]; s_cam[k] = cam[k]; }
     m4 v = m4_id(), p = { { 0 } }, mv = m4_move(-cam[0], -cam[1], -cam[2]); for (int k = 0; k < 3; k++) { v.m[k * 4] = s_right[k]; v.m[k * 4 + 1] = s_up[k]; v.m[k * 4 + 2] = -s_fwd[k]; }
-    const float n = 0.25f, z = 1400; p.m[0] = 2 * focal / W; p.m[5] = 2 * focal / H; p.m[10] = -(z + n) / (z - n); p.m[11] = -1; p.m[14] = -2 * z * n / (z - n); s_vp = m4_mul(&v, &mv); s_vp = m4_mul(&p, &s_vp);
+    const float n = 0.25f, z = 1400; p.m[0] = 2 * focal / (W * g_wide); p.m[5] = 2 * focal / H; p.m[10] = -(z + n) / (z - n); p.m[11] = -1; p.m[14] = -2 * z * n / (z - n); s_vp = m4_mul(&v, &mv); s_vp = m4_mul(&p, &s_vp);
     for (int i = 0; i < PR_COUNT; i++) {
         if (i == PR_SKY || i == PR_TEX || i == PR_POST || i == PR_SHADOW) continue;
         gl_use(i); glUniformMatrix4fv(UN(i, U_VP), 1, GL_FALSE, s_vp.m); glUniform3fv(UN(i, U_CAM), 1, cam); glUniform2f(UN(i, U_FOG), g_look.dens, g_look.lin); glUniform3fv(UN(i, U_FOGC), 1, g_look.fog); if (i == PR_GLOW || i == PR_WATER) continue;

@@ -20,16 +20,19 @@ void ui_font_atlas(uint8_t *la, int w, int h)
         s_g[f][c] = (gl_t){ (float)x / (float)w, (float)y / (float)h, (float)g->w / (float)w, (float)g->h / (float)h }; x += g->w + 3; if (g->h > row) row = g->h;
     }
 }
+static float s_ox; void ui_side(int s) { s_ox = (float)s * ui_edge(); }
+/* what touches an edge of the display goes to the edge of the picture: a narrow shade moves there, a wide one grows */
+static void edges(float *x, float *w) { float e = ui_edge(); bool l = *x <= 0, r = *x + *w >= W; if (*w <= 130) { *x += r ? e : l ? -e : 0; return; } if (l) { *x -= e; *w += e; } if (r) *w += e; }
 void ui_begin(void)
 {
-    g_hud = true; s_n = 0; s_now = -1; s_vp = (m4){ { 2.f / W, 0, 0, 0, 0, -2.f / H, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1 } }; glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); gl_use(PR_TEX); glUniformMatrix4fv(UN(PR_TEX, U_VP), 1, GL_FALSE, s_vp.m);
+    g_hud = true; s_n = 0; s_now = -1; ui_side(0); s_vp = (m4){ { 2.f / (W * g_wide), 0, 0, 0, 0, -2.f / H, 0, 0, 0, 0, 1, 0, -1 / g_wide, 1, 0, 1 } }; glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); gl_use(PR_TEX); glUniformMatrix4fv(UN(PR_TEX, U_VP), 1, GL_FALSE, s_vp.m);
 }
 void ui_end(void) { if (s_n) { gl_bind(0, GL_TEXTURE_2D, g_tex[s_now]); gl_fx(s_v, s_n); g_hud = false; } s_n = 0; }
 static fv_t *quad(int tex) { if (tex != s_now || s_n >= 1800) { ui_end(); s_now = tex; } return &s_v[4 * s_n++]; }
-static void corner(fv_t *v, float x, float y, float u, float w, uint32_t c, float a, float add) { v->p[0] = x; v->p[1] = y; v->p[2] = 0; v->t[0] = u; v->t[1] = w; a = clampf(a, 0, 1); for (int e = 0; e < 3; e++) v->c[e] = (uint8_t)((float)(c >> (16 - 8 * e) & 255) * a); v->c[3] = (uint8_t)(255 * a * (1 - add)); }
+static void corner(fv_t *v, float x, float y, float u, float w, uint32_t c, float a, float add) { v->p[0] = x + s_ox; v->p[1] = y; v->p[2] = 0; v->t[0] = u; v->t[1] = w; a = clampf(a, 0, 1); for (int e = 0; e < 3; e++) v->c[e] = (uint8_t)((float)(c >> (16 - 8 * e) & 255) * a); v->c[3] = (uint8_t)(255 * a * (1 - add)); }
 static void solid(const float p[4][2], uint32_t c0, float a0, uint32_t c1, float a1) { float uv[4]; fx_cell(FX_SOLID, uv); float u = (uv[0] + uv[2]) * 0.5f, w = (uv[1] + uv[3]) * 0.5f; fv_t *v = quad(T_FX); corner(v, p[0][0], p[0][1], u, w, c0, a0, 0); corner(v + 1, p[1][0], p[1][1], u, w, c1, a1, 0); corner(v + 2, p[2][0], p[2][1], u, w, c1, a1, 0); corner(v + 3, p[3][0], p[3][1], u, w, c0, a0, 0); }
-void ui_rect(float x, float y, float w, float h, uint32_t c, float a) { const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a, c, a); }
-void ui_grad(float x, float y, float w, float h, uint32_t c, float a0, float a1) { const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a0, c, a1); }
+void ui_rect(float x, float y, float w, float h, uint32_t c, float a) { if (w >= W) edges(&x, &w); const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a, c, a); }
+void ui_grad(float x, float y, float w, float h, uint32_t c, float a0, float a1) { edges(&x, &w); const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a0, c, a1); }
 void ui_skew(float x, float y, float w, float h, float d, uint32_t c, float a) { const float p[4][2] = { { x + d, y }, { x + w + d, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a, c, a); }
 void ui_cell(float x, float y, float w, float h, int k, uint32_t c, float a, float add) { float uv[4]; fx_cell(k, uv); fv_t *v = quad(T_FX); corner(v, x, y, uv[0], uv[1], c, a, add); corner(v + 1, x + w, y, uv[2], uv[1], c, a, add); corner(v + 2, x + w, y + h, uv[2], uv[3], c, a, add); corner(v + 3, x, y + h, uv[0], uv[3], c, a, add); }
 float ui_width(float size, const char *s) { int f = size > 26 || size <= 1; float k = size / (float)k_f[f]->height, w = 0; for (; *s; s++) { int c = (uint8_t)*s - 32; if (c >= 0 && c < 95) w += (float)k_f[f]->g[c].adv * k; } return w; }
@@ -105,28 +108,28 @@ void ui_hud(float fps, int ms, float dt)
     const ship_t *p = PLAYER; char b[64], t[16]; static float tt, s_en = 100, s_pl; tt += dt; s_en += (p->energy - s_en) * fminf(1, dt * 5); static int pl; if (pl != p->place) { pl = p->place; s_pl = 1; } s_pl = fmaxf(0, s_pl - dt * 3); const uint32_t neon = g_td->neon;
     ui_grad(0, 0, 70, H, 0, 0.20f, 0); ui_grad(W - 70, 0, 70, H, 0, 0, 0.20f); if (p->hit_t > 0) { float a = p->hit_t * 1.2f; ui_grad(0, 0, 130, H, 0xC01808, a, 0); ui_grad(W - 130, 0, 130, H, 0xC01808, 0, a); } if (p->energy < 25 && !p->dead && g_state == ST_RACE) { float a = 0.16f + 0.14f * sinf(tt * 8); ui_grad(0, 0, 90, H, 0xC01808, a, 0); ui_grad(W - 90, 0, 90, H, 0xC01808, 0, a); }
     if (g_state == ST_RESULTS) { results(stepf(0, 0.45f, g_state_t)); return; }
-    /* lap and times */
+    /* lap and times */ ui_side(-1);
     int lap = p->lap + 1 > g_laps ? g_laps : p->lap + 1; plate(16, 14, 152, 76, 10, neon); ui_text(30, 15, 14, "LAP", 0x9AA8C0, 1, -1, true); snprintf(b, sizeof b, "%d", lap); float w = ui_text(28, 27, 35, b, 0xFFFFFF, 1, -1, true); snprintf(b, sizeof b, "/%d", g_laps); ui_text(30 + w, 39, 20, b, 0x9AA8C0, 1, -1, true);
     if (g_state == ST_COUNT && g_race_t == 0) snprintf(t, sizeof t, "0:00.00"); else fmt_time(t, sizeof t, p->finished ? p->last_lap : fmaxf(g_race_t - p->lap_start, 0.001f)); ui_text(156, 24, 22, t, 0xFFFFFF, 1, 1, true); fmt_time(t, sizeof t, p->best_lap); ui_text(154, 48, 14, p->best_lap > 0 ? t : "", neon, 1, 1, true); if (p->best_lap > 0) ui_text(101, 50, 12, "BEST", 0x9AA8C0, 1, 1, true); fmt_time(t, sizeof t, fmaxf(g_race_t, 0.001f)); snprintf(b, sizeof b, "RACE  %s", t); ui_text(24, 68, 14, b, 0xC0CCE0, 1, -1, true);
-    /* place, and the course */
+    /* place, and the course */ ui_side(1);
     plate(516, 14, 108, 68, 10, neon); snprintf(b, sizeof b, "%d", p->place); { float s = 58 + 22 * s_pl * s_pl; ui_text(566, 44 - s * 0.53f, s, b, p->place == 1 ? 0xFFD850 : 0xFFFFFF, 1, 0, true); } snprintf(b, sizeof b, "%s", ordinal(p->place)); ui_text(594, 20, 18, b + (b[0] ? 1 : 0), 0xC0CCE0, 1, -1, true); snprintf(b, sizeof b, "/%d", NSHIPS); ui_text(590, 48, 22, b, 0x9AA8C0, 1, -1, true); draw_map();
-    /* the weapon */
+    /* the weapon */ ui_side(0);
     if (p->weapon != WPN_NONE && !p->dead) { static const uint32_t wc[NWPN] = { 0, 0xFF9030, 0xFF4838, 0xFF58D0, 0x50D8FF }; uint32_t c = wc[p->weapon]; plate(228, 12, 184, 52, 9, c); weapon_icon(p->weapon, 262, 38, 19, c, tt); ui_text(292, 13, 24, wpn_name[p->weapon], 0xFFFFFF, 1, -1, true); ui_text(290, 41, 13, "B FIRE   X ABSORB", 0xA8B4CA, 1, -1, true); }
     if (p->shield_t > 0) { float x = 240, wd = 160; ui_text(320, 74, 16, "SHIELD", 0x70E0FF, 0.7f + 0.3f * sinf(p->shield_t * 18), 0, true); ui_skew(x, 94, wd, 4, 1, 0x182438, 0.8f); ui_skew(x, 94, wd * clampf(p->shield_t / 5, 0, 1), 4, 1, 0x70E0FF, 1); }
-    /* energy: twenty cells */
+    /* energy: twenty cells */ ui_side(-1);
     { float en = s_en / 100, x = 20, y = 440; uint32_t c = en > 0.5f ? 0x50F090 : en > 0.25f ? 0xFFC838 : 0xFF4030; bool low = p->energy <= 25 && fmodf(tt, 0.34f) < 0.17f; ui_skew(x - 4, y - 24, 214, 46, 9, GLASS, 0.55f); ui_text(x + 10, y - 22, 14, "ENERGY", 0x9AA8C0, 1, -1, true); snprintf(b, sizeof b, "%d", (int)ceilf(p->energy)); ui_text(x + 206, y - 24, 18, b, low ? 0xFFFFFF : c, 1, 1, true); for (int i = 0; i < 20; i++) { float f = clampf(en * 20 - (float)i, 0, 1); ui_skew(x + 3 + 10 * (float)i, y, 7.6f, 14, 2.8f, 0x26304A, 0.85f); if (f > 0) ui_skew(x + 3 + 10 * (float)i, y, 7.6f, 14, 2.8f, low ? 0xFFFFFF : c, 0.25f + 0.75f * f); } if (g_state == ST_RACE && in_charge(p->u) && p->x < -2) ui_text(x + 80, y - 22, 14, "CHARGING", 0x50F090, 0.6f + 0.4f * sinf(tt * 14), -1, true); }
-    /* speed: a fan of bars, the figures below it */
+    /* speed: a fan of bars, the figures below it */ ui_side(1);
     { float sp = clampf(p->va / (g_cl->vmax * 1.3f), 0, 1), cx = 540, cy = 420; ui_cell(cx - 96, cy - 84, 192, 160, FX_GLOW, 0x04060E, 0.85f, 0); for (int i = 0; i < 32; i++) { float f = (float)i / 31, a = (180 + 180 * f) * RAD, r1 = 66 + 8 * f; bool on = f <= sp && p->va > 1; uint32_t c = f > 0.77f ? 0xFF5080 : mix_rgb(neon, 0xFFFFFF, f * 0.35f); arc(cx, cy, 52, r1, a, a + 4.1f * RAD, on ? c : 0x4A5670, on ? 0.7f : 0.30f, on ? c : 0x4A5670, on ? 1 : 0.38f); }
         snprintf(b, sizeof b, "%d", (int)(fmaxf(p->va, 0) * SPEED_KMH)); ui_text(cx, cy - 37, 44, b, 0xFFFFFF, 1, 0, true); ui_text(cx, cy + 10, 14, "KM/H", 0x9AA8C0, 1, 0, true); if (p->boost_t > 0) { bool tb = p->turbo_t > 0; ui_text(cx, cy + 27, 20, tb ? "TURBO" : "BOOST", tb ? 0xFF70D8 : 0xFFB050, 0.75f + 0.25f * sinf(tt * 30), 0, true); }
         for (int s = -1; s <= 1; s += 2) { bool on = s < 0 ? p->ab_l : p->ab_r; float x = cx + (float)s * 86; seg(x - 5 * (float)s, cy - 24, x + 4 * (float)s, cy - 14, 4, on ? 0xFF6048 : 0x4A5670, on ? 1 : 0.6f); seg(x + 4 * (float)s, cy - 14, x - 5 * (float)s, cy - 4, 4, on ? 0xFF6048 : 0x4A5670, on ? 1 : 0.6f); } }
-    /* the middle: countdown, messages */
+    /* the middle: countdown, messages */ ui_side(0);
     if (g_state == ST_COUNT) { int n = 3 - (int)g_state_t; if (n < 1) n = 1; float f = g_state_t - floorf(g_state_t), s = 118 + 90 * (1 - stepf(0, 0.22f, f)); snprintf(b, sizeof b, "%d", n); ui_text(320, 168 - s * 0.5f, s, b, n == 1 ? 0xFFC838 : 0xFF5050, stepf(1, 0.7f, f), 0, true); snprintf(b, sizeof b, "%s   %s CLASS   %d LAP%s", g_td->name, g_cl->name, g_laps, g_laps > 1 ? "S" : ""); ui_text(320, 238, 17, b, 0xD0DCF0, 1, 0, true); }
     else if (g_msg_t > 0) { bool go = !strcmp(g_msg, "GO"); if (go) { float s = 130 + 80 * (1 - g_msg_t); ui_text(320, 168 - s * 0.5f, s, "GO", 0x60FF90, stepf(0, 0.6f, g_msg_t), 0, true); } else ui_text(320, 122, 32, g_msg, 0xFFFFFF, clampf(g_msg_t * 3, 0, 1), 0, true); }
     if (g_state == ST_FINISH) { float in = 0.5f + 0.5f * stepf(0, 0.25f, g_state_t); ui_skew(320 - 210 * in, 156, 420 * in, 76, 12, GLASS, 0.72f); if (p->dead) ui_text(320, 166, 50, "ELIMINATED", 0xFF5040, in, 0, true); else { snprintf(b, sizeof b, "FINISHED %s", ordinal(p->place)); ui_text(320, 168, 46, b, p->place == 1 ? 0xFFD850 : 0xFFFFFF, in, 0, true); } }
     if (g_show_fps) { snprintf(b, sizeof b, "%.0f fps  %s  %d ms  %dk tri  %d calls", (double)fps, k_size[g_size].name, ms, g_tris / 1000, g_calls); ui_text(320, H - 18, 14, b, 0x80FF80, 1, 0, false); }
 }
 static void logo(float y, float w, float a) { float h = w / 4; fv_t *v = quad(T_LOGO); float x = 320 - w * 0.5f; corner(v, x, y, 0, 0, 0xFFFFFF, a, 0); corner(v + 1, x + w, y, 1, 0, 0xFFFFFF, a, 0); corner(v + 2, x + w, y + h, 1, 1, 0xFFFFFF, a, 0); corner(v + 3, x, y + h, 0, 1, 0xFFFFFF, a, 0); }
-static void fall(float y0, float y1, float a0, float a1) { const float p[4][2] = { { 0, y0 }, { 0, y1 }, { W, y1 }, { W, y0 } }; solid(p, 0x04060E, a0, 0x04060E, a1); }      /* a shade, a0 above to a1 below */
+static void fall(float y0, float y1, float a0, float a1) { const float l = -ui_edge(), r = W - l, p[4][2] = { { l, y0 }, { l, y1 }, { r, y1 }, { r, y0 } }; solid(p, 0x04060E, a0, 0x04060E, a1); }      /* a shade, a0 above to a1 below */
 void ui_title(float t)
 {
     float in = stepf(0, 0.8f, t); char b[96], p[16], q[16]; fall(0, 200, 0.62f, 0); logo(16, 520 + 70 * (1 - in), in); ui_skew(498, 120, 60, 29, 7, 0x2C68D8, 0.95f); ui_text(531, 120, 27, "HD", 0xFFFFFF, 1, 0, true); ui_text(300, 150, 17, "ANTI-GRAVITY RACING LEAGUE", mix_rgb(g_td->neon, 0xFFFFFF, 0.72f), in, 0, true);

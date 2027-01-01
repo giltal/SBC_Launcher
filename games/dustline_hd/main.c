@@ -16,7 +16,7 @@
 PAPP_MANIFEST(.id = "giltal.dustline_hd", .name = "Dustline HD", .version = PAPP_APP_VERSION, .main_stack = 262144);
 
 static int s_built = -1, s_menu, s_sel; static bool s_eve, s_run = true; static float s_mt, s_fps_now; static int s_ms;      /* s_menu: 0 none, 1 the title's, 2 pause */
-static void loading(const char *s, float k) { glViewport(0, 0, W, H); glClearColor(0.05f, 0.035f, 0.02f, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); if (g_tex[T_FX]) { ui_begin(); ui_text(320, 206, 26, s, 0xFFE8C0, 1, 0, true); ui_skew(170, 250, 300, 8, 3, 0x40342A, 1); ui_skew(170, 250, 300 * k, 8, 3, 0xF6A01C, 1); ui_end(); } gl_show(); }
+static void loading(const char *s, float k) { gl_whole(); glClearColor(0.05f, 0.035f, 0.02f, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); if (g_tex[T_FX]) { ui_begin(); ui_text(320, 206, 26, s, 0xFFE8C0, 1, 0, true); ui_skew(170, 250, 300, 8, 3, 0x40342A, 1); ui_skew(170, 250, 300 * k, 8, 3, 0xF6A01C, 1); ui_end(); } gl_show(); }
 /* course, land and pictures for g_stage and g_evening */
 static bool build(void)
 {

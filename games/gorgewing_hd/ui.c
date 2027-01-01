@@ -20,16 +20,19 @@ void ui_font_atlas(uint8_t *la, int w, int h)
         s_g[f][c] = (gl_t){ (float)x / (float)w, (float)y / (float)h, (float)g->w / (float)w, (float)g->h / (float)h }; x += g->w + 3; if (g->h > row) row = g->h;
     }
 }
+static float s_ox; void ui_side(int s) { s_ox = (float)s * ui_edge(); }
+/* what touches an edge of the display goes to the edge of the picture: a narrow shade moves there, a wide one grows */
+static void edges(float *x, float *w) { float e = ui_edge(); bool l = *x <= 0, r = *x + *w >= W; if (*w <= 130) { *x += r ? e : l ? -e : 0; return; } if (l) { *x -= e; *w += e; } if (r) *w += e; }
 void ui_begin(void)
 {
-    g_hud = true; s_n = 0; s_now = -1; s_vp = (m4){ { 2.f / W, 0, 0, 0, 0, -2.f / H, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1 } }; glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); gl_use(PR_TEX); glUniformMatrix4fv(UN(PR_TEX, U_VP), 1, GL_FALSE, s_vp.m);
+    g_hud = true; s_n = 0; s_now = -1; ui_side(0); s_vp = (m4){ { 2.f / (W * g_wide), 0, 0, 0, 0, -2.f / H, 0, 0, 0, 0, 1, 0, -1 / g_wide, 1, 0, 1 } }; glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); gl_use(PR_TEX); glUniformMatrix4fv(UN(PR_TEX, U_VP), 1, GL_FALSE, s_vp.m);
 }
 void ui_end(void) { if (s_n) { gl_bind(0, GL_TEXTURE_2D, g_tex[s_now]); gl_fx(s_v, s_n); g_hud = false; } s_n = 0; }
 static fv_t *quad(int tex) { if (tex != s_now || s_n >= 1600) { ui_end(); s_now = tex; } return &s_v[4 * s_n++]; }
-static void corner(fv_t *v, float x, float y, float u, float w, uint32_t c, float a, float add) { v->p[0] = x; v->p[1] = y; v->p[2] = 0; v->t[0] = u; v->t[1] = w; a = clampf(a, 0, 1); for (int e = 0; e < 3; e++) v->c[e] = (uint8_t)((float)(c >> (16 - 8 * e) & 255) * a); v->c[3] = (uint8_t)(255 * a * (1 - add)); }
+static void corner(fv_t *v, float x, float y, float u, float w, uint32_t c, float a, float add) { v->p[0] = x + s_ox; v->p[1] = y; v->p[2] = 0; v->t[0] = u; v->t[1] = w; a = clampf(a, 0, 1); for (int e = 0; e < 3; e++) v->c[e] = (uint8_t)((float)(c >> (16 - 8 * e) & 255) * a); v->c[3] = (uint8_t)(255 * a * (1 - add)); }
 static void solid(const float p[4][2], uint32_t c0, float a0, uint32_t c1, float a1) { float uv[4]; fx_cell(FX_SOLID, uv); float u = (uv[0] + uv[2]) * 0.5f, w = (uv[1] + uv[3]) * 0.5f; fv_t *v = quad(T_FX); corner(v, p[0][0], p[0][1], u, w, c0, a0, 0); corner(v + 1, p[1][0], p[1][1], u, w, c1, a1, 0); corner(v + 2, p[2][0], p[2][1], u, w, c1, a1, 0); corner(v + 3, p[3][0], p[3][1], u, w, c0, a0, 0); }
-void ui_rect(float x, float y, float w, float h, uint32_t c, float a) { const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a, c, a); }
-void ui_grad(float x, float y, float w, float h, uint32_t c, float a0, float a1) { const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a0, c, a1); }
+void ui_rect(float x, float y, float w, float h, uint32_t c, float a) { if (w >= W) edges(&x, &w); const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a, c, a); }
+void ui_grad(float x, float y, float w, float h, uint32_t c, float a0, float a1) { edges(&x, &w); const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a0, c, a1); }
 void ui_skew(float x, float y, float w, float h, float d, uint32_t c, float a) { const float p[4][2] = { { x + d, y }, { x + w + d, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a, c, a); }
 void ui_cell(float x, float y, float w, float h, int k, uint32_t c, float a, float add) { float uv[4]; fx_cell(k, uv); fv_t *v = quad(T_FX); corner(v, x, y, uv[0], uv[1], c, a, add); corner(v + 1, x + w, y, uv[2], uv[1], c, a, add); corner(v + 2, x + w, y + h, uv[2], uv[3], c, a, add); corner(v + 3, x, y + h, uv[0], uv[3], c, a, add); }
 float ui_width(float size, const char *s) { int f = size > 26; float k = size / (float)k_f[f]->height, w = 0; for (; *s; s++) { int c = (uint8_t)*s - 32; if (c >= 0 && c < 95) w += (float)k_f[f]->g[c].adv * k; } return w; }
@@ -75,20 +78,20 @@ void hud_play(float dt)
     float sx, sy, dep;
     if (j->alive && g_state == ST_PLAY) {
         float f[3]; jet_fwd(f); const float p[3] = { j->x + f[0] * 150.f, j->y + f[1] * 150.f, j->z + f[2] * 150.f }; if (render_project(p, &sx, &sy, &dep)) ui_cell(sx - 21, sy - 21, 42, 42, FX_CROSS, 0x70FF90, 0.9f, 0.5f);
-        if (g_lock >= 0) { const ent_t *e = &g_ent[g_lock]; const float q[3] = { e->x, e->y, e->z }; if (render_project(q, &sx, &sy, &dep)) { float s = clampf(FOCAL * k_erad[e->type] * 1.5f / dep, 11, 68); uint32_t c = j->msl > 0 ? (fmodf(g_t, 0.25f) < 0.125f ? 0xFF3020 : 0xFFD040) : 0x9098A0; if (sx > s && sx < W - s && sy > s && sy < H - s) { brackets(sx, sy, s, c); if (j->msl > 0) ui_text(sx, sy + s + 2, 15, "LOCK", c, 1, 0, true); } } }
+        if (g_lock >= 0) { const ent_t *e = &g_ent[g_lock]; const float q[3] = { e->x, e->y, e->z }; if (render_project(q, &sx, &sy, &dep)) { float s = clampf(FOCAL * k_erad[e->type] * 1.5f / dep, 11, 68); uint32_t c = j->msl > 0 ? (fmodf(g_t, 0.25f) < 0.125f ? 0xFF3020 : 0xFFD040) : 0x9098A0; if (sx > s - ui_edge() && sx < W - s + ui_edge() && sy > s && sy < H - s) { brackets(sx, sy, s, c); if (j->msl > 0) ui_text(sx, sy + s + 2, 15, "LOCK", c, 1, 0, true); } } }
     }
-    for (int i = 0; i < MAX_POP; i++) if (g_pop[i].t > 0 && render_project(g_pop[i].p, &sx, &sy, &dep) && sx > 30 && sx < W - 30 && sy > 60 && sy < H - 60) { snprintf(b, sizeof b, "+%d", g_pop[i].val); ui_text(sx, sy - 24, 22, b, 0xFFE040, clampf(g_pop[i].t * 2, 0, 1), 0, true); }
-    /* score, best, lives, hull */
+    for (int i = 0; i < MAX_POP; i++) if (g_pop[i].t > 0 && render_project(g_pop[i].p, &sx, &sy, &dep) && sx > 30 - ui_edge() && sx < W - 30 + ui_edge() && sy > 60 && sy < H - 60) { snprintf(b, sizeof b, "+%d", g_pop[i].val); ui_text(sx, sy - 24, 22, b, 0xFFE040, clampf(g_pop[i].t * 2, 0, 1), 0, true); }
+    /* score, best, lives, hull */ ui_side(-1);
     ui_skew(14, 12, 168, 50, 10, 0x0A0F1A, 0.55f); ui_skew(13, 61, 168, 3, 1, 0xFF8C28, 0.95f); ui_text(32, 14, 14, "SCORE", 0xB8C4D4, 1, -1, true); snprintf(b, sizeof b, "%06d", (int)(shown + 0.5f)); ui_text(28, 26, 32, b, 0xFFFFFF, 1, -1, true);
-    snprintf(b, sizeof b, "BEST %06d", g_score > g_hi ? g_score : g_hi); ui_text(320, 14, 17, b, g_score > g_hi && g_score > 0 ? 0x70FFA0 : 0xA8E0C8, 1, 0, true); snprintf(b, sizeof b, "SECTOR %d", g_sector); ui_text(320, 33, 15, b, 0xC0CAD8, 1, 0, true);
-    ui_skew(W - 182, 12, 168, 50, -10, 0x0A0F1A, 0.55f); ui_skew(W - 182, 61, 168, 3, -1, 0x4C9CE0, 0.95f); for (int i = 0; i < j->lives && i < 5; i++) jet_icon((float)(W - 38 - i * 25), 27, 11, 0xFFD060, 1); { float h = clampf(j->hull / 100.f, 0, 1); ui_text(W - 168, 41, 13, "HULL", 0xB8C4D4, 1, -1, true); cells(W - 130, 45, 104, 9, 20, h, level_rgb(h), h <= 0.25f && fmodf(g_t, 0.4f) < 0.2f); }
-    /* fuel, throttle, speed */
+    ui_side(0); snprintf(b, sizeof b, "BEST %06d", g_score > g_hi ? g_score : g_hi); ui_text(320, 14, 17, b, g_score > g_hi && g_score > 0 ? 0x70FFA0 : 0xA8E0C8, 1, 0, true); snprintf(b, sizeof b, "SECTOR %d", g_sector); ui_text(320, 33, 15, b, 0xC0CAD8, 1, 0, true);
+    ui_side(1); ui_skew(W - 182, 12, 168, 50, -10, 0x0A0F1A, 0.55f); ui_skew(W - 182, 61, 168, 3, -1, 0x4C9CE0, 0.95f); for (int i = 0; i < j->lives && i < 5; i++) jet_icon((float)(W - 38 - i * 25), 27, 11, 0xFFD060, 1); { float h = clampf(j->hull / 100.f, 0, 1); ui_text(W - 168, 41, 13, "HULL", 0xB8C4D4, 1, -1, true); cells(W - 130, 45, 104, 9, 20, h, level_rgb(h), h <= 0.25f && fmodf(g_t, 0.4f) < 0.2f); }
+    /* fuel, throttle, speed */ ui_side(-1);
     { float f = clampf(j->fuel / 100.f, 0, 1); bool low = j->fuel < 20.f, bl = low && fmodf(g_t, 0.5f) < 0.25f; ui_skew(14, H - 66, 218, 52, 10, 0x0A0F1A, 0.55f); ui_text(28, H - 61, 14, "FUEL", bl ? 0xFF4028 : 0xB8C4D4, 1, -1, true); cells(76, H - 59, 116, 11, 22, f, j->fuel > 50 ? 0x50E088 : low ? 0xFF4028 : 0xFFC030, bl); snprintf(b, sizeof b, "%d", (int)(j->fuel + 0.5f)); ui_text(224, H - 62, 15, b, low ? 0xFF6040 : 0xFFFFFF, 1, 1, true);
       ui_text(24, H - 38, 14, "POWER", 0xB8C4D4, 1, -1, true); cells(76, H - 36, 116, 11, 22, j->thr, j->thr > 0.8f ? 0xFF9030 : 0x48B4FF, false); snprintf(b, sizeof b, "%d", (int)(j->thr * 100 + 0.5f)); ui_text(222, H - 39, 15, b, 0xFFFFFF, 1, 1, true); }
-    ui_grad(250, H - 42, 70, 28, 0x0A0F1A, 0, 0.5f); ui_grad(320, H - 42, 70, 28, 0x0A0F1A, 0.5f, 0); snprintf(b, sizeof b, "%d km/h", (int)(j->v * 3.6f + 0.5f)); ui_text(320, H - 43, 20, b, 0xFFFFFF, 1, 0, true); snprintf(b, sizeof b, "HEIGHT %d m", (int)(j->y + 0.5f)); ui_text(320, H - 22, 13, b, 0xB8C4D4, 1, 0, true);
-    /* missiles */
+    ui_side(0); ui_grad(250, H - 42, 70, 28, 0x0A0F1A, 0, 0.5f); ui_grad(320, H - 42, 70, 28, 0x0A0F1A, 0.5f, 0); snprintf(b, sizeof b, "%d km/h", (int)(j->v * 3.6f + 0.5f)); ui_text(320, H - 43, 20, b, 0xFFFFFF, 1, 0, true); snprintf(b, sizeof b, "HEIGHT %d m", (int)(j->y + 0.5f)); ui_text(320, H - 22, 13, b, 0xB8C4D4, 1, 0, true);
+    /* missiles */ ui_side(1);
     ui_skew(W - 212, H - 66, 198, 52, -10, 0x0A0F1A, 0.55f); ui_text(W - 26, H - 61, 14, "MISSILES", 0xB8C4D4, 1, 1, true); for (int i = 0; i < MSL_MAX; i++) { bool on = i < j->msl; float x = (float)(W - 64 - i * 16), y = H - 42; uint32_t c = on ? 0xE8EEF4 : 0x8090A4; float a = on ? 1 : 0.25f; ui_rect(x, y + 5, 5, 17, c, a); ui_rect(x + 1, y, 3, 5, on ? 0xFF4028 : c, a); ui_rect(x - 2, y + 17, 9, 4, c, a); } snprintf(b, sizeof b, "%d", j->msl); ui_text(W - 28, H - 46, 26, b, j->msl ? 0xFFFFFF : 0xFF4028, 1, 1, true);
-    /* warnings and messages */
+    /* warnings and messages */ ui_side(0);
     if (g_state == ST_PLAY && j->y > CEIL - 1.f && fmodf(g_t, 0.66f) < 0.33f) ui_text(320, 74, 20, "CEILING", 0xFFA020, 1, 0, true);
     if (g_state == ST_PLAY && j->fuel < 20.f && j->fuel > 0 && g_msg_t <= 0 && fmodf(g_t, 1.f) < 0.5f) ui_text(320, 102, 34, "LOW FUEL", 0xFF4028, 1, 0, true);
     if (g_msg_t > 0) { float in = clampf((1.8f - g_msg_t) * 7, 0, 1), s = 32 + 24 * (1 - in); ui_text(320, 118 - s * 0.5f, s, g_msg, g_msg_col, fminf(in, clampf(g_msg_t * 3, 0, 1)), 0, true); }

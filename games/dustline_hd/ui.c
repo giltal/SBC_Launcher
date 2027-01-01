@@ -20,16 +20,19 @@ void ui_font_atlas(uint8_t *la, int w, int h)
         s_g[f][c] = (gl_t){ (float)x / (float)w, (float)y / (float)h, (float)g->w / (float)w, (float)g->h / (float)h }; x += g->w + 3; if (g->h > row) row = g->h;
     }
 }
+static float s_ox; void ui_side(int s) { s_ox = (float)s * ui_edge(); }
+/* what touches an edge of the display goes to the edge of the picture: a narrow shade moves there, a wide one grows */
+static void edges(float *x, float *w) { float e = ui_edge(); bool l = *x <= 0, r = *x + *w >= W; if (*w <= 130) { *x += r ? e : l ? -e : 0; return; } if (l) { *x -= e; *w += e; } if (r) *w += e; }
 void ui_begin(void)
 {
-    g_hud = true; s_n = 0; s_now = -1; s_vp = (m4){ { 2.f / W, 0, 0, 0, 0, -2.f / H, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1 } }; glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); gl_use(PR_TEX); glUniformMatrix4fv(UN(PR_TEX, U_VP), 1, GL_FALSE, s_vp.m);
+    g_hud = true; s_n = 0; s_now = -1; ui_side(0); s_vp = (m4){ { 2.f / (W * g_wide), 0, 0, 0, 0, -2.f / H, 0, 0, 0, 0, 1, 0, -1 / g_wide, 1, 0, 1 } }; glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); gl_use(PR_TEX); glUniformMatrix4fv(UN(PR_TEX, U_VP), 1, GL_FALSE, s_vp.m);
 }
 void ui_end(void) { if (s_n) { gl_bind(0, GL_TEXTURE_2D, g_tex[s_now]); gl_fx(s_v, s_n); g_hud = false; } s_n = 0; }
 static fv_t *quad(int tex) { if (tex != s_now || s_n >= 1600) { ui_end(); s_now = tex; } return &s_v[4 * s_n++]; }
-static void corner(fv_t *v, float x, float y, float u, float w, uint32_t c, float a, float add) { v->p[0] = x; v->p[1] = y; v->p[2] = 0; v->t[0] = u; v->t[1] = w; a = clampf(a, 0, 1); for (int e = 0; e < 3; e++) v->c[e] = (uint8_t)((float)(c >> (16 - 8 * e) & 255) * a); v->c[3] = (uint8_t)(255 * a * (1 - add)); }
+static void corner(fv_t *v, float x, float y, float u, float w, uint32_t c, float a, float add) { v->p[0] = x + s_ox; v->p[1] = y; v->p[2] = 0; v->t[0] = u; v->t[1] = w; a = clampf(a, 0, 1); for (int e = 0; e < 3; e++) v->c[e] = (uint8_t)((float)(c >> (16 - 8 * e) & 255) * a); v->c[3] = (uint8_t)(255 * a * (1 - add)); }
 static void solid(const float p[4][2], uint32_t c0, float a0, uint32_t c1, float a1) { float uv[4]; fx_cell(FX_SOLID, uv); float u = (uv[0] + uv[2]) * 0.5f, w = (uv[1] + uv[3]) * 0.5f; fv_t *v = quad(T_FX); corner(v, p[0][0], p[0][1], u, w, c0, a0, 0); corner(v + 1, p[1][0], p[1][1], u, w, c1, a1, 0); corner(v + 2, p[2][0], p[2][1], u, w, c1, a1, 0); corner(v + 3, p[3][0], p[3][1], u, w, c0, a0, 0); }
-void ui_rect(float x, float y, float w, float h, uint32_t c, float a) { const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a, c, a); }
-void ui_grad(float x, float y, float w, float h, uint32_t c, float a0, float a1) { const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a0, c, a1); }
+void ui_rect(float x, float y, float w, float h, uint32_t c, float a) { if (w >= W) edges(&x, &w); const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a, c, a); }
+void ui_grad(float x, float y, float w, float h, uint32_t c, float a0, float a1) { edges(&x, &w); const float p[4][2] = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a0, c, a1); }
 void ui_skew(float x, float y, float w, float h, float d, uint32_t c, float a) { const float p[4][2] = { { x + d, y }, { x + w + d, y }, { x + w, y + h }, { x, y + h } }; solid(p, c, a, c, a); }
 void ui_cell(float x, float y, float w, float h, int k, uint32_t c, float a, float add) { float uv[4]; fx_cell(k, uv); fv_t *v = quad(T_FX); corner(v, x, y, uv[0], uv[1], c, a, add); corner(v + 1, x + w, y, uv[2], uv[1], c, a, add); corner(v + 2, x + w, y + h, uv[2], uv[3], c, a, add); corner(v + 3, x, y + h, uv[0], uv[3], c, a, add); }
 float ui_width(float size, const char *s) { int f = size > 26 || size <= 1; float k = size / (float)k_f[f]->height, w = 0; for (; *s; s++) { int c = (uint8_t)*s - 32; if (c >= 0 && c < 95) w += (float)k_f[f]->g[c].adv * k; } return w; }
@@ -98,18 +101,18 @@ static void draw_note(void)
 void ui_hud(const actions_t *act, float fps, int ms)
 {
     const car_t *c = &g_car; char b[64], t[16]; ui_grad(0, 0, 80, H, 0, 0.22f, 0); ui_grad(W - 80, 0, 80, H, 0, 0, 0.22f); if (g_hit_t > 0) { float a = g_hit_t * 1.6f; ui_grad(0, 0, 120, H, 0xB01808, a, 0); ui_grad(W - 120, 0, 120, H, 0xB01808, 0, a); }
-    /* times */
+    /* times */ ui_side(-1);
     ui_skew(16, 14, 150, 86, 9, 0x0A0C10, 0.55f); ui_skew(15, 100, 150, 3, 1, 0xF6BE1C, 0.95f); snprintf(b, sizeof b, "LAP %d/%d", g_lap < g_laps ? g_lap + 1 : g_laps, g_laps); ui_text(28, 16, 18, b, 0xFFE080, 1, -1, true); if (g_race_t > 0) fmt_time(t, sizeof t, g_race_t); else snprintf(t, sizeof t, "0:00.00"); ui_text(27, 34, 30, t, 0xFFFFFF, 1, -1, true); if (g_lap_t > 0) fmt_time(t, sizeof t, g_lap_t); else snprintf(t, sizeof t, "0:00.00"); snprintf(b, sizeof b, "LAP  %s", t); ui_text(25, 65, 15, b, 0xC8D0DA, 1, -1, true); fmt_time(t, sizeof t, g_best_lap); snprintf(b, sizeof b, "BEST %s", t); ui_text(23, 81, 15, b, 0x90F0C0, 1, -1, true);
     if (g_delta_t > 0 && (g_state == ST_RACE || g_state == ST_FINISH)) { int cs = (int)(fabsf(g_delta) * 100 + 0.5f); bool ah = g_delta < 0; snprintf(b, sizeof b, "%c%d.%02d", ah ? '-' : '+', cs / 100, cs % 100); ui_skew(14, 108, 112, 32, 4, ah ? 0x0E5C30 : 0x7C1812, 0.8f); ui_text(70, 110, 26, b, 0xFFFFFF, 1, 0, true); }
-    draw_map();
+    ui_side(1); draw_map();
     /* rev counter: gear in the middle, speed below */
     { float cx = 548, cy = 388, v = clampf(c->rpm / 8000.f, 0, 1); ui_cell(cx - 92, cy - 92, 184, 184, FX_GLOW, 0x040508, 1, 0); ui_cell(cx - 78, cy - 78, 156, 156, FX_SPARK, 0x06080C, 0.55f, 0); for (int i = 0; i < 36; i++) { float u = (float)i / 36, a = (135 + 270 * u) * RAD; bool on = u < v, red = u > 0.84f; uint32_t k = red ? 0xFF3020 : mix_rgb(0xFFFFFF, 0xFFB020, u * 1.1f); arc(cx, cy, 57, 68, a, a + 5.8f * RAD, on ? k : red ? 0x702018 : 0x7C8490, on ? 0.85f : 0.35f, on ? k : red ? 0x702018 : 0x7C8490, on ? 1 : 0.42f); }
         for (int i = 0; i <= 8; i++) { float a = (135 + 270 * (float)i / 8) * RAD; snprintf(b, sizeof b, "%d", i); ui_text(cx + 46 * cosf(a), cy + 46 * sinf(a) - 7, 13, b, i >= 7 ? 0xFF7060 : 0xA8B0BC, 0.9f, 0, false); } { float a = (135 + 270 * v) * RAD; seg(cx + 24 * cosf(a), cy + 24 * sinf(a), cx + 64 * cosf(a), cy + 64 * sinf(a), 3, 0xFF4020, 1); }
         snprintf(b, sizeof b, "%c", c->vf < -0.5f && act->d.rev > 0 ? 'R' : (char)('0' + c->gear)); ui_text(cx, cy - 20, 34, b, 0xFFC840, 1, 0, true); snprintf(b, sizeof b, "%d", (int)(hypotf(c->vx, c->vz) * 3.6f + 0.5f)); ui_text(cx - 4, cy + 28, 40, b, 0xFFFFFF, 1, 0, true); ui_text(cx, cy + 66, 14, "km/h", 0xB0B8C4, 1, 0, true); }
-    /* what is under the wheels, steering, gas and brake */
+    /* what is under the wheels, steering, gas and brake */ ui_side(-1);
     { float x = 22, y = 420; ui_skew(x, y, 176, 42, 6, 0x0A0C10, 0.52f); ui_text(x + 12, y + 2, 16, c->surf == SURF_GRASS ? g_st->offroad : surf_name[c->surf], c->surf == SURF_TARMAC ? 0xD0D4DA : 0xFFB040, 1, -1, true); if (g_hand_held && g_state == ST_RACE) ui_text(x + 170, y + 3, 14, "HANDBRAKE", 0xFF5040, 1, 1, true); ui_rect(x + 12, y + 27, 100, 5, 0x3A4048, 0.9f); ui_rect(x + 61, y + 24, 2, 11, 0x9098A4, 1); float s = x + 62 + 47 * clampf(g_steer_show, -1, 1); ui_rect(s - 4, y + 23, 8, 13, 0xFFC840, 1);
         ui_rect(x + 122, y + 23, 46, 5, 0x3A4048, 0.9f); ui_rect(x + 122, y + 23, 46 * clampf(g_gas_show, 0, 1), 5, 0x40E070, 1); ui_rect(x + 122, y + 32, 46, 5, 0x3A4048, 0.9f); ui_rect(x + 122, y + 32, 46 * clampf(g_rev_show ? 1 : g_brake_show, 0, 1), 5, g_rev_show ? 0x50A0FF : 0xFF4030, 1); }
-    if (g_state == ST_RACE && g_notes_on) draw_note();
+    ui_side(0); if (g_state == ST_RACE && g_notes_on) draw_note();
     if (g_state == ST_COUNT) { int n = 3 - (int)g_state_t; if (n < 1) n = 1; float f = g_state_t - floorf(g_state_t), s = 120 + 80 * (1 - stepf(0, 0.25f, f)); snprintf(b, sizeof b, "%d", n); ui_text(320, 170 - s * 0.5f, s, b, 0xFFD040, stepf(1, 0.75f, f), 0, true); if (g_lap == 0 && g_race_t == 0) snprintf(b, sizeof b, "GET READY"); else snprintf(b, sizeof b, "LAP %d", g_lap + 1); ui_text(320, 244, 26, b, 0xFFFFFF, 1, 0, true); ui_text(320, 100, 22, g_st->name, 0xFFE8B0, 1, 0, true); }
     else if (g_state == ST_RACE && g_state_t < 1 && g_race_t < 2) { float s = 130 + 90 * g_state_t; ui_text(320, 170 - s * 0.5f, s, "GO!", 0x60FF80, stepf(1, 0.5f, g_state_t), 0, true); }
     if (g_split_t > 0 && g_state == ST_RACE) { fmt_time(t, sizeof t, g_last_lap_t); snprintf(b, sizeof b, "LAP %s%s", t, g_new_lap_rec && g_last_lap_t == g_best_lap ? "  BEST" : ""); ui_text(320, 118, 30, b, 0x80F0FF, clampf(g_split_t * 3, 0, 1), 0, true); if (g_lap == g_laps - 1) ui_text(320, 152, 28, "FINAL LAP", 0xFFE040, clampf(g_split_t * 3, 0, 1), 0, true); }

@@ -62,10 +62,17 @@ static bool tb_cmdline(char *b, char slot)
 	if (strncmp(b, "root=/dev/mmcblk0p", 18) || (b[18] != '2' && b[18] != '6') || strncmp(b + 19, " lx.slot=", 9) || (b[28] != 'a' && b[28] != 'b')) return false;
 	b[18] = slot == 'b' ? '6' : '2'; b[28] = slot; return true;
 }
-/* The user's file, however long, as it goes over the TB_LEN bytes of the other one. false: it was cut */
+/* The user's file, size bytes of it, as it goes over the TB_LEN bytes of the other one. Without its empty lines: the file on the card is filled up with them, and what somebody
+   adds at its end comes after all those. false: it was cut */
 static bool tb_user(char to[512], const char *from, uint32_t size)
 {
-	bool all = size <= TB_LEN; uint32_t n = all ? size : TB_LEN; memset(to, 0, 512); memset(to, '\n', TB_LEN); memcpy(to, from, n);
-	if (!all) while (n && to[n - 1] != '\n') to[--n] = '\n';      /* no half line */
-	return all;
+	uint32_t n = 0, i = 0; memset(to, 0, 512); memset(to, '\n', TB_LEN);
+	while (i < size) {
+		uint32_t e = i; while (e < size && from[e] != '\n') e++;
+		uint32_t l = e - i; if (l && from[e - 1] == '\r') l--;
+		if (n + l + 1 > TB_LEN) return false;                     /* no half line */
+		if (l) { memcpy(to + n, from + i, l); n += l + 1; }
+		i = e + 1;
+	}
+	return true;
 }

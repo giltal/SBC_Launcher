@@ -14,7 +14,7 @@ mode = "1920x1080@60"
 driver = "v3d"                # draws; the display is another device, vc4. Mesa's kmsro joins the two
 apis = ["es2", "es3", "gl21"]
 gl21_provider = "mesa"
-safe_size = [1024, 768]       # the largest our games have: 60 pictures/s with two thirds of the time to spare
+safe_size = [1920, 1080]      # the whole screen: see docs/RPI5.md
 
 [clocks]
 steady_mhz = 1800             # the processor's least for apps that ask for a steady clock. Without a fan, everything busy, it held 1970

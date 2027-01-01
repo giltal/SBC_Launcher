@@ -36,9 +36,10 @@ Measured on the ROCK 2F, 2026-12-27 (`docs/FACTS_ROCK2F.md`). It began at 44 pic
 
 ## Resolution
 
-RESOLUTION in both menus: 640x480, 800x600, 1024x768, at once and saved (`lines=` in the settings). The menus and the race display are laid out in 640x480 always (`W`, `H`);
+Since 1.2.0 up to the whole screen: at 1280x720 and 1920x1080 the view is wider (`g_wide`), what stood in a corner of the display goes to the corner of the picture (`ui_side`), menus stay in the middle.
+RESOLUTION in both menus: 640x480, 800x600, 1024x768, 1280x720, 1280x960, 1920x1080, at once and saved (`lines=` in the settings). The menus and the race display are laid out in 640x480 always (`W`, `H`);
 `g_size` says how many points are drawn, and the display enlarges them. The game offers no more points than `safe_size` in the board's profile and starts with the most it offers:
-the ROCK 2F has 640x480 only, and no such line in its menus. A faster board needs only a larger `safe_size`; 1280x960 is in the table already.
+the ROCK 2F has 640x480 only, and no such line in its menus. A faster board needs only a larger `safe_size`: the Raspberry Pi 5 has 1920x1080 and holds 60 there. 1280x720 is offered where 1024x768 is good (a fifth more points than `safe_size` at most), but the game does not start with it by itself.
 
 Zero 3W (BXM-4-64), system 2026.12.30-2005, 2026-12-30, the computer drives, without smooth edges (`docs/A733.md`):
 

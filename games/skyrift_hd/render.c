@@ -62,7 +62,7 @@ bool screen_at(const float p[3], float *x, float *y)
 static void view(void)
 {
     float up[3] = { 0, 1, 0 }, c = cosf(s_roll), s = sinf(s_roll); memcpy(s_cp, s_p, 12); cross(s_cf, up, s_cr); norm3(s_cr); cross(s_cr, s_cf, s_cu); for (int e = 0; e < 3; e++) { float r = s_cr[e] * c - s_cu[e] * s, u = s_cu[e] * c + s_cr[e] * s; s_cr[e] = r; s_cu[e] = u; }
-    float f = s_focal / 200.f * 0.98f, n = 0.35f, z = 1700; s_tan = 1 / f; m4 p = { { f, 0, 0, 0, 0, f * W / H, 0, 0, 0, 0, -(z + n) / (z - n), -1, 0, 0, -2 * z * n / (z - n), 0 } }, v = { { s_cr[0], s_cu[0], -s_cf[0], 0, s_cr[1], s_cu[1], -s_cf[1], 0, s_cr[2], s_cu[2], -s_cf[2], 0, -dot3(s_cr, s_cp), -dot3(s_cu, s_cp), dot3(s_cf, s_cp), 1 } }; s_vp = m4_mul(&p, &v);
+    float f = s_focal / 200.f * 0.98f, n = 0.35f, z = 1700; s_tan = g_wide / f; m4 p = { { f / g_wide, 0, 0, 0, 0, f * W / H, 0, 0, 0, 0, -(z + n) / (z - n), -1, 0, 0, -2 * z * n / (z - n), 0 } }, v = { { s_cr[0], s_cu[0], -s_cf[0], 0, s_cr[1], s_cu[1], -s_cf[1], 0, s_cr[2], s_cu[2], -s_cf[2], 0, -dot3(s_cr, s_cp), -dot3(s_cu, s_cp), dot3(s_cf, s_cp), 1 } }; s_vp = m4_mul(&p, &v);
 }
 static bool ahead(const float p[3], float r) { float d[3] = { p[0] - s_cp[0], p[1] - s_cp[1], p[2] - s_cp[2] }, f = dot3(d, s_cf); return f > -r && fabsf(dot3(d, s_cr)) < f * s_tan * 1.1f + r * 1.4f; }
 

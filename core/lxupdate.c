@@ -154,8 +154,10 @@ static void auto_write(char slot, char once, bool fresh)          /* fresh: "onc
 }
 static void user_copy(int part)                                   /* user.txt of partition 1 -> the one beside this kernel. The firmware reads only that */
 {
-	char b[SEC], c[SEC], t[SEC]; uint32_t n = 0, m = 0; off_t from = fat_file(1, "USER    TXT", b, &n), to = fat_file(part, "USER    TXT", c, &m); if (to < 0 || m != TB_LEN) return;
-	if (!tb_user(t, b, from < 0 ? 0 : n)) say("user.txt is longer than %d characters: the rest is left out", TB_LEN);
+	char b[SEC], c[SEC], t[SEC], u[2 * SEC]; uint32_t n = 0, m = 0; off_t from = fat_file(1, "USER    TXT", b, &n), to = fat_file(part, "USER    TXT", c, &m); if (to < 0 || m != TB_LEN) return;
+	int fd = disk_open(O_RDONLY); bool all = from < 0 || (n <= sizeof u && pread(fd, u, sizeof u, from) == (ssize_t)sizeof u); close(fd);      /* two sectors: a cluster has four or more */
+	if (!all) { memcpy(u, b, SEC); n = SEC; while (n && u[n - 1] != '\n') n--; }
+	if (!tb_user(t, u, from < 0 ? 0 : n) || !all) say("user.txt is longer than %d characters: the rest is left out", TB_LEN);
 	if (memcmp(t, c, TB_LEN)) { sector(to, t); say("user.txt has changed: it counts from the next start on"); }
 }
 static void slot_files(char slot)                                 /* a kernel's partition, just written: which system it goes on with, and the user's settings */
